@@ -1,3 +1,4 @@
+import logging
 from typing import Dict, List, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from typing import Annotated
@@ -14,8 +15,12 @@ from app.models.teacher import Teacher
 from app.schemas.course import CourseCreate, CourseUpdate, CodeOption, TeacherOption, SubjectOption, TeacherNameSuggestion, LocationSuggestion
 from app.schemas.course_schedule import CourseSchedule as SchemaSchedule
 from app.database import get_db
+from app.auth import get_current_creator
+from app.models.profile import Profile
 
 # Prefijo de la ruta
+logger = logging.getLogger("app")
+
 router = APIRouter(prefix="/courses", tags=["Courses"])
 
 # ------------------------------
@@ -62,7 +67,11 @@ def get_or_create_teacher(db: Session, full_name: str):
 # ------------------------------
 # Crear un nuevo curso
 @router.post("")
-def create_course(data: CourseCreate, db: Session = Depends(get_db)):
+def create_course(
+    data: CourseCreate,
+    db: Session = Depends(get_db),
+    current_user: Profile = Depends(get_current_creator),
+):
     try:
         # -----------------------------
         # Validaciones de campos básicos
@@ -286,10 +295,146 @@ def create_course(data: CourseCreate, db: Session = Depends(get_db)):
 
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
+
+# ------------------------------
+# Helper compartido: validar + construir un curso (sin commit)
+# ------------------------------
+def _build_course(db: Session, data: CourseCreate) -> Course:
+    """
+    Valida los datos de un curso y lo construye (con sus horarios) en la sesión,
+    haciendo flush. NO hace commit: el llamador decide cuándo persistir.
+    Lanza HTTPException ante cualquier dato inválido.
+
+    Comparte las mismas reglas que ``create_course`` para que la creación
+    individual y la importación masiva (``/bulk``) se comporten igual.
+    """
+    if not data.code or len(str(data.code)) not in (4, 5):
+        raise HTTPException(status_code=400, detail="El código debe ser un número de 4 o 5 dígitos.")
+    if not data.teacher_name or data.teacher_name.strip() == "":
+        raise HTTPException(status_code=400, detail="Debe proporcionar un nombre de profesor.")
+    if not data.subject or data.subject.strip() == "":
+        raise HTTPException(status_code=400, detail="Debe proporcionar una materia (subject).")
+    if not data.schedules or len(data.schedules) == 0:
+        raise HTTPException(status_code=400, detail="Debe proporcionar al menos un horario.")
+
+    valid_days = {"Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado"}
+    for s in data.schedules:
+        if s.day not in valid_days:
+            raise HTTPException(status_code=400, detail=f"El día '{s.day}' no es válido. Use: {', '.join(valid_days)}.")
+
+    teacher = get_or_create_teacher(db, data.teacher_name.strip())
+    if not teacher:
+        raise HTTPException(status_code=501, detail="No se creo el teacher adecuadamente")
+
+    schedule_teacher = (
+        db.query(Course)
+        .options(joinedload(Course.schedules))
+        .filter(Course.teacher_id == teacher.id)
+        .all()
+    )
+    por_sche: Dict[str, List[Tuple[time, time]]] = {}
+    for c in schedule_teacher:
+        for s in c.schedules:
+            por_sche.setdefault(s.day, []).append((s.start_time, s.end_time))
+    for day in por_sche:
+        por_sche[day].sort(key=lambda x: x[0])
+
+    existing = db.query(Course).filter(Course.code == data.code).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="El código del curso ya existe")
+
+    course = Course(subject=data.subject.strip(), code=data.code, teacher_id=teacher.id)
+    db.add(course)
+    db.flush()
+
+    START_MIN = time(7, 0)
+    START_MAX = time(18, 0)
+    END_MIN = time(8, 0)
+    END_MAX = time(19, 0)
+    por_dia: Dict[str, List[Tuple[time, time, SchemaSchedule]]] = {}
+
+    for s in data.schedules:
+        try:
+            start_t = datetime.strptime(s.start_time, "%H:%M").time()
+            end_t = datetime.strptime(s.end_time, "%H:%M").time()
+        except Exception:
+            raise HTTPException(400, f"El formato de hora es inválido: '{s.start_time}' → '{s.end_time}'. Debe ser 'HH:MM'.")
+
+        for (s_exist, e_exist) in por_sche.get(s.day, []):
+            if max(start_t, s_exist) < min(end_t, e_exist):
+                raise HTTPException(400, "Solape con horario existente del profesor.")
+
+        if not (START_MIN <= start_t <= START_MAX):
+            raise HTTPException(400, f"La hora de inicio '{s.start_time}' está fuera del rango permitido (07:00 - 18:00).")
+        if not (END_MIN <= end_t <= END_MAX):
+            raise HTTPException(400, f"La hora de fin '{s.end_time}' está fuera del rango permitido (08:00 - 19:00).")
+        if end_t <= start_t:
+            raise HTTPException(400, f"La hora de fin '{s.end_time}' debe ser mayor que la de inicio '{s.start_time}'.")
+
+        por_dia.setdefault(s.day, []).append((start_t, end_t, s))
+        course.schedules.append(
+            CourseSchedule(day=s.day, start_time=start_t, end_time=end_t, location=s.location)
+        )
+
+    for _, slots in por_dia.items():
+        slots.sort(key=lambda x: x[0])
+        for i in range(1, len(slots)):
+            _, prev_end, _ = slots[i - 1]
+            curr_start, _, _ = slots[i]
+            if curr_start < prev_end:
+                raise HTTPException(400, "Solape entre los horarios del curso.")
+
+    db.flush()
+    return course
+
+
+@router.post("/bulk")
+def bulk_create_courses(
+    items: List[CourseCreate],
+    db: Session = Depends(get_db),
+    current_user: Profile = Depends(get_current_creator),
+):
+    """
+    Importación masiva de cursos (solo creator).
+
+    Recibe una lista de cursos con el mismo formato que ``POST /courses``.
+    Cada fila se valida de forma independiente: las válidas se crean y las
+    inválidas se reportan con su error, sin abortar todo el lote.
+    """
+    if not items:
+        raise HTTPException(status_code=400, detail="No se enviaron cursos para importar.")
+    if len(items) > 500:
+        raise HTTPException(status_code=400, detail="Máximo 500 cursos por importación.")
+
+    created = []
+    errors = []
+
+    for idx, data in enumerate(items):
+        sp = db.begin_nested()  # SAVEPOINT por fila
+        try:
+            course = _build_course(db, data)
+            sp.commit()
+            created.append({"code": course.code, "subject": course.subject})
+        except HTTPException as e:
+            sp.rollback()
+            errors.append({"index": idx, "code": getattr(data, "code", None), "detail": e.detail})
+        except Exception as e:
+            sp.rollback()
+            errors.append({"index": idx, "code": getattr(data, "code", None), "detail": str(e)})
+
+    db.commit()
+    return {
+        "created_count": len(created),
+        "error_count": len(errors),
+        "created": created,
+        "errors": errors,
+    }
+
 
 @router.put("/{course_id}")
-def update_course(course_id: Annotated[int, Path(title="ID del curso", description="Debe ser un entero positivo", ge=1)], data: CourseUpdate, db: Session = Depends(get_db)):
+def update_course(course_id: Annotated[int, Path(title="ID del curso", description="Debe ser un entero positivo", ge=1)], data: CourseUpdate, db: Session = Depends(get_db), current_user: Profile = Depends(get_current_creator)):
     try:
         course = (
             db.query(Course)
@@ -528,7 +673,8 @@ def update_course(course_id: Annotated[int, Path(title="ID del curso", descripti
         raise e
     except Exception as e:
         db.rollback()
-        raise HTTPException(500, f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(500, "Error interno del servidor")
 
 @router.get("/all")
 def get_all_courses(db: Session = Depends(get_db)):
@@ -577,7 +723,7 @@ def get_all_courses(db: Session = Depends(get_db)):
     except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Error interno al procesar los cursos: {type(e).__name__}"
+            detail="Error interno del servidor"
         )
 
 @router.get("/{course_id}")
@@ -637,12 +783,12 @@ def get_course(course_id: Annotated[int, Path(title="ID del curso", description=
         # Cualquier error inesperado: serialización, atributos nulos, etc.
         raise HTTPException(
             status_code=500,
-            detail=f"Error interno al procesar el curso: {type(e).__name__}"
+            detail="Error interno del servidor"
         )
 
 # Eliminar un curso por ID
 @router.delete("/{course_id}")
-def delete_course(course_id: Annotated[int, Path(title="ID del curso", description="Debe ser un entero positivo", ge=1)], db: Session = Depends(get_db)):
+def delete_course(course_id: Annotated[int, Path(title="ID del curso", description="Debe ser un entero positivo", ge=1)], db: Session = Depends(get_db), current_user: Profile = Depends(get_current_creator)):
     try:
         course = db.query(Course).filter(Course.id == course_id).first()
         if not course:
@@ -657,7 +803,8 @@ def delete_course(course_id: Annotated[int, Path(title="ID del curso", descripti
         raise
     except Exception as e:
         db.rollback()
-        raise HTTPException(500, f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(500, "Error interno del servidor")
 
 
 @router.get("/search/subjects", response_model=List[SubjectOption])

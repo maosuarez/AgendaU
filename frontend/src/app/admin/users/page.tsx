@@ -7,7 +7,7 @@ import { getApiUrl } from "@/lib/api-client"
 import { Navbar } from "@/components/navbar"
 import { ProtectedRoute } from "@/components/protected-route"
 import { Button } from "@/components/ui/button"
-import { AlertCircle, Loader } from "lucide-react"
+import { AlertCircle, Loader, Trash2 } from "lucide-react"
 
 interface UserItem {
   id: number
@@ -79,6 +79,27 @@ export default function AdminUsersPage() {
     }
   }
 
+  const handleDeleteUser = async (targetUser: UserItem) => {
+    if (!confirm(`¿Eliminar a ${targetUser.name} (${targetUser.email})? Esta acción es irreversible.`)) return
+    setActionLoading(targetUser.id)
+    setError("")
+    try {
+      const response = await fetch(getApiUrl(`/auth/users/${targetUser.id}`), {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
+      })
+      if (!response.ok && response.status !== 204) {
+        const err = await response.json().catch(() => ({}))
+        throw new Error(err.detail || "Error al eliminar usuario")
+      }
+      await fetchUsers()
+    } catch (err: any) {
+      setError(err.message || "Error al eliminar usuario")
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
   const primaryAdminId = users.length > 0 ? users[0].id : null
 
   return (
@@ -143,23 +164,35 @@ export default function AdminUsersPage() {
                           <span className="text-sm text-foreground/60 truncate">{u.email}</span>
                         </div>
 
-                        <div className="ml-4 shrink-0">
+                        <div className="ml-4 shrink-0 flex items-center gap-2">
                           {!isPrimaryAdmin && !isCurrentUser && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={isActioning}
-                              onClick={() => handleToggleRole(u)}
-                              className="border-primary/30 hover:border-primary hover:bg-primary/10 hover:text-primary text-sm"
-                            >
-                              {isActioning ? (
-                                <Loader size={14} className="animate-spin" />
-                              ) : u.role === "viewer" ? (
-                                "Hacer Creator"
-                              ) : (
-                                "Hacer Viewer"
-                              )}
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={isActioning}
+                                onClick={() => handleToggleRole(u)}
+                                className="border-primary/30 hover:border-primary hover:bg-primary/10 hover:text-primary text-sm"
+                              >
+                                {isActioning ? (
+                                  <Loader size={14} className="animate-spin" />
+                                ) : u.role === "viewer" ? (
+                                  "Hacer Creator"
+                                ) : (
+                                  "Hacer Viewer"
+                                )}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={isActioning}
+                                onClick={() => handleDeleteUser(u)}
+                                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                                aria-label={`Eliminar a ${u.name}`}
+                              >
+                                <Trash2 size={15} />
+                              </Button>
+                            </>
                           )}
                         </div>
                       </div>

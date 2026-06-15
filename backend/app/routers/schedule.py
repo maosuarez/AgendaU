@@ -2,8 +2,11 @@ from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List, Dict, Tuple
 from datetime import time
+import logging
 import random
 import numpy as np
+
+logger = logging.getLogger("app")
 
 from app.schemas.schedule import SubjectPreference, FilteredCourses, CourseInfo, CourseScheduleInfo, ScheduleResponse
 
@@ -368,4 +371,5 @@ async def generate_schedules(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")

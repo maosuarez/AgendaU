@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useAuth } from "@/app/auth-context"
 import { Button } from "@/components/ui/button"
-import { Menu, X, LogOut, User, BookOpen, Settings, Users, Share2 } from "lucide-react"
+import { Menu, X, LogOut, User, BookOpen, Settings, Users, Share2, Bookmark } from "lucide-react"
 
 export function Navbar() {
   const { user, logout } = useAuth()
@@ -71,6 +71,13 @@ export function Navbar() {
                     </Button>
                   </Link>
                 )}
+
+                <Link href="/saved-schedules">
+                  <Button variant="ghost" size="sm" className={navCls("/saved-schedules")}>
+                    <Bookmark size={15} aria-hidden="true" />
+                    Guardados
+                  </Button>
+                </Link>
 
                 <Link href="/shared-schedules">
                   <Button variant="ghost" size="sm" className={navCls("/shared-schedules")}>
@@ -151,6 +158,12 @@ export function Navbar() {
                     </Button>
                   </Link>
                 )}
+
+                <Link href="/saved-schedules" onClick={() => setMenuOpen(false)}>
+                  <Button variant="ghost" className={`w-full justify-start ${navCls("/saved-schedules")}`} role="menuitem">
+                    <Bookmark size={15} /> Guardados
+                  </Button>
+                </Link>
 
                 <Link href="/shared-schedules" onClick={() => setMenuOpen(false)}>
                   <Button variant="ghost" className={`w-full justify-start ${navCls("/shared-schedules")}`} role="menuitem">

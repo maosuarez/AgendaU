@@ -1,3 +1,4 @@
+import logging
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -6,6 +7,7 @@ from sqlalchemy.orm import Session
 from datetime import timedelta
 from app.database import get_db
 from app.models.profile import Profile, UserRole
+from app.models.shared_schedule import SharedSchedule
 
 # Importar schemas desde tu profile_schema.py
 from app.schemas.profile import (
@@ -25,6 +27,8 @@ from app.auth import (
     get_current_creator,
     ACCESS_TOKEN_EXPIRE_MINUTES,
 )
+
+logger = logging.getLogger("app")
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -78,7 +82,8 @@ def signup(user_data: ProfileCreate, db: Session = Depends(get_db)):
         raise
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
 
 
 # -------------------------
@@ -115,7 +120,8 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
 
 
 # -------------------------
@@ -131,7 +137,8 @@ def get_profile(current_user: Profile = Depends(get_current_user)):
     try:
         return current_user
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
 
 
 # -------------------------
@@ -182,7 +189,8 @@ def update_profile(
         raise
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
 
 
 # -------------------------
@@ -220,7 +228,8 @@ def change_password(
         raise
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
 
 
 # -------------------------
@@ -247,6 +256,12 @@ def delete_profile(
                 detail="El administrador principal no puede eliminar su cuenta"
             )
 
+        # shared_schedules tiene FK a profiles sin cascade: limpiarlos primero.
+        db.query(SharedSchedule).filter(
+            (SharedSchedule.sender_id == current_user.id)
+            | (SharedSchedule.recipient_id == current_user.id)
+        ).delete(synchronize_session=False)
+
         db.delete(current_user)
         db.commit()
         return None
@@ -255,7 +270,8 @@ def delete_profile(
         raise
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
 
 
 # -------------------------
@@ -308,7 +324,8 @@ def assign_role(
 
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+        logger.exception("Error interno no controlado")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
 
 
 # -------------------------
@@ -325,3 +342,60 @@ def list_users(
     """
     users = db.query(Profile).order_by(Profile.id).all()
     return users
+
+
+# -------------------------
+# Eliminar a otro usuario (solo creators)
+# -------------------------
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(
+    user_id: int,
+    current_user: Profile = Depends(get_current_creator),
+    db: Session = Depends(get_db),
+):
+    """
+    Elimina a otro usuario.
+
+    **Requiere rol**: `creator`
+
+    - No puedes eliminar tu propia cuenta por esta vía (usa `DELETE /auth/profile`).
+    - No se puede eliminar al administrador principal (el de menor id).
+    - Limpia los horarios compartidos donde participa el usuario; los comentarios
+      y horarios guardados se eliminan por cascade.
+    """
+    if user_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Usa DELETE /auth/profile para eliminar tu propia cuenta",
+        )
+
+    target_user = db.query(Profile).filter(Profile.id == user_id).first()
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuario no encontrado",
+        )
+
+    primary_admin = db.query(Profile).order_by(Profile.id).first()
+    if primary_admin and primary_admin.id == target_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No se puede eliminar al administrador principal",
+        )
+
+    try:
+        # shared_schedules tiene FK a profiles sin cascade: limpiarlos primero.
+        db.query(SharedSchedule).filter(
+            (SharedSchedule.sender_id == user_id)
+            | (SharedSchedule.recipient_id == user_id)
+        ).delete(synchronize_session=False)
+
+        # comments y saved_schedules se eliminan por cascade en el modelo Profile.
+        db.delete(target_user)
+        db.commit()
+        return None
+
+    except Exception:
+        db.rollback()
+        logger.exception("Error eliminando usuario")
+        raise HTTPException(status_code=500, detail="Error interno del servidor")
