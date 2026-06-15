@@ -15,7 +15,7 @@ class ProfileBase(BaseModel):
 # -----------------------------
 class ProfileCreate(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=100)]
-    bio: Annotated[Optional[str], Field(max_length=300)] = None
+    bio: Annotated[Optional[str], Field(max_length=255)] = None
     email: EmailStr
     # El rol NO se acepta en el signup; siempre lo asigna el backend.
     # El primer usuario registrado recibe "creator"; los demás, "viewer".
@@ -57,7 +57,7 @@ class RoleAssignment(BaseModel):
 class ProfileUpdate(BaseModel):
     name: Optional[Annotated[str, Field(min_length=1, max_length=100)]] = None
     email: Optional[EmailStr] = None
-    bio: Optional[str] = None
+    bio: Optional[Annotated[str, Field(max_length=255)]] = None
 
 class PasswordUpdate(BaseModel):
     old_password: str

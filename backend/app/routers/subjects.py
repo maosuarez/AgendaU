@@ -54,6 +54,6 @@ def get_subject_details(subject: str, db: Session = Depends(get_db)):
         }
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(500, f"Error interno: {str(e)}")
+    except Exception:
+        raise HTTPException(500, "Error interno del servidor")
 

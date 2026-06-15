@@ -6,9 +6,18 @@ import { ProtectedRoute } from "@/components/protected-route"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AlertCircle, Plus, Trash2, Edit2, Search, X, Calendar, Clock } from "lucide-react"
+import { AlertCircle, Plus, Trash2, Edit2, Search, X, Calendar, Clock, Upload } from "lucide-react"
 import { CommentSection } from "@/components/comment-section"
 import { AutocompleteInput } from "@/components/autocomplete-input"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog"
 import { getApiUrl } from "@/lib/api-client"
 
 interface Schedule {
@@ -48,6 +57,58 @@ export default function CoursesPage() {
   const [editingCourse, setEditingCourse] = useState<Course | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null)
+  const [showBulk, setShowBulk] = useState(false)
+  const [bulkText, setBulkText] = useState("")
+  const [bulkLoading, setBulkLoading] = useState(false)
+  const [bulkResult, setBulkResult] = useState<{
+    created_count: number
+    error_count: number
+    errors: { index: number; code: number | null; detail: string }[]
+  } | null>(null)
+  const [bulkParseError, setBulkParseError] = useState("")
+
+  const handleBulkImport = async () => {
+    setBulkParseError("")
+    setBulkResult(null)
+    let parsed
+    try {
+      parsed = parseBulkText(bulkText)
+    } catch (e) {
+      setBulkParseError(e instanceof Error ? e.message : "Formato inválido")
+      return
+    }
+    if (parsed.length === 0) {
+      setBulkParseError("No hay filas válidas para importar.")
+      return
+    }
+    try {
+      setBulkLoading(true)
+      const response = await fetch(getApiUrl("/courses/bulk"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("authToken")}`,
+        },
+        body: JSON.stringify(parsed),
+      })
+      if (response.status === 401 || response.status === 403) {
+        setBulkParseError("No tienes permisos para importar. Inicia sesión como creator.")
+        return
+      }
+      if (!response.ok) {
+        const err = await response.json().catch(() => null)
+        setBulkParseError(err?.detail || "Error al importar cursos.")
+        return
+      }
+      const result = await response.json()
+      setBulkResult(result)
+      if (result.created_count > 0) fetchCourses()
+    } catch {
+      setBulkParseError("Error de conexión al importar cursos.")
+    } finally {
+      setBulkLoading(false)
+    }
+  }
 
   useEffect(() => {
     fetchCourses()
@@ -78,6 +139,9 @@ export default function CoursesPage() {
     try {
       const response = await fetch(getApiUrl(`/courses/${id}`), {
         method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("authToken")}`,
+        },
       })
       if (response.ok) {
         setCourses(courses.filter((c) => c.id !== id))
@@ -142,6 +206,18 @@ export default function CoursesPage() {
                         className="bg-background border-primary/30 pl-10"
                       />
                     </div>
+                    <Button
+                      onClick={() => {
+                        setBulkResult(null)
+                        setBulkParseError("")
+                        setShowBulk(true)
+                      }}
+                      variant="outline"
+                      className="gap-2"
+                    >
+                      <Upload size={18} />
+                      Importar
+                    </Button>
                     <Button
                       onClick={() => {
                         setEditingCourse(null)
@@ -292,6 +368,69 @@ export default function CoursesPage() {
             )}
           </div>
         </div>
+
+        {/* ── Modal: Importación masiva ── */}
+        <Dialog open={showBulk} onOpenChange={setShowBulk}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Importar cursos en masa</DialogTitle>
+              <DialogDescription>
+                Pega una línea por curso con el formato:
+                <code className="block mt-2 p-2 bg-muted rounded text-xs text-foreground">
+                  MATERIA | CODIGO | PROFESOR | DIA HH:MM-HH:MM, DIA HH:MM-HH:MM | SALON, SALON
+                </code>
+                Día acepta nombre (Lunes) o abreviatura (LUN, MART…). Salones opcionales.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3 py-1">
+              <Textarea
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                rows={8}
+                placeholder={"CALCULO I | 1001 | Juan Perez | Lunes 07:00-09:00, Miercoles 07:00-09:00 | Aula 101, Aula 101\nFISICA I | 2002 | Ana Gomez | MART 10:00-12:00 | Lab 3"}
+                className="font-mono text-xs bg-background"
+                disabled={bulkLoading}
+              />
+
+              {bulkParseError && (
+                <div role="alert" className="px-3 py-2 bg-destructive/10 border border-destructive/30 rounded text-destructive text-sm">
+                  {bulkParseError}
+                </div>
+              )}
+
+              {bulkResult && (
+                <div className="px-3 py-2 bg-muted rounded text-sm space-y-1">
+                  <p className="font-medium text-foreground">
+                    {bulkResult.created_count} creado(s), {bulkResult.error_count} con error
+                  </p>
+                  {bulkResult.errors.length > 0 && (
+                    <ul className="text-xs text-destructive space-y-0.5 max-h-32 overflow-y-auto">
+                      {bulkResult.errors.map((e, i) => (
+                        <li key={i}>
+                          Fila {e.index + 1}{e.code ? ` (cód. ${e.code})` : ""}: {e.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBulk(false)} disabled={bulkLoading}>
+                Cerrar
+              </Button>
+              <Button
+                onClick={handleBulkImport}
+                disabled={bulkLoading || !bulkText.trim()}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {bulkLoading ? "Importando…" : "Importar"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </main>
     </ProtectedRoute>
   )
@@ -329,6 +468,71 @@ async function fetchLocationSuggestions(query: string): Promise<string[]> {
   } catch {
     return []
   }
+}
+
+// ── Parser de importación masiva ──────────────────────────────────────────
+// Formato por línea:
+//   MATERIA | CODIGO | PROFESOR | DIA HH:MM-HH:MM, DIA HH:MM-HH:MM | SALON, SALON
+// El día acepta nombre completo (Lunes…) o abreviatura del seed (LUN, MART…).
+// La columna de salones es opcional; si se da, debe tener un salón por franja.
+const BULK_DAY_MAP: Record<string, string> = {
+  lun: "Lunes", lunes: "Lunes",
+  mar: "Martes", mart: "Martes", martes: "Martes",
+  mie: "Miercoles", mier: "Miercoles", mierc: "Miercoles", miercoles: "Miercoles", miércoles: "Miercoles",
+  jue: "Jueves", jueves: "Jueves",
+  vie: "Viernes", viernes: "Viernes",
+  sab: "Sabado", sáb: "Sabado", sabado: "Sabado", sábado: "Sabado",
+}
+
+interface ParsedSchedule {
+  day: string
+  start_time: string
+  end_time: string
+  location?: string
+}
+interface ParsedCourse {
+  subject: string
+  code: number
+  teacher_name: string
+  schedules: ParsedSchedule[]
+}
+
+function parseBulkText(text: string): ParsedCourse[] {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean)
+  const courses: ParsedCourse[] = []
+
+  lines.forEach((line, i) => {
+    const ln = i + 1
+    const parts = line.split("|").map((p) => p.trim())
+    if (parts.length < 4) {
+      throw new Error(`Línea ${ln}: faltan campos. Usa: MATERIA | CODIGO | PROFESOR | DIA HH:MM-HH:MM | SALON`)
+    }
+    const [subject, codeRaw, teacher, slotsRaw, locationsRaw] = parts
+    if (!subject) throw new Error(`Línea ${ln}: materia vacía.`)
+    const code = Number.parseInt(codeRaw)
+    if (!Number.isInteger(code)) throw new Error(`Línea ${ln}: código inválido '${codeRaw}'.`)
+    if (!teacher) throw new Error(`Línea ${ln}: profesor vacío.`)
+
+    const slotTokens = slotsRaw.split(",").map((s) => s.trim()).filter(Boolean)
+    if (slotTokens.length === 0) throw new Error(`Línea ${ln}: sin franjas horarias.`)
+    const locationTokens = (locationsRaw || "").split(",").map((s) => s.trim())
+
+    const schedules: ParsedSchedule[] = slotTokens.map((tok, si) => {
+      // "DIA HH:MM-HH:MM"
+      const m = tok.match(/^(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/)
+      if (!m) throw new Error(`Línea ${ln}: franja inválida '${tok}'. Usa 'Dia HH:MM-HH:MM'.`)
+      const dayKey = m[1].toLowerCase()
+      const day = BULK_DAY_MAP[dayKey]
+      if (!day) throw new Error(`Línea ${ln}: día desconocido '${m[1]}'.`)
+      const pad = (t: string) => (t.length === 4 ? "0" + t : t)
+      const loc = locationTokens[si] || locationTokens[0] || undefined
+      return { day, start_time: pad(m[2]), end_time: pad(m[3]), location: loc || undefined }
+    })
+
+    courses.push({ subject, code, teacher_name: teacher, schedules })
+  })
+
+  return courses
 }
 
 // Componente de formulario integrado
@@ -400,12 +604,15 @@ function CourseFormComponent({
         method,
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("authToken")}`,
         },
         body: JSON.stringify(payload),
       })
 
       if (response.ok) {
         onSave()
+      } else if (response.status === 401 || response.status === 403) {
+        onError("No tienes permisos para esta acción. Inicia sesión como creator.")
       } else {
         const errorData = await response.json()
         onError(errorData.detail || "Error al guardar el curso")

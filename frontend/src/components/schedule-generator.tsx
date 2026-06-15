@@ -41,11 +41,36 @@ export function ScheduleGenerator() {
   const [showingScheduleDisplay, setShowingScheduleDisplay] = useState(false)
   const [savedSchedulesBanner, setSavedSchedulesBanner] = useState<any[] | null>(null)
 
+  // Restaurar borrador de selección (materias + horas libres) de una sesión previa.
   useEffect(() => {
-    if (courses.length === 0) {
-      setCourses([{ id: Date.now().toString(), subject: "", teachers: [], codes: [] }])
+    try {
+      const draft = localStorage.getItem("scheduleDraft")
+      if (draft) {
+        const parsed = JSON.parse(draft)
+        if (parsed && Array.isArray(parsed.courses) && parsed.courses.length > 0) {
+          setCourses(parsed.courses)
+          if (parsed.freeTime && typeof parsed.freeTime === "object") {
+            setFreeTime(parsed.freeTime)
+          }
+          return
+        }
+      }
+    } catch {
+      localStorage.removeItem("scheduleDraft")
     }
+    setCourses([{ id: Date.now().toString(), subject: "", teachers: [], codes: [] }])
   }, [])
+
+  // Persistir el borrador de selección cada vez que cambia.
+  useEffect(() => {
+    try {
+      if (courses.length > 0) {
+        localStorage.setItem("scheduleDraft", JSON.stringify({ courses, freeTime }))
+      }
+    } catch {
+      // Ignorar errores de escritura (p. ej. modo privado / cuota llena)
+    }
+  }, [courses, freeTime])
 
   useEffect(() => {
     if (!showingScheduleDisplay) {
