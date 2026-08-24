@@ -7,26 +7,15 @@
         "backend": {
             "root": "backend",
             "framework": "fastapi",
-            "entrypoint": "app.main:app",
-            "routes": [
-                {
-                    "src": "/backend/(.*)",
-                    "transforms": [
-                        {
-                            "type": "request.path",
-                            "op": "set",
-                            "args": "/$1"
-                        }
-                    ]
-                }
-            ]
+            "entrypoint": "app.main:app"
         }
     },
     "rewrites": [
         {
-            "source": "/backend(/.*)?",
+            "source": "/backend/:path*",
             "destination": {
-                "service": "backend"
+                "service": "backend",
+                "path": "/:path*"
             }
         },
         {
