@@ -47,6 +47,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+class StripPathPrefixMiddleware:
+    """Strips a path prefix before routing.
+
+    Vercel's multi-service rewrite (see vercel.json) forwards the original,
+    unmodified request path to this service -- the documented
+    rewrite `destination.path` rewriting does not actually strip it. Requests
+    arrive here as e.g. "/backend/auth/signup"; local dev (which talks to
+    this app directly, with no prefix) is unaffected since this is a no-op
+    when the prefix isn't present.
+    """
+
+    def __init__(self, app, prefix: str):
+        self.app = app
+        self.prefix = prefix
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith(self.prefix):
+            scope = dict(scope)
+            scope["path"] = scope["path"][len(self.prefix):] or "/"
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(StripPathPrefixMiddleware, prefix="/backend")
+
 # ---------------------------------------------------------
 # Routes
 # ---------------------------------------------------------
