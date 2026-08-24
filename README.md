@@ -1,95 +1,112 @@
-# Documentación — Generador de Horarios Universitarios
+<div align="center">
 
-Este directorio contiene la documentación completa del proyecto monorepo de generación de horarios universitarios. El proyecto consta de dos servicios independientes: un frontend en Next.js y un backend en FastAPI.
+# AgendaU
 
-## Documentos Principales
+**Genera todos tus horarios posibles en segundos, no en hojas de cálculo.**
 
-- **[ARCHITECTURE.md](./docs/ARCHITECTURE.md)** — Arquitectura global del monorepo, estructura de directorios, patrones de diseño y flujo de datos entre frontend y backend.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Tests](https://github.com/maosuarez/AgendaU/actions/workflows/tests.yml/badge.svg)](https://github.com/maosuarez/AgendaU/actions/workflows/tests.yml)
+[![Next.js](https://img.shields.io/badge/frontend-Next.js%2015-black)](./frontend)
+[![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688)](./backend)
 
-- **[API.md](./docs/API.md)** — Referencia completa de todos los endpoints REST del backend. Incluye autenticación, operaciones CRUD, búsqueda y generación de horarios.
+[Quick start](#quick-start) · [Documentación](#documentación) · [Contribuir](./CONTRIBUTING.md) · [Licencia](./LICENSE)
 
-- **[DATABASE.md](./docs/DATABASE.md)** — Esquema de la base de datos, modelos SQLAlchemy, relaciones y restricciones de integridad.
+</div>
 
-- **[TECHNOLOGIES.md](./docs/TECHNOLOGIES.md)** — Stack tecnológico completo del proyecto: frontend (Next.js, React, TypeScript, Tailwind, shadcn/ui) y backend (FastAPI, SQLAlchemy, Pydantic, numpy).
+---
 
-- **[DEPLOYMENT.md](./docs/DEPLOYMENT.md)** — Guías de despliegue: desarrollo local con Docker, despliegue a Azure en producción, variables de entorno y configuración de servicios.
+## Qué es AgendaU
 
-- **[CONTEXT.md](./docs/CONTEXT.md)** — Contexto de negocio y producto: qué es el proyecto, quiénes son los usuarios, flujos centrales y convenciones clave.
+Cada semestre, un estudiante universitario enfrenta el mismo rompecabezas:
+decenas de materias, cada una con varias secciones, profesores y horarios —
+y hay que armar una combinación que no choque y que quepa en la semana.
+Hacerlo a mano, materia por materia, es lento y fácil de arruinar con un solo
+cruce de horario que se pasa por alto.
 
-## Estructura del Proyecto
+**AgendaU resuelve ese problema por ti.** Eliges las materias que necesitas,
+opcionalmente filtras por profesor o sección, marcas los bloques de tiempo
+que quieres dejar libres, y AgendaU te muestra **todas las combinaciones de
+horario posibles sin conflictos** — listas para comparar y exportar a Excel.
 
-```
-creacion-horarios/              # Monorepo
-├── frontend/                   # Next.js 15, React 19, TS, shadcn/ui
-│   ├── src/
-│   │   ├── app/               # App Router (rutas, layouts, páginas)
-│   │   ├── components/        # Componentes React
-│   │   └── lib/               # Utilidades y cliente API
-│   ├── package.json
-│   └── tsconfig.json
-│
-├── backend/                    # FastAPI, Python 3.11
-│   ├── app/
-│   │   ├── models/            # Modelos SQLAlchemy
-│   │   ├── schemas/           # Esquemas Pydantic (request/response)
-│   │   ├── routers/           # Endpoints FastAPI
-│   │   ├── auth.py            # Autenticación JWT
-│   │   ├── database.py        # Configuración de BD
-│   │   └── main.py            # Aplicación FastAPI
-│   ├── tests/
-│   ├── requirements.txt
-│   └── pytest.ini
-│
-├── docker-compose.yml          # Stack de producción (MySQL)
-├── docker-compose.dev.yml      # Override para desarrollo (SQLite)
-├── CLAUDE.md                   # Instrucciones del proyecto
-└── docs/                       # Esta documentación
-```
+- 🎓 **Para estudiantes**: busca materias, genera y guarda tus combinaciones favoritas, compártelas, comenta sobre profesores/cursos.
+- 🗂️ **Para administradores del catálogo**: carga y mantiene materias, secciones y horarios — uno a uno o en bloque (importación masiva).
 
-## Inicio Rápido
+## Por qué AgendaU
 
-### Desarrollo Local
+| | |
+|---|---|
+| ⚡ **Todas las combinaciones, no solo una** | En vez de armar un horario a prueba y error, ves de una vez cada combinación válida posible. |
+| 🚫 **Cero conflictos** | El algoritmo descarta automáticamente cualquier combinación con choque de horario. |
+| 🕒 **Respeta tu tiempo libre** | Bloquea las franjas que no quieres ocupar (almuerzo, trabajo, otra actividad) y esas horas quedan fuera del cálculo. |
+| 💾 **Guarda y comparte** | Guarda tus horarios favoritos y compártelos con otros usuarios. |
+| 📊 **Exporta a Excel** | Lleva tu horario final fuera de la app en un clic. |
+
+## Quick start
+
+Con Docker (recomendado — no necesitas instalar Node ni Python):
 
 ```bash
-# Con Docker (recomendado — hot-reload + SQLite)
+git clone https://github.com/maosuarez/AgendaU.git
+cd AgendaU
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
-
-# Sin Docker
-cd frontend && npm install && npm run dev  # :3000
-cd backend && pip install -r requirements.txt && uvicorn app.main:app --reload  # :8000
 ```
 
-**URLs:**
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8000
-- API Docs interactivos: http://localhost:8000/docs
+| Servicio | URL |
+|---|---|
+| App (frontend) | http://localhost:3000 |
+| API (backend) | http://localhost:8000 |
+| Documentación interactiva de la API | http://localhost:8000/docs |
 
-### Producción
+¿Prefieres correr los servicios sin Docker, o desplegar a producción? Ver
+[AGENTS.md](./AGENTS.md) y [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
 
-```bash
-# Con Docker (MySQL + certificados SSL)
-docker compose up --build
+## Stack técnico
+
+| | |
+|---|---|
+| **Frontend** | Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS · shadcn/ui |
+| **Backend** | FastAPI · Python 3.11 · SQLAlchemy · Pydantic · NumPy (motor de generación de horarios) |
+| **Base de datos** | SQLite (desarrollo) · MySQL (producción) |
+| **Infraestructura** | Docker + Docker Compose |
+
+Detalle completo y decisiones de stack en [docs/TECHNOLOGIES.md](./docs/TECHNOLOGIES.md).
+
+## Documentación
+
+AgendaU documenta el **comportamiento del sistema** (qué debe hacer) por
+separado de la **referencia técnica** (cómo está construido):
+
+| Fuente | Contenido |
+|---|---|
+| [**AGENTS.md**](./AGENTS.md) | Punto de partida: qué es el proyecto, cómo arrancar cada servicio, arquitectura, convenciones. |
+| [**openspec/specs/**](./openspec/specs/) | Fuente de verdad del comportamiento: qué debe hacer cada capacidad (auth, cursos, generación de horarios, horarios guardados/compartidos, comentarios), como requirements + scenarios. |
+| [**docs/**](./docs/) | Referencia técnica: [arquitectura](./docs/ARCHITECTURE.md), [esquema de base de datos](./docs/DATABASE.md), [stack tecnológico](./docs/TECHNOLOGIES.md), [despliegue](./docs/DEPLOYMENT.md). |
+
+Este proyecto usa [OpenSpec](https://github.com/Fission-AI/OpenSpec): cualquier
+cambio de comportamiento se propone como un *change* (`openspec/changes/`)
+antes de implementarse, y el spec correspondiente se actualiza al archivarlo.
+
+## Estructura del proyecto
+
+```
+AgendaU/
+├── frontend/          # Next.js 15 — interfaz web (puerto 3000)
+├── backend/           # FastAPI — API REST + algoritmo de generación (puerto 8000)
+├── openspec/          # Specs por capacidad + propuestas de cambio (fuente de verdad de comportamiento)
+├── docs/              # Documentación técnica de referencia
+├── AGENTS.md          # Instrucciones del proyecto (punto de partida)
+└── docker-compose*.yml
 ```
 
-## Convenciones Clave
+## Contribuir
 
-- **Frontend**: Todo código UI es `"use client"` (no hay Server Components con lógica de datos)
-- **Auth**: JWT en `localStorage`, roles `creator` (escribir) y `viewer` (leer)
-- **API**: Cliente centralizado en `src/lib/api-client.ts::getApiUrl()`
-- **Horarios**: Matriz 12×6 (horas 7–18, lunes–sábado), sin conflictos
-- **Idioma**: Comentarios en español, documentación en español
+Las contribuciones son bienvenidas — desde reportar un bug hasta proponer una
+funcionalidad nueva. Lee [CONTRIBUTING.md](./CONTRIBUTING.md) para el flujo de
+trabajo, y el [Código de Conducta](./CODE_OF_CONDUCT.md) que rige la comunidad.
 
-## Para Comenzar a Trabajar
+¿Encontraste una vulnerabilidad de seguridad? Repórtala de forma privada
+siguiendo [SECURITY.md](./SECURITY.md) — no abras un issue público.
 
-1. Lee [CONTEXT.md](./CONTEXT.md) para entender qué es el proyecto y por qué existe.
-2. Lee [ARCHITECTURE.md](./ARCHITECTURE.md) para entender cómo está organizado.
-3. Consulta [API.md](./API.md) y [DATABASE.md](./DATABASE.md) según necesites (backend).
-4. Revisa [TECHNOLOGIES.md](./TECHNOLOGIES.md) para el stack técnico específico.
-5. Consulta [DEPLOYMENT.md](./DEPLOYMENT.md) si necesitas hacer despliegue.
+## Licencia
 
-## Actualizando la Documentación
-
-- Cada documento debe ser auto-contenido y explicar el "por qué" de las decisiones.
-- No copies código; documenta patrones y convenciones.
-- Usa ejemplos mínimos pero funcionales.
-- Mantén la documentación en sincronía con los cambios del código.
+[MIT](./LICENSE) — usa, modifica y distribuye libremente.

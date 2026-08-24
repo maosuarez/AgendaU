@@ -1,0 +1,54 @@
+schema: spec-driven
+
+# Project context (optional)
+# This is shown to AI when creating artifacts.
+context: |
+  Generador de horarios universitarios. Monorepo: frontend/ (Next.js 15 App
+  Router, React 19, TS, Tailwind 4, shadcn/ui, puerto 3000) + backend/
+  (FastAPI, Python 3.11, SQLAlchemy, Pydantic, numpy, puerto 8000).
+
+  Full project instructions live in AGENTS.md at repo root — read it first.
+  System behavior lives in openspec/specs/ (per-capability requirements) —
+  this is authoritative over docs/ on conflict. docs/ has non-behavioral
+  reference material: ARCHITECTURE.md (structure, patterns, decisions),
+  DATABASE.md (schema/ER reference), DEPLOYMENT.md (ops runbook),
+  TECHNOLOGIES.md (stack rationale).
+
+  Domain: estudiantes generan combinaciones de horarios sin conflictos a
+  partir de materias/secciones/profesores cargados por administradores
+  (rol creator). Horarios se modelan como matrices numpy 12x6 (horas 7-18 x
+  Lunes-Sabado); código de curso = valor de celda, 0 = libre; conflicto =
+  celda no-cero en dos matrices simultáneamente.
+
+  Roles: creator (escribe catálogo de cursos, importa en bulk, administra
+  usuarios) y viewer (busca, genera y guarda horarios, comenta). JWT
+  (HS256) en localStorage del frontend, adjuntado manualmente como header
+  Bearer — sin cookies, sin librería de sesión.
+
+  Convenciones: comentarios de código y documentación en español; datos de
+  horario (días) en español sin acentos (Lunes, Miercoles); commits y PRs
+  pequeños y reversibles; simplicidad sobre inteligencia con trade-offs
+  explícitos; cambios de comportamiento pasan por un OpenSpec change antes
+  de implementarse.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always include a "Non-goals" section
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

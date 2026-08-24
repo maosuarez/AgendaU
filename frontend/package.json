@@ -1,5 +1,5 @@
 {
-  "name": "my-v0-project",
+  "name": "agendau-frontend",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -66,6 +66,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "baseline-browser-mapping": "^2.10.35",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.3.2",
     "postcss": "^8.5",
     "tailwindcss": "^4.1.17",
     "tw-animate-css": "^1.3.3",

@@ -1,0 +1,38 @@
+{
+    "services": {
+        "frontend": {
+            "root": "frontend",
+            "framework": "nextjs"
+        },
+        "backend": {
+            "root": "backend",
+            "entrypoint": "app.main:app",
+            "routes": [
+                {
+                    "src": "/backend/(.*)",
+                    "transforms": [
+                        {
+                            "type": "request.path",
+                            "op": "set",
+                            "args": "/$1"
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "rewrites": [
+        {
+            "source": "/backend(/.*)?",
+            "destination": {
+                "service": "backend"
+            }
+        },
+        {
+            "source": "/(.*)",
+            "destination": {
+                "service": "frontend"
+            }
+        }
+    ]
+}

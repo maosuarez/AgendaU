@@ -1,5 +1,10 @@
 # Base de Datos — Esquema y Modelos
 
+> Documentación de referencia (columnas, tipos, engine). Las reglas de
+> validación de negocio (unicidad, rangos, solapamientos) viven como
+> requirements en [`openspec/specs/`](../openspec/specs/) — esa es la fuente
+> de verdad si hay conflicto.
+
 ## Diagrama de Relaciones
 
 ```

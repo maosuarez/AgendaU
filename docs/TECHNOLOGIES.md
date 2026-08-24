@@ -1,5 +1,8 @@
 # Stack Tecnológico
 
+> Documentación de referencia (librerías y rationale). Para el comportamiento
+> del sistema, ver [`openspec/specs/`](../openspec/specs/).
+
 Este documento detalla todas las tecnologías, librerías y herramientas utilizadas en el proyecto.
 
 ## Frontend (Next.js)

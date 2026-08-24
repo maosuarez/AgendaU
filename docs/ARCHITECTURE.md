@@ -1,5 +1,9 @@
 # Arquitectura — Generador de Horarios Universitarios
 
+> Documentación de referencia (estructura y patrones). Para el comportamiento
+> requerido del sistema (qué debe hacer cada capacidad), ver
+> [`openspec/specs/`](../openspec/specs/) — esa es la fuente de verdad.
+
 ## Visión General
 
 El proyecto es un monorepo con dos servicios desacoplados comunicándose vía HTTP/REST:
@@ -107,12 +111,12 @@ creacion-horarios/
 ├── docker-compose.dev.yml          # Override dev: SQLite, hot-reload
 ├── Dockerfile (frontend)           # Build Next.js
 ├── Dockerfile (backend)            # Build FastAPI
-├── CLAUDE.md                       # Instrucciones del proyecto (este repo)
-└── docs/                           # Documentación (este directorio)
-    ├── README.md                   # Índice de documentación
-    ├── CONTEXT.md                  # Contexto del proyecto
+├── AGENTS.md                       # Instrucciones del proyecto (fuente canónica)
+├── CLAUDE.md                       # Referencia a AGENTS.md para Claude Code
+├── openspec/
+│   └── specs/                      # Comportamiento requerido por capacidad (fuente de verdad)
+└── docs/                           # Documentación de referencia (este directorio)
     ├── ARCHITECTURE.md             # Este archivo
-    ├── API.md                      # Endpoints REST
     ├── DATABASE.md                 # Modelos y esquema
     ├── TECHNOLOGIES.md             # Stack tecnológico detallado
     └── DEPLOYMENT.md               # Despliegue local y producción

@@ -1,5 +1,8 @@
 # Despliegue y Configuración
 
+> Runbook operativo. Para arquitectura y comportamiento del sistema, ver
+> [AGENTS.md](../AGENTS.md) y [`openspec/specs/`](../openspec/specs/).
+
 ## Desarrollo Local
 
 ### Prerequisitos
