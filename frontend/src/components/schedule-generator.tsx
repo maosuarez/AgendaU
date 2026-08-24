@@ -23,12 +23,12 @@ interface FreeTime {
 
 const DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 const DAY_LABELS: { [key: string]: string } = {
-  monday: "Lunes",
-  tuesday: "Martes",
-  wednesday: "Miércoles",
-  thursday: "Jueves",
-  friday: "Viernes",
-  saturday: "Sábado",
+  monday: "Monday",
+  tuesday: "Tuesday",
+  wednesday: "Wednesday",
+  thursday: "Thursday",
+  friday: "Friday",
+  saturday: "Saturday",
 }
 
 export function ScheduleGenerator() {
@@ -41,10 +41,10 @@ export function ScheduleGenerator() {
   const [showingScheduleDisplay, setShowingScheduleDisplay] = useState(false)
   const [savedSchedulesBanner, setSavedSchedulesBanner] = useState<any[] | null>(null)
 
-  // Restaurar borrador de selección (materias + horas libres) de una sesión previa.
+  // Restore selection draft (courses + free hours) from previous session.
   useEffect(() => {
     try {
-      const draft = localStorage.getItem("scheduleDraft")
+      const draft = localStorage.getItem("scheduleDraft_v2")
       if (draft) {
         const parsed = JSON.parse(draft)
         if (parsed && Array.isArray(parsed.courses) && parsed.courses.length > 0) {
@@ -56,26 +56,26 @@ export function ScheduleGenerator() {
         }
       }
     } catch {
-      localStorage.removeItem("scheduleDraft")
+      localStorage.removeItem("scheduleDraft_v2")
     }
     setCourses([{ id: Date.now().toString(), subject: "", teachers: [], codes: [] }])
   }, [])
 
-  // Persistir el borrador de selección cada vez que cambia.
+  // Persist selection draft whenever it changes.
   useEffect(() => {
     try {
       if (courses.length > 0) {
-        localStorage.setItem("scheduleDraft", JSON.stringify({ courses, freeTime }))
+        localStorage.setItem("scheduleDraft_v2", JSON.stringify({ courses, freeTime }))
       }
     } catch {
-      // Ignorar errores de escritura (p. ej. modo privado / cuota llena)
+      // Silently ignore write errors (e.g. private mode / quota exceeded)
     }
   }, [courses, freeTime])
 
   useEffect(() => {
     if (!showingScheduleDisplay) {
       try {
-        const saved = localStorage.getItem("lastGeneratedSchedules")
+        const saved = localStorage.getItem("lastGeneratedSchedules_v2")
         if (saved) {
           const parsed = JSON.parse(saved)
           if (Array.isArray(parsed) && parsed.length > 0) {
@@ -83,7 +83,7 @@ export function ScheduleGenerator() {
           }
         }
       } catch {
-        localStorage.removeItem("lastGeneratedSchedules")
+        localStorage.removeItem("lastGeneratedSchedules_v2")
       }
     }
   }, [])
@@ -91,9 +91,9 @@ export function ScheduleGenerator() {
   useEffect(() => {
     if (generatedSchedules.length > 0) {
       try {
-        localStorage.setItem("lastGeneratedSchedules", JSON.stringify(generatedSchedules))
+        localStorage.setItem("lastGeneratedSchedules_v2", JSON.stringify(generatedSchedules))
       } catch {
-        // Ignorar errores de escritura
+        // Silently ignore write errors
       }
     }
   }, [generatedSchedules])
@@ -122,7 +122,7 @@ export function ScheduleGenerator() {
       const teachersList= Array.isArray(teachersData) ? teachersData.map(item => item.full_name)  : []
 
       if (codesList.length === 0 || teachersList.length === 0) {
-        setError(`No se encontraron ${codesList.length === 0 ? "códigos" : "profesores"} para esta materia`)
+        setError(`No ${codesList.length === 0 ? "codes" : "professors"} found for this course`)
         return
       }
 
@@ -149,9 +149,9 @@ export function ScheduleGenerator() {
       setError("")
     } catch (err) {
       if (err instanceof TypeError) {
-        setError("Sin conexión. Verifica tu internet e intenta de nuevo.")
+        setError("No connection. Check your internet and try again.")
       } else {
-        setError("Error al cargar códigos y profesores. Intenta de nuevo.")
+        setError("Error loading codes and professors. Try again.")
       }
     }
   }
@@ -206,11 +206,11 @@ export function ScheduleGenerator() {
       })
 
       if (!response.ok) {
-        if (response.status === 401)      setError("Tu sesión ha expirado. Por favor inicia sesión nuevamente.")
-        else if (response.status === 404) setError("No se encontraron combinaciones. Intenta con menos restricciones.")
-        else if (response.status === 422) setError("Los datos enviados no son válidos. Verifica tus selecciones.")
-        else if (response.status >= 500)  setError("El servidor no está disponible. Intenta más tarde.")
-        else                              setError("Error al generar horarios. Intenta de nuevo.")
+        if (response.status === 401)      setError("Your session has expired. Please log in again.")
+        else if (response.status === 404) setError("No combinations found. Try with fewer restrictions.")
+        else if (response.status === 422) setError("The submitted data is invalid. Check your selections.")
+        else if (response.status >= 500)  setError("The server is not available. Please try again later.")
+        else                              setError("Error generating schedules. Try again.")
         setLoading(false)
         return
       }
@@ -220,8 +220,8 @@ export function ScheduleGenerator() {
       setShowingScheduleDisplay(true)
     } catch (err) {
       setError(err instanceof TypeError
-        ? "Sin conexión. Verifica tu internet e intenta de nuevo."
-        : "Error al generar horarios. Intenta de nuevo."
+        ? "No connection. Check your internet and try again."
+        : "Error generating schedules. Try again."
       )
     } finally {
       setLoading(false)
@@ -255,9 +255,9 @@ export function ScheduleGenerator() {
       })
 
       if (!response.ok) {
-        if (response.status === 401)      setError("Tu sesión ha expirado. Por favor inicia sesión nuevamente.")
-        else if (response.status === 404) setError("No se encontraron más combinaciones.")
-        else                              setError("Error al generar más horarios. Intenta de nuevo.")
+        if (response.status === 401)      setError("Your session has expired. Please log in again.")
+        else if (response.status === 404) setError("No more combinations found.")
+        else                              setError("Error generating more schedules. Try again.")
         return
       }
 
@@ -266,8 +266,8 @@ export function ScheduleGenerator() {
       setGeneratedSchedules((prev) => [...prev, ...newSchedules])
     } catch (err) {
       setError(err instanceof TypeError
-        ? "Sin conexión. Verifica tu internet e intenta de nuevo."
-        : "Error al generar horarios. Intenta de nuevo."
+        ? "No connection. Check your internet and try again."
+        : "Error generating schedules. Try again."
       )
     } finally {
       setLoading(false)
@@ -281,7 +281,7 @@ export function ScheduleGenerator() {
         onBack={() => {
           setShowingScheduleDisplay(false)
           setGeneratedSchedules([])
-          localStorage.removeItem("lastGeneratedSchedules")
+          localStorage.removeItem("lastGeneratedSchedules_v2")
           setSavedSchedulesBanner(null)
         }}
         onGenerateMore={handleGenerateMore}
@@ -292,14 +292,14 @@ export function ScheduleGenerator() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
 
-      {/* Banner de sesión anterior */}
+      {/* Previous session banner */}
       {savedSchedulesBanner && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-secondary border border-border rounded-lg"
         >
           <p className="text-sm text-secondary-foreground font-medium">
-            Tienes un horario guardado de tu sesión anterior
+            You have a saved schedule from your previous session
           </p>
           <div className="flex gap-2">
             <Button
@@ -310,31 +310,31 @@ export function ScheduleGenerator() {
                 setSavedSchedulesBanner(null)
               }}
             >
-              Ver horario
+              View schedule
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={() => {
-                localStorage.removeItem("lastGeneratedSchedules")
+                localStorage.removeItem("lastGeneratedSchedules_v2")
                 setSavedSchedulesBanner(null)
               }}
             >
-              Descartar
+              Discard
             </Button>
           </div>
         </div>
       )}
 
-      {/* Encabezado */}
+      {/* Header */}
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Generador de Horarios</h1>
+        <h1 className="text-2xl font-semibold text-foreground">Schedule Generator</h1>
         <p className="text-muted-foreground mt-1">
-          Agrega tus materias y bloquea las horas que no quieres tener clase.
+          Add your courses and block the hours when you don&apos;t want to have class.
         </p>
       </div>
 
-      {/* Error global */}
+      {/* Global error */}
       {error && (
         <div
           role="alert"
@@ -347,10 +347,10 @@ export function ScheduleGenerator() {
 
       <div className="grid lg:grid-cols-2 gap-6">
 
-        {/* ── Columna izquierda: Cursos ── */}
+        {/* ── Left column: Courses ── */}
         <section aria-labelledby="courses-heading" className="bg-card border border-border rounded-xl p-5 space-y-5 surface-elevated">
           <h2 id="courses-heading" className="text-base font-semibold text-foreground">
-            Tus materias
+            Your courses
           </h2>
 
           <div className="space-y-3">
@@ -361,7 +361,7 @@ export function ScheduleGenerator() {
               >
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium text-foreground">
-                    {course.subject || "Nueva materia"}
+                    {course.subject || "New course"}
                   </span>
                   <div className="flex gap-1">
                     {course.subject && (
@@ -371,7 +371,7 @@ export function ScheduleGenerator() {
                           : setEditingCourseId(course.id)
                         }
                         className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-muted transition-colors"
-                        aria-label={editingCourseId === course.id ? "Confirmar" : `Editar ${course.subject}`}
+                        aria-label={editingCourseId === course.id ? "Confirm" : `Edit ${course.subject}`}
                       >
                         {editingCourseId === course.id
                           ? <Check size={15} />
@@ -383,7 +383,7 @@ export function ScheduleGenerator() {
                       <button
                         onClick={() => removeCourse(course.id)}
                         className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/8 transition-colors"
-                        aria-label={`Eliminar ${course.subject || "materia"}`}
+                        aria-label={`Delete ${course.subject || "course"}`}
                       >
                         <X size={15} />
                       </button>
@@ -391,7 +391,7 @@ export function ScheduleGenerator() {
                   </div>
                 </div>
 
-                {/* Selección de materia */}
+                {/* Course selection */}
                 {(editingCourseId === course.id || !course.subject) ? (
                   <SubjectSearch
                     onSelectSubject={handleSubjectSelect}
@@ -405,10 +405,10 @@ export function ScheduleGenerator() {
                   </div>
                 )}
 
-                {/* Selectores de sección y profesor */}
+                {/* Section and professor selectors */}
                 {course.availableCodes && course.availableCodes.length > 0 && (
                   <MultiSelect
-                    label="Secciones"
+                    label="Sections"
                     options={course.availableCodes.map((c) => c.toString())}
                     selected={course.codes}
                     onChange={(codes) => updateCourse(course.id, "codes", codes)}
@@ -417,7 +417,7 @@ export function ScheduleGenerator() {
 
                 {course.availableTeachers && course.availableTeachers.length > 0 && (
                   <MultiSelect
-                    label="Profesores preferidos"
+                    label="Preferred professors"
                     options={course.availableTeachers}
                     selected={course.teachers}
                     onChange={(teachers) => updateCourse(course.id, "teachers", teachers)}
@@ -433,7 +433,7 @@ export function ScheduleGenerator() {
             className="w-full gap-2"
           >
             <Plus size={16} aria-hidden="true" />
-            Agregar materia
+            Add course
           </Button>
 
           <Button
@@ -443,20 +443,20 @@ export function ScheduleGenerator() {
             size="lg"
           >
             {loading
-              ? <><Loader size={16} className="animate-spin" aria-hidden="true" /> Generando…</>
-              : "Generar horario"
+              ? <><Loader size={16} className="animate-spin" aria-hidden="true" /> Generating…</>
+              : "Generate schedule"
             }
           </Button>
         </section>
 
-        {/* ── Columna derecha: Tiempo libre ── */}
+        {/* ── Right column: Free time ── */}
         <section aria-labelledby="freetime-heading" className="bg-card border border-border rounded-xl p-5 space-y-4 surface-elevated">
           <div>
             <h2 id="freetime-heading" className="text-base font-semibold text-foreground">
-              Horas que quieres libre
+              Free hours you want
             </h2>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Selecciona las horas donde no quieres tener ninguna clase.
+              Select the hours where you do not want to have any class.
             </p>
           </div>
 
@@ -469,7 +469,7 @@ export function ScheduleGenerator() {
                     {DAY_LABELS[day]}
                     {selectedCount > 0 && (
                       <span className="text-xs text-muted-foreground font-normal">
-                        ({selectedCount} {selectedCount === 1 ? "hora" : "horas"})
+                        ({selectedCount} {selectedCount === 1 ? "hour" : "hours"})
                       </span>
                     )}
                   </legend>
@@ -481,7 +481,7 @@ export function ScheduleGenerator() {
                           key={hour}
                           onClick={() => toggleFreeTime(day, hour)}
                           aria-pressed={isFree}
-                          aria-label={`${DAY_LABELS[day]} ${hour}:00${isFree ? " — libre" : ""}`}
+                          aria-label={`${DAY_LABELS[day]} ${hour}:00${isFree ? " — free" : ""}`}
                           className={`
                             h-9 rounded-md text-sm font-medium transition-colors
                             ${isFree

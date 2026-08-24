@@ -68,7 +68,7 @@ def test_signup_duplicate_email(test_user_data):
     response = client.post("/auth/signup", json=test_user_data)
     
     assert response.status_code == 400
-    assert "email ya está registrado" in response.json()["detail"]
+    assert "Email is already registered" in response.json()["detail"]
 
 def test_signup_invalid_email():
     """Test de registro con email inválido"""
@@ -99,7 +99,7 @@ def test_signup_password_without_uppercase():
     })
     
     assert response.status_code == 422
-    assert "mayúscula" in str(response.json()["detail"]).lower()
+    assert "uppercase" in str(response.json()["detail"]).lower()
 
 def test_signup_password_without_number():
     """Test validación: contraseña sin número"""
@@ -110,7 +110,7 @@ def test_signup_password_without_number():
     })
     
     assert response.status_code == 422
-    assert "número" in str(response.json()["detail"]).lower()
+    assert "number" in str(response.json()["detail"]).lower()
 
 def test_signup_name_word_too_long():
     """Test validación: palabra del nombre > 20 caracteres"""
@@ -179,7 +179,7 @@ def test_login_wrong_password(test_user_data):
     })
     
     assert response.status_code == 401
-    assert "Credenciales inválidas" in response.json()["detail"]
+    assert "Invalid credentials" in response.json()["detail"]
 
 def test_login_nonexistent_user():
     """Test de login con usuario que no existe"""
@@ -268,7 +268,7 @@ def test_update_profile_email_duplicate(authenticated_client):
     )
     
     assert response.status_code == 400
-    assert "email ya está en uso" in response.json()["detail"]
+    assert "Email is already in use by another user" in response.json()["detail"]
 
 def test_update_profile_without_token():
     """Test de actualización sin token"""
@@ -327,7 +327,7 @@ def test_change_password_wrong_old_password(authenticated_client):
     )
     
     assert response.status_code == 400
-    assert "incorrecta" in response.json()["detail"]
+    assert "Current password is incorrect" in response.json()["detail"]
 
 def test_change_password_invalid_new_password(authenticated_client):
     """Test de cambio con nueva contraseña inválida (sin mayúscula)"""

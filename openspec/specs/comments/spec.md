@@ -36,11 +36,11 @@ The system SHALL, for `PUT /comments/{comment_id}` and `DELETE /comments/{commen
 
 #### Scenario: Non-author attempts update
 - **WHEN** the authenticated user is not the comment's author
-- **THEN** the response is `403 Forbidden` ("No tienes permiso para modificar este comentario")
+- **THEN** the response is `403 Forbidden` ("You do not have permission to modify this comment")
 
 #### Scenario: Comment does not exist
 - **WHEN** `comment_id` does not match any comment
-- **THEN** the response is `404 Not Found` ("Comentario con id {id} no encontrado")
+- **THEN** the response is `404 Not Found` ("Comment with id {id} not found")
 
 #### Scenario: Author deletes own comment
 - **WHEN** the authenticated user is the comment's author

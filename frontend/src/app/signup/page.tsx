@@ -32,7 +32,7 @@ export default function SignupPage() {
     setLoading(true)
 
     if (password.length < 6) {
-      setError("La contraseña debe tener al menos 6 caracteres")
+      setError("Password must be at least 6 characters")
       setLoading(false)
       return
     }
@@ -41,7 +41,7 @@ export default function SignupPage() {
       await signup(email, password, name)
       router.push("/dashboard")
     } catch (err) {
-      setError("Error en el registro. Intenta de nuevo.")
+      setError("Registration error. Please try again.")
       console.error(err)
     } finally {
       setLoading(false)
@@ -56,9 +56,9 @@ export default function SignupPage() {
           <div className="bg-card border border-border rounded-2xl p-8 space-y-6">
               <div className="text-center">
                 <h1 className="text-3xl font-bold text-foreground">
-                  Registrarse
+                  Sign Up
                 </h1>
-                <p className="text-muted-foreground mt-2">Crea tu cuenta para comenzar</p>
+                <p className="text-muted-foreground mt-2">Create your account to get started</p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -70,10 +70,10 @@ export default function SignupPage() {
                 )}
 
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground">Nombre</label>
+                  <label className="text-sm font-medium text-foreground">Name</label>
                   <Input
                     type="text"
-                    placeholder="Tu nombre"
+                    placeholder="Your name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     disabled={loading}
@@ -96,7 +96,7 @@ export default function SignupPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground">Contraseña</label>
+                  <label className="text-sm font-medium text-foreground">Password</label>
                   <Input
                     type="password"
                     placeholder="••••••••"
@@ -116,18 +116,18 @@ export default function SignupPage() {
                   {loading ? (
                     <>
                       <Loader size={16} className="animate-spin mr-2" />
-                      Registrando...
+                      Signing up...
                     </>
                   ) : (
-                    "Registrarse"
+                    "Sign Up"
                   )}
                 </Button>
               </form>
 
               <div className="text-center text-sm text-foreground/60">
-                ¿Ya tienes cuenta?{" "}
+                Already have an account?{" "}
                 <Link href="/login" className="text-primary hover:text-primary/80 transition-colors font-semibold">
-                  Inicia sesión
+                  Log in
                 </Link>
               </div>
           </div>

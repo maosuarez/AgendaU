@@ -1,233 +1,272 @@
-# Base de Datos — Esquema y Modelos
+# Database — Schema and Models
 
-> Documentación de referencia (columnas, tipos, engine). Las reglas de
-> validación de negocio (unicidad, rangos, solapamientos) viven como
-> requirements en [`openspec/specs/`](../openspec/specs/) — esa es la fuente
-> de verdad si hay conflicto.
+> Reference documentation (columns, types, engine). Business validation rules
+> (uniqueness, ranges, overlaps) live as requirements in
+> [`openspec/specs/`](../openspec/specs/) — that is the source of truth in case
+> of conflict.
 
-## Diagrama de Relaciones
+## Relationship Diagram
 
 ```
 Teacher  1──< * Course
                    │
                    ├──< * CourseSchedule
                    │
-                   └──< * Comment (opcional)
+                   └──< * Comment (optional)
 
 Profile  1──< * Comment
 ```
 
-## Entidades
+## Entities
 
 ### Profile
 
-Tabla `profiles`. Representa un usuario del sistema.
+Table `profiles`. Represents a system user.
 
-| Columna | Tipo | Restricción | Nulo | Default | Descripción |
-|---------|------|-------------|------|---------|-------------|
-| id | Integer | PRIMARY KEY | No | Auto | ID único del usuario |
-| name | String(100) | — | No | — | Nombre del usuario |
-| email | String(120) | UNIQUE | No | — | Email único |
-| password_hash | String(255) | — | No | — | Hash seguro (bcrypt/scrypt) |
-| bio | String(255) | — | Sí | NULL | Biografía opcional |
-| role | Enum (UserRole) | — | No | viewer | `creator` (escribir) \| `viewer` (leer) |
-| created_at | DateTime | — | No | NOW() | Timestamp de creación (zona UTC) |
-| updated_at | DateTime | — | Sí | NOW() | Timestamp de última actualización |
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Unique user ID |
+| name | String(100) | — | No | — | User's name |
+| email | String(120) | UNIQUE | No | — | Unique email |
+| password_hash | String(255) | — | No | — | Secure hash (bcrypt/scrypt) |
+| bio | String(255) | — | Yes | NULL | Optional bio |
+| role | Enum (UserRole) | — | No | viewer | `creator` (write) \| `viewer` (read) |
+| created_at | DateTime | — | No | NOW() | Creation timestamp (UTC) |
+| updated_at | DateTime | — | Yes | NOW() | Last update timestamp |
 
-**Restricciones**:
-- Email único (dos usuarios no pueden tener el mismo email)
-- Role solamente `creator` o `viewer`
+**Constraints**:
+- Unique email (two users cannot have the same email)
+- Role must be only `creator` or `viewer`
 
 ---
 
 ### Teacher
 
-Tabla `teachers`. Representa un profesor.
+Table `teachers`. Represents an instructor/professor.
 
-| Columna | Tipo | Restricción | Nulo | Default | Descripción |
-|---------|------|-------------|------|---------|-------------|
-| id | Integer | PRIMARY KEY | No | Auto | ID único del profesor |
-| full_name | String(200) | — | No | — | Nombre completo |
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Unique teacher ID |
+| full_name | String(200) | — | No | — | Full name |
 
-**Restricciones**:
-- `full_name` efectivamente único (no hay profesor duplicado en el código)
+**Constraints**:
+- `full_name` is effectively unique (no duplicate teacher records in code)
 
-**Nota**: Los profesores se crean on-demand cuando se crea un curso (mediante `get_or_create_teacher`).
+**Note**: Teachers are created on-demand when a course is created (via `get_or_create_teacher`).
 
 ---
 
 ### Course
 
-Tabla `courses`. Representa una materia/sección.
+Table `courses`. Represents a course/section.
 
-| Columna | Tipo | Restricción | Nulo | Default | Descripción |
-|---------|------|-------------|------|---------|-------------|
-| id | Integer | PRIMARY KEY | No | Auto | ID único del curso |
-| subject | String(100) | — | No | — | Nombre de la materia (ej: "Cálculo I") |
-| code | Integer | UNIQUE | No | — | Código de sección (4 dígitos, único) |
-| teacher_id | Integer | FOREIGN KEY | Sí | NULL | Referencia al profesor que lo dicta |
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Unique course ID |
+| subject | String(100) | — | No | — | Subject name (e.g., "Cálculo I") |
+| code | Integer | UNIQUE | No | — | Section code (4 digits, unique) |
+| teacher_id | Integer | FOREIGN KEY | Yes | NULL | Reference to the instructor teaching it |
 
-**Restricciones**:
-- `code` único en toda la BD (cada sección tiene código único)
-- `teacher_id` puede ser NULL (posibilidad teórica; en práctica siempre presente)
-- `code` debe ser exactamente 4 dígitos
+**Constraints**:
+- `code` is unique across the entire database (each section has a unique code)
+- `teacher_id` can be NULL (theoretical possibility; in practice always present)
+- `code` must be exactly 4 digits
 
-**Relación con Teacher**: 
-- Un profesor puede dictar muchos cursos (diferentes materias)
-- Un curso tiene exactamente un profesor
+**Relationship with Teacher**:
+- A teacher can teach multiple courses (different subjects)
+- A course has exactly one teacher
 
 ---
 
 ### CourseSchedule
 
-Tabla `course_schedules`. Representa bloques de horario de un curso.
+Table `course_schedules`. Represents schedule time blocks for a course.
 
-| Columna | Tipo | Restricción | Nulo | Default | Descripción |
-|---------|------|-------------|------|---------|-------------|
-| id | Integer | PRIMARY KEY | No | Auto | ID único del bloque |
-| course_id | Integer | FOREIGN KEY | Sí | NULL | Referencia al curso |
-| day | String(20) | — | No | — | Día de la semana (español sin acentos: Lunes, Martes, Miercoles, Jueves, Viernes, Sabado) |
-| start_time | Time | — | No | — | Hora inicio (HH:MM, rango 07:00–19:00) |
-| end_time | Time | — | No | — | Hora fin (HH:MM, rango 08:00–19:00) |
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Unique block ID |
+| course_id | Integer | FOREIGN KEY | Yes | NULL | Reference to the course |
+| day | String(20) | — | No | — | Day of the week (Spanish without accents: Lunes, Martes, Miercoles, Jueves, Viernes, Sabado) |
+| start_time | Time | — | No | — | Start time (HH:MM, range 07:00–19:00) |
+| end_time | Time | — | No | — | End time (HH:MM, range 08:00–19:00) |
 
-**Restricciones**:
-- `course_id` puede ser NULL (posibilidad teórica; en práctica referencia válida)
+**Constraints**:
+- `course_id` can be NULL (theoretical possibility; in practice a valid reference)
 - `end_time` > `start_time`
-- `start_time` en rango [07:00, 18:00]
-- `end_time` en rango [08:00, 19:00]
-- `day` en lista válida (Lunes, Martes, Miercoles, Jueves, Viernes, Sabado)
+- `start_time` in range [07:00, 18:00]
+- `end_time` in range [08:00, 19:00]
+- `day` in valid list (`Lunes`, `Martes`, `Miercoles`, `Jueves`, `Viernes`, `Sabado`)
 
-**Validación especial**: Cuando se crea o actualiza un curso, se valida que el profesor no tenga horarios solapados en sus otros cursos (ejemplo: Dr. García no puede tener dos clases a las 8am).
+**Special Validation**: When creating or updating a course, it validates that the teacher does not have overlapping schedules across their other courses (e.g., Dr. García cannot have two classes at 8:00 AM).
 
 ---
 
 ### Comment
 
-Tabla `comments`. Feedback de usuarios sobre cursos/profesores.
+Table `comments`. User feedback on courses/teachers.
 
-| Columna | Tipo | Restricción | Nulo | Default | Descripción |
-|---------|------|-------------|------|---------|-------------|
-| id | Integer | PRIMARY KEY | No | Auto | ID único del comentario |
-| profile_id | Integer | FOREIGN KEY | No | — | Referencia al usuario que comenta |
-| course_id | Integer | FOREIGN KEY | Sí | NULL | Referencia al curso (opcional) |
-| content | String(500) | — | No | — | Texto del comentario (máx. 500 caracteres) |
-| created_at | DateTime | — | No | NOW() | Timestamp de creación (UTC) |
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Unique comment ID |
+| profile_id | Integer | FOREIGN KEY | No | — | Reference to the authoring user |
+| course_id | Integer | FOREIGN KEY | Yes | NULL | Reference to the course (optional) |
+| content | String(500) | — | No | — | Comment text (max 500 characters) |
+| created_at | DateTime | — | No | NOW() | Creation timestamp (UTC) |
 
-**Restricciones**:
-- `profile_id` siempre referencia válida (validado al crear)
-- `course_id` puede ser NULL (comentario general sin asociación)
-- `content` no vacío, máx. 500 caracteres
+**Constraints**:
+- `profile_id` is always a valid reference (validated upon creation)
+- `course_id` can be NULL (general comment with no association)
+- `content` non-empty, max 500 characters
 
 ---
 
-## Convenciones
+## Conventions
 
-### Idioma en Horarios
+### Schedule Language
 
-**Días en Base de Datos**: Español sin acentos
-- Válidos: `Lunes`, `Martes`, `Miercoles`, `Jueves`, `Viernes`, `Sabado`
-- NO válidos: `lunes`, `miércoles`, `Lun`, etc.
+**Days in Database**: Spanish without accents
+- Valid: `Lunes`, `Martes`, `Miercoles`, `Jueves`, `Viernes`, `Sabado`
+- NOT valid: `lunes`, `miércoles`, `Lun`, etc.
 
-**Días en API (generación de horarios)**: Acepta ambos inglés y español
-- Inglés: `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`
-- Español: `lunes`, `martes`, `miercoles`, `jueves`, `viernes`, `sabado`, `domingo`
-- Internamente se normalizan a español para BD
+**Days in API (schedule generation)**: Accepts both English and Spanish
+- English: `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`
+- Spanish: `lunes`, `martes`, `miercoles`, `jueves`, `viernes`, `sabado`, `domingo`
+- Internally normalized to Spanish for DB storage
 
-### Matriz de Horarios
+### Schedule Matrix
 
-Representación interna (NumPy) durante generación:
-- **Forma**: 12 filas × 6 columnas
-- **Filas**: Horas 07:00–18:00 (índices 0–11)
-- **Columnas**: Lunes–Sábado (índices 0–5)
-- **Valores**: Código de curso (integer) o 0 (libre)
-- **Conflicto**: Si alguna celda (hora × día) tiene valor no-cero en dos matrices simultáneamente
+Internal representation (NumPy) during generation:
+- **Shape**: 12 rows × 6 columns
+- **Rows**: Hours 07:00–18:00 (indices 0–11)
+- **Columns**: Monday–Saturday (indices 0–5)
+- **Values**: Course code (integer) or 0 (free)
+- **Conflict**: If any cell (hour × day) has a non-zero value in two matrices simultaneously
 
-Representación en respuesta API:
-- **Formato**: Array de strings (los códigos se convierten a string)
-- **Etiquetas**: `hour_labels` (ej: "7-8", "8-9") y `day_labels` (ej: "Lunes", "Martes")
+Representation in API response:
+- **Format**: Array of strings (codes are converted to string)
+- **Labels**: `hour_labels` (e.g., "7-8", "8-9") and `day_labels` (e.g., "Lunes", "Martes")
 
 ### Timestamps
 
-Todas las tablas con `created_at` usan:
-- **Tipo**: DateTime con timezone (UTC)
-- **Función Default**: `func.now()` (SQLAlchemy) — obtiene timestamp actual del servidor
-- **Formato JSON**: ISO 8601 (ej: `"2024-01-15T10:30:00Z"`)
+All tables with `created_at` use:
+- **Type**: DateTime with timezone (UTC)
+- **Default Function**: `func.now()` (SQLAlchemy) — gets current server timestamp
+- **JSON Format**: ISO 8601 (e.g., "2024-01-15T10:30:00Z")
 
 ---
 
-## Selección de Base de Datos
+## Database Selection
 
-El backend soporta múltiples engines configurables en `app/database.py` (evaluado en import-time):
+The backend supports multiple configurable engines in `app/database.py` (evaluated at import-time):
 
-### SQLite (Desarrollo y Testing)
+### SQLite (Development and Testing)
 
-**Activación**:
-- `ENV=test` → Siempre SQLite in-memory (ignora `DB_ENGINE`)
-- `DB_ENGINE=sqlite` → SQLite file en `SQLITE_PATH` (default: `./data/dev.db`)
+**Activation**:
+- `ENV=test` → Always SQLite in-memory (ignores `DB_ENGINE`)
+- `DB_ENGINE=sqlite` → SQLite file at `SQLITE_PATH` (default: `./data/dev.db`)
 
-**Ventajas**:
-- Sin dependencias externas
-- Transacciones inline (ideal para development)
-- Hot-reload sin desconexiones
+**Advantages**:
+- No external dependencies
+- Inline transactions (ideal for development)
+- Hot-reload without disconnections
 
-**Limitaciones**:
-- Concurrencia limitada (lock a nivel de fichero)
-- No soporta todas las features de PostgreSQL/MySQL (ej: ILIKE se simula)
+**Limitations**:
+- Limited concurrency (file-level lock)
+- Does not support all PostgreSQL/MySQL features (e.g., ILIKE is simulated)
 
 ---
 
-### MySQL (Producción)
+### MySQL (Production)
 
-**Activación**:
+**Activation**:
 - `DB_ENGINE=mysql` + `DB_USER`, `DB_PASS`, `DB_HOST`, `DB_PORT`, `DB_NAME`
 
-**Configuración**:
+**Configuration**:
 ```python
-# URL de conexión (ejemplo)
+# Connection URL (example)
 mysql+pymysql://user:pass@host:3306/db_name
 ```
 
-**SSL (Producción en Azure)**:
-- Conectar con certificado: `/app/certs/BaltimoreCyberTrustRoot.crt.pem`
-- URL fuerza `ssl_ca=/app/certs/...`
-- El backend en Docker tiene el certificado incluido
+**SSL (Production in Azure)**:
+- Connect with certificate: `/app/certs/BaltimoreCyberTrustRoot.crt.pem`
+- URL forces `ssl_ca=/app/certs/...`
+- The backend in Docker includes the certificate
 
-**Ventajas**:
-- Escalabilidad
-- Concurrencia optimizada
-- Features avanzadas (FULL TEXT SEARCH, etc.)
+**Advantages**:
+- Scalability
+- Optimized concurrency
+- Advanced features (FULL TEXT SEARCH, etc.)
 
-**Nota**: Para desarrollo local sin MySQL en Docker, usar SQLite (override dev).
-
----
-
-## Creación de Tablas
-
-Las tablas se crean automáticamente solo si:
-- `ENV` es `local` o `test`
-- En el `lifespan` de FastAPI, al iniciar la aplicación
-
-**En producción** (`ENV=production`):
-- Las tablas deben existir (migración manual previa)
-- No se crea nada automáticamente (seguridad)
+**Note**: For local development without MySQL in Docker, use SQLite (dev override).
 
 ---
 
-## Índices
+### PostgreSQL / Supabase (Production, new)
 
-**Actualmente no definidos en modelos** (SQLAlchemy permite agregarlos vía `Index`). Recomendaciones si hay problemas de rendimiento:
+**Activation**:
+- `DB_ENGINE=postgres` + `DATABASE_URL` (Supabase connection pooler, port 6543, transaction mode)
 
-- `Course.code` (búsqueda por código)
-- `Course.subject` (búsqueda de materias)
-- `Comment.profile_id`, `Comment.course_id` (filtros)
+**Configuration**:
+```python
+# Connection URL (example, driver forced to psycopg3)
+postgresql+psycopg://postgres.<project-ref>:<password>@<pooler-host>:6543/postgres
+```
+
+`database.py` accepts `DATABASE_URL` in either `postgres://` or `postgresql://`
+form (as Supabase provides it) and rewrites the scheme to
+`postgresql+psycopg://` so SQLAlchemy uses the psycopg3 driver.
+
+**Connection pooling**: the engine is created with `poolclass=NullPool` — a
+serverless function process is short-lived, so the app-level pool is
+disabled and connection pooling is delegated entirely to Supabase's
+Supavisor pooler underneath. Schema migrations (Alembic) use a **separate**,
+**direct** connection (port 5432, `MIGRATION_DATABASE_URL`) instead of the
+pooler, since DDL and long-lived migration sessions don't work reliably in
+transaction-mode pooling.
+
+**SSL**: Supabase connections use `sslmode=require` by default; no custom CA
+bundle is needed (unlike the Azure MySQL `DB_SSL_CA` cert handling above).
+
+**Type mapping**: every column in `app/models/` uses generic SQLAlchemy
+types (`Integer`, `String(n)`, `Time`, `DateTime`, `Enum`, `JSON`) — all map
+directly to native Postgres equivalents (Postgres additionally gets a real
+`CREATE TYPE ... AS ENUM` for `Profile.role`, backed by the `userrole` enum
+type). No column type had to change for this engine.
+
+**Note**: the `mysql` branch is kept temporarily alongside `postgres` for
+rollback during the migration window — see
+`openspec/changes/migrate-mysql-to-supabase/`. It will be removed in a later
+cleanup step.
+
+---
+
+## Table Creation
+
+Tables are automatically created only if:
+- `ENV` is `local` or `test`
+- In the FastAPI `lifespan`, upon application startup
+
+**In production** (`ENV=production`):
+- Tables must already exist (prior manual migration)
+- Nothing is created automatically (for safety)
+
+---
+
+## Indexes
+
+**Currently not defined in models** (SQLAlchemy allows adding them via `Index`). Recommendations if performance issues arise:
+
+- `Course.code` (search by code)
+- `Course.subject` (subject search)
+- `Comment.profile_id`, `Comment.course_id` (filters)
 - `CourseSchedule.course_id` (eager loading)
 - `Profile.email` (login)
 
 ---
 
-## Ejemplo: Crear un Curso
+## Example: Create a Course
 
-Flujo desde el API:
+API flow:
 
 ```json
 POST /courses/
@@ -243,22 +282,38 @@ POST /courses/
 ```
 
 Backend:
-1. Valida `code` es entero de 4 dígitos, único
-2. Crea o busca `Teacher` con `full_name = "Dr. Juan Pérez"`
-3. Crea `Course` con `subject`, `code`, `teacher_id`
-4. Para cada schedule, valida horario y crea `CourseSchedule`
-5. Valida que el profesor no tenga overlaps
-6. Retorna Course con schedules inclusos (eager-loaded)
+1. Validates `code` is a 4-digit unique integer
+2. Creates or finds `Teacher` with `full_name = "Dr. Juan Pérez"`
+3. Creates `Course` with `subject`, `code`, `teacher_id`
+4. For each schedule, validates hours and creates `CourseSchedule`
+5. Validates that the teacher has no overlaps
+6. Returns Course with eager-loaded schedules included
 
 ---
 
-## Migraciones
+## Migrations
 
-Actualmente **sin Alembic**. Si se necesita cambiar esquema en producción:
+Alembic is wired up under `backend/alembic/` (`alembic.ini`, `alembic/env.py`).
+`env.py` imports `app.database.Base` (with `app.models` imported first so all
+tables register on it) as the autogenerate target, and resolves the target
+database URL from `MIGRATION_DATABASE_URL` (falls back to `DATABASE_URL`) —
+for Postgres/Supabase this should be the **direct** connection (port 5432),
+not the pooler, since DDL doesn't work reliably through transaction-mode
+pooling.
 
-1. Modificar modelos en `app/models/`
-2. Crear script de migración manual (backup BD → alter table → verificar datos)
-3. Ejecutar en producción
-4. Actualizar `requirements.txt` si hay nuevas dependencias
+To change the schema in production:
 
-**Próximo paso**: Implementar Alembic para versionado de schema.
+1. Modify models in `app/models/`
+2. `cd backend && alembic revision --autogenerate -m "<description>"`
+3. Review the generated script by hand (types, nullability, FKs, unique
+   constraints — autogenerate is a good first draft, not a guarantee).
+   Postgres-specific gotcha: dropping a table backed by a native `Enum`
+   column does not drop the associated `CREATE TYPE`; add an explicit
+   `sa.Enum(name=...).drop(op.get_bind(), checkfirst=True)` to `downgrade()`
+   or a later `upgrade()` recreating that type will fail.
+4. `alembic upgrade head` against the target database
+5. Update `requirements.txt` if there are new dependencies
+
+SQLite (`ENV=test` / `DB_ENGINE=sqlite`) keeps using `Base.metadata.create_all`
+in `app/main.py` for dev/test convenience — Alembic targets the Postgres/MySQL
+paths.

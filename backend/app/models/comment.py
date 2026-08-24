@@ -1,31 +1,31 @@
 
-# Importamos las clases y funciones necesarias de SQLAlchemy
+# Import necessary SQLAlchemy classes and functions
 from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, func
 from sqlalchemy.orm import relationship
-from app.database import Base  # Base es la clase declarativa para los modelos
+from app.database import Base  # Base is the declarative class for models
 
-# Definimos el modelo Comment que representa la tabla "comments"
+# Define Comment model representing the "comments" table
 class Comment(Base):
-    __tablename__ = "comments"  # Nombre de la tabla en la base de datos
+    __tablename__ = "comments"  # Table name in the database
 
-    # Columna 'id': clave primaria, tipo entero, con índice para búsquedas rápidas
+    # 'id' column: primary key, integer type, indexed for fast lookups
     id = Column(Integer, primary_key=True, index=True)
 
-    # Columna 'content': texto del comentario, máximo 500 caracteres, no puede ser nulo
+    # 'content' column: comment text, maximum 500 characters, cannot be null
     content = Column(String(500), nullable=False)
 
-    # Columna 'profile_id': clave foránea que referencia a la tabla 'profiles'
-    # Es obligatoria, cada comentario debe estar asociado a un perfil
+    # 'profile_id' column: foreign key referencing the 'profiles' table
+    # Mandatory, each comment must be associated with a profile
     profile_id = Column(Integer, ForeignKey("profiles.id"), nullable=False)
 
-    # Columna 'course_id': clave foránea que referencia a la tabla 'courses'
-    # Es opcional, el comentario puede no estar asociado a un curso
+    # 'course_id' column: foreign key referencing the 'courses' table
+    # Optional, the comment may not be associated with a course
     course_id = Column(Integer, ForeignKey("courses.id"), nullable=True)
 
-    # Columna 'created_at': fecha y hora de creación del comentario
-    # Incluye zona horaria y se asigna automáticamente con la función NOW() del servidor
+    # 'created_at' column: date and time of comment creation
+    # Includes time zone and is automatically assigned using server's NOW() function
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # Relación ORM con el modelo Profile
-    # back_populates indica que en Profile existe un atributo 'comments' que completa la relación bidireccional
+    # ORM relationship with Profile model
+    # back_populates indicates that Profile has a 'comments' attribute completing the bidirectional relationship
     profile = relationship("Profile", back_populates="comments")

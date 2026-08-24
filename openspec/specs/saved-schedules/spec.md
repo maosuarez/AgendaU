@@ -35,4 +35,4 @@ The system SHALL expose `DELETE /saved-schedules/{schedule_id}`, deleting the ro
 
 #### Scenario: Non-owner attempts deletion
 - **WHEN** `schedule_id` belongs to a different user (or does not exist)
-- **THEN** the response is `404 Not Found` ("Horario no encontrado") — ownership is not distinguished from non-existence
+- **THEN** the response is `404 Not Found` ("Schedule not found") — ownership is not distinguished from non-existence

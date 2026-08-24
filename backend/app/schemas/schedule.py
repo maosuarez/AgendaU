@@ -1,19 +1,19 @@
 from typing import List, Optional, Dict
 from pydantic import BaseModel, Field
 
-# Modelos Pydantic para request/response
+# Pydantic models for request/response
 class SubjectPreference(BaseModel):
     """
-    Preferencias para filtrar cursos de una materia.
+    Preferences for filtering courses of a subject.
     
-    - Si ambos filtros están presentes: UNION (OR) - cursos que cumplan CUALQUIERA
-    - Si solo uno está presente: filtra solo por ese criterio
-    - Si ambos están vacíos: todos los cursos de la materia
+    - If both filters are present: UNION (OR) - courses matching EITHER
+    - If only one is present: filters by that criterion only
+    - If both are empty: all courses for the subject
     
-    Ejemplos:
-    - profesores=["Dr. Juan"], codes=[] -> Solo cursos del Dr. Juan
-    - profesores=[], codes=[1001, 1002] -> Solo cursos 1001 o 1002
-    - profesores=["Dr. Juan"], codes=[1001] -> Cursos del Dr. Juan O código 1001
+    Examples:
+    - profesores=["Dr. Juan"], codes=[] -> Only Dr. Juan's courses
+    - profesores=[], codes=[1001, 1002] -> Only courses 1001 or 1002
+    - profesores=["Dr. Juan"], codes=[1001] -> Dr. Juan's courses OR code 1001
     """
     profesores: Optional[List[str]] = Field(default_factory=list)
     codes: Optional[List[int]] = Field(default_factory=list)
@@ -26,12 +26,12 @@ class FilteredCourses(BaseModel):
         json_schema_extra = {
             "example": {
                 "preferencias": {
-                    "Cálculo I": {
+                    "Calculus I": {
                         "profesores": [],
                         "codes": []
                     },
-                    "Física I": {
-                        "profesores": ["Dr. Juan Pérez"],
+                    "Physics I": {
+                        "profesores": ["Dr. John Doe"],
                         "codes": []
                     }
                 },
@@ -57,6 +57,6 @@ class CourseInfo(BaseModel):
 class ScheduleResponse(BaseModel):
     schedule_number: int
     courses: List[CourseInfo]
-    schedule_matrix: List[List[str]]  # Representación visual del horario
-    hour_labels: List[str]  # Etiquetas de horas (7am-6pm)
-    day_labels: List[str]  # Etiquetas de días
+    schedule_matrix: List[List[str]]  # Visual representation of schedule
+    hour_labels: List[str]  # Hour labels (7am-6pm)
+    day_labels: List[str]  # Day labels

@@ -10,34 +10,34 @@ logger = logging.getLogger("app")
 
 from app.schemas.schedule import SubjectPreference, FilteredCourses, CourseInfo, CourseScheduleInfo, ScheduleResponse
 
-# Utilidades
+# Utilities
 def time_to_index(t: time) -> int:
-    """Convierte hora a índice (0-11 representa 7am-6pm)"""
+    """Converts hour to index (0-11 represents 7am-6pm)"""
     return t.hour - 7
 
 def index_to_hour(idx: int) -> str:
-    """Convierte índice a etiqueta de hora"""
+    """Converts index to hour label"""
     hour = idx + 7
     return f"{hour}:00"
 
 def day_to_index(day: str) -> int:
-    """Convierte día a índice (0-5 para lunes-sabado)"""
+    """Converts day name to column index (0-5)"""
     days = {
         "monday": 0, "lunes": 0,
         "tuesday": 1, "martes": 1,
-        "wednesday": 2, "miércoles": 2, "miercoles": 2,
+        "wednesday": 2, "miercoles": 2, "miércoles": 2,
         "thursday": 3, "jueves": 3,
         "friday": 4, "viernes": 4,
-        'saturday': 5, 'sabado': 5
+        "saturday": 5, "sabado": 5, "sábado": 5
     }
     return days.get(day.lower(), -1)
 
 def index_to_day(idx: int) -> str:
-    """Convierte índice a nombre de día"""
-    days = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+    """Converts index to day name"""
+    days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     return days[idx] if 0 <= idx < 6 else ""
 
-# Lógica de generación de horarios
+# Schedule generation logic
 class ScheduleGenerator:
     def __init__(self, db: Session):
         self.db = db
@@ -48,10 +48,10 @@ class ScheduleGenerator:
         preference: SubjectPreference
     ) -> List[Tuple[int, Dict, str]]:
         """
-        Obtiene cursos filtrados para una materia específica.
-        Si se especifican profesores Y códigos, hace UNION (OR) de ambos filtros.
-        Si solo se especifica uno, filtra por ese criterio.
-        Retorna: [(code, schedules_dict, teacher_name), ...]
+        Gets filtered courses for a specific subject.
+        If both teachers AND codes are specified, performs UNION (OR) of both filters.
+        If only one is specified, filters by that criterion.
+        Returns: [(code, schedules_dict, teacher_name), ...]
         """
         from app.models.course import Course
         from app.models.course_schedule import CourseSchedule
@@ -60,7 +60,7 @@ class ScheduleGenerator:
         
         base_query = self.db.query(Course).join(Teacher).filter(Course.subject == subject)
         
-        # Si ambos filtros están presentes, hacer UNION (OR)
+        # If both filters are present, perform UNION (OR)
         if preference.profesores and preference.codes:
             query = base_query.filter(
                 or_(
@@ -68,13 +68,13 @@ class ScheduleGenerator:
                     Course.code.in_(preference.codes)
                 )
             )
-        # Si solo hay filtro de profesores
+        # If only teacher filter is present
         elif preference.profesores:
             query = base_query.filter(Teacher.full_name.in_(preference.profesores))
-        # Si solo hay filtro de códigos
+        # If only code filter is present
         elif preference.codes:
             query = base_query.filter(Course.code.in_(preference.codes))
-        # Sin filtros, todos los cursos de la materia
+        # Without filters, all courses for the subject
         else:
             query = base_query
         
@@ -82,7 +82,7 @@ class ScheduleGenerator:
         
         result = []
         for course in courses:
-            # Crear diccionario de horarios
+            # Create schedules dictionary
             schedules_dict = {}
             for schedule in course.schedules:
                 day = schedule.day.lower()
@@ -95,7 +95,7 @@ class ScheduleGenerator:
         return result
     
     def course_to_matrix(self, code: int, schedules_dict: Dict) -> np.ndarray:
-        """Convierte un curso a matriz de horario (12x6)"""
+        """Converts a course to schedule matrix (12x6)"""
         matrix = np.zeros((12, 6), dtype=int)
         
         for day, time_slots in schedules_dict.items():
@@ -115,8 +115,8 @@ class ScheduleGenerator:
     
     def create_freetime_matrix(self, freetime: Dict[str, List[int]]) -> np.ndarray:
         """
-        Crea una matriz que representa los tiempos libres requeridos.
-        Los valores 1 indican que esa hora debe estar libre.
+        Creates a matrix representing required free times.
+        Values of 1 indicate that hour must remain free.
         """
         matrix = np.zeros((12, 6), dtype=int)
         
@@ -126,7 +126,7 @@ class ScheduleGenerator:
                 continue
             
             for hour in hours:
-                hour_idx = hour - 7  # Convertir hora absoluta a índice
+                hour_idx = hour - 7  # Convert absolute hour to index
                 if 0 <= hour_idx < 12:
                     matrix[hour_idx][day_idx] = 1
         
@@ -138,16 +138,16 @@ class ScheduleGenerator:
         freetime_matrix: np.ndarray
     ) -> bool:
         """
-        Verifica que el horario respete los tiempos libres.
-        Retorna True si no hay conflictos.
+        Verifies that the schedule respects free time windows.
+        Returns True if there are no conflicts.
         """
-        # Donde freetime_matrix es 1 (debe estar libre), 
-        # schedule_matrix debe ser 0 (no ocupado)
+        # Where freetime_matrix is 1 (must be free), 
+        # schedule_matrix must be 0 (not occupied)
         conflicts = (freetime_matrix == 1) & (schedule_matrix != 0)
         return not np.any(conflicts)
     
     def has_conflict(self, matrix1: np.ndarray, matrix2: np.ndarray) -> bool:
-        """Verifica si dos matrices de horario tienen conflicto"""
+        """Verifies whether two schedule matrices conflict"""
         return np.any((matrix1 != 0) & (matrix2 != 0))
     
     def generate_schedules(
@@ -156,17 +156,17 @@ class ScheduleGenerator:
         max_results: int = 10,
     ) -> List[Tuple[np.ndarray, List]]:
         """
-        Genera hasta `max_results` combinaciones válidas de horarios de forma aleatoria.
+        Generates up to `max_results` valid randomized schedule combinations.
 
-        Estrategia:
-        - Mezcla los cursos de cada materia antes de combinar → variedad entre llamadas.
-        - Limita las combinaciones intermedias a `max_results * 20` para evitar explosión
-          combinatoria con muchas materias y cursos sin conflictos.
-        - Al final devuelve exactamente `max_results` resultados (o menos si no hay suficientes).
+        Strategy:
+        - Shuffles courses of each subject before combining -> variety between calls.
+        - Caps intermediate combinations at `max_results * 20` to avoid combinatorial
+          explosion with many subjects and conflict-free courses.
+        - Returns exactly `max_results` results at the end (or fewer if not enough exist).
 
-        Retorna: [(matriz_horario, [(subject, code, teacher), ...]), ...]
+        Returns: [(schedule_matrix, [(subject, code, teacher), ...]), ...]
         """
-        # Obtener cursos para cada materia con sus preferencias específicas
+        # Obtain courses for each subject with their specific preferences
         matrices_by_subject: List[List[np.ndarray]] = []
         codes_by_subject: List[List[Tuple]] = []
 
@@ -175,8 +175,8 @@ class ScheduleGenerator:
 
             if not courses:
                 raise ValueError(
-                    f"No se encontraron cursos para '{subject}' "
-                    f"con las preferencias especificadas"
+                    f"No courses found for '{subject}' "
+                    f"with the specified preferences"
                 )
 
             subject_matrices = []
@@ -187,7 +187,7 @@ class ScheduleGenerator:
                 subject_matrices.append(matrix)
                 subject_codes.append((subject, code, teacher_name))
 
-            # Mezclar para obtener resultados distintos en cada llamada
+            # Shuffle to obtain different results on each call
             combined = list(zip(subject_matrices, subject_codes))
             random.shuffle(combined)
             subject_matrices, subject_codes = zip(*combined) if combined else ([], [])
@@ -195,13 +195,13 @@ class ScheduleGenerator:
             matrices_by_subject.append(list(subject_matrices))
             codes_by_subject.append(list(subject_codes))
 
-        # Crear matriz de tiempos libres
+        # Create free time matrix
         freetime_matrix = self.create_freetime_matrix(filters.freetime)
 
-        # Cota para intermedios: evita explosión con muchos cursos sin conflictos
+        # Intermediate cap: avoids combinatorial explosion with many conflict-free courses
         intermediate_cap = max_results * 20
 
-        # Generar combinaciones usando enfoque iterativo con corte temprano
+        # Generate combinations using iterative approach with early pruning
         possible_schedules = [np.zeros((12, 6), dtype=int)]
         schedule_codes: List[List] = [[]]
 
@@ -225,8 +225,8 @@ class ScheduleGenerator:
                                 current_codes + [codes_by_subject[subject_idx][course_idx]]
                             )
 
-                # Corte temprano: si ya tenemos suficientes intermedios, paramos.
-                # Los intermedios ya están mezclados gracias al shuffle inicial.
+                # Early pruning: stop if intermediate cap is reached.
+                # Intermediates are already shuffled thanks to initial shuffle.
                 if len(new_schedules) >= intermediate_cap:
                     break
 
@@ -238,7 +238,7 @@ class ScheduleGenerator:
 
         results = list(zip(possible_schedules, schedule_codes))
 
-        # Devolver exactamente max_results (muestra aleatoria si hay más)
+        # Return exactly max_results (random sample if more)
         if len(results) > max_results:
             results = random.sample(results, max_results)
 
@@ -249,10 +249,10 @@ class ScheduleGenerator:
         matrix: np.ndarray, 
         codes: List[Tuple[str, int, str]]
     ) -> List[List[str]]:
-        """Convierte matriz numérica a matriz de texto con nombres de materias"""
+        """Converts numerical matrix to text matrix with subject names"""
         schedule_matrix = []
         
-        # Crear diccionario código -> materia para búsqueda rápida
+        # Create code -> subject dictionary for fast lookup
         code_to_subject = {code: subject for subject, code, _ in codes}
         
         for hour_idx in range(12):
@@ -271,7 +271,7 @@ class ScheduleGenerator:
 from fastapi import APIRouter, Query
 from app.database import get_db
 
-# Endpoint FastAPI
+# FastAPI endpoint
 router = APIRouter(prefix="/generate-schedules", tags=["Generate Schedules"])
 
 @router.post("", response_model=List[ScheduleResponse])
@@ -281,31 +281,31 @@ async def generate_schedules(
         default=10,
         ge=1,
         le=50,
-        description="Número de horarios aleatorios a retornar. Rango: 1–50.",
+        description="Number of random schedules to return. Range: 1-50.",
     ),
     db: Session = Depends(get_db),
 ):
     """
-    Genera hasta `count` combinaciones **aleatorias** de horarios válidos.
+    Generates up to `count` **randomized** combinations of valid schedules.
 
-    Cada llamada puede devolver resultados distintos gracias a la mezcla interna
-    de cursos. Útil para explorar diferentes opciones sin generar todas las
-    combinaciones posibles (lo que sería muy lento con muchas materias).
+    Each call can return different results thanks to internal course shuffling.
+    Useful for exploring different options without generating all possible
+    combinations (which would be slow with many subjects).
 
     **Query params:**
-    - **count** *(int, 1–50, default 10)*: cuántos horarios retornar.
+    - **count** *(int, 1–50, default 10)*: how many schedules to return.
 
     **Body Parameters:**
-    - **preferencias**: materias con filtros opcionales de profesor y código.
-      - Lógica de filtros: si ambos tienen valores → OR; si uno → solo ese; si ninguno → todos.
-    - **freetime**: horas que deben quedar libres por día (7–18).
+    - **preferencias**: subjects with optional teacher and code filters.
+      - Filter logic: if both have values → OR; if one → only that; if none → all.
+    - **freetime**: hours that must remain free per day (7–18).
 
-    **Ejemplo:**
+    **Example:**
     ```json
     {
       "preferencias": {
-        "Cálculo I": { "profesores": ["Dr. Juan Pérez"], "codes": [1001] },
-        "Física I":  { "profesores": [], "codes": [2001, 2002] }
+        "Calculus I": { "profesores": ["Dr. John Doe"], "codes": [1001] },
+        "Physics I":  { "profesores": [], "codes": [2001, 2002] }
       },
       "freetime": { "monday": [12, 13, 14], "friday": [16, 17, 18] }
     }
@@ -315,7 +315,7 @@ async def generate_schedules(
         if not filters.preferencias:
             raise HTTPException(
                 status_code=400,
-                detail="No se proporcionaron preferencias validas",
+                detail="No valid preferences were provided",
             )
 
         generator = ScheduleGenerator(db)
@@ -324,10 +324,10 @@ async def generate_schedules(
         if not schedules:
             raise HTTPException(
                 status_code=404,
-                detail="No se encontraron combinaciones de horarios válidas con las preferencias dadas",
+                detail="No valid schedule combinations were found for the given preferences",
             )
 
-        # Formatear respuesta
+        # Format response
         response = []
         hour_labels = [index_to_hour(i) for i in range(12)]
         day_labels = [index_to_day(i) for i in range(6)]
@@ -371,5 +371,5 @@ async def generate_schedules(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.exception("Error interno no controlado")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Unhandled internal error")
+        raise HTTPException(status_code=500, detail="Internal server error")

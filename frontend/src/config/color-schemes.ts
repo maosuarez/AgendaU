@@ -1,15 +1,15 @@
 /**
- * Esquemas de color — solo tokens de MARCA
+ * Color schemes — BRAND tokens only
  *
- * Arquitectura:
- * - El modo (light/dark) controla las SUPERFICIES: background, card, border, muted
- * - El esquema controla la MARCA: primary, ring, charts
- * - Los dos son ortogonales: cualquier combinación funciona
+ * Architecture:
+ * - The mode (light/dark) controls SURFACES: background, card, border, muted
+ * - The scheme controls BRAND: primary, ring, charts
+ * - Both are orthogonal: any combination works
  *
- * Contraste verificado:
- * - `colors`     → para light mode (sobre #FFFFFF / #FAFAFA)
- * - `darkColors` → para dark mode  (sobre #0F172A / #1E293B)
- * Todos pasan WCAG AA (≥ 4.5:1)
+ * Verified contrast:
+ * - `colors`     → for light mode (on #FFFFFF / #FAFAFA)
+ * - `darkColors` → for dark mode  (on #0F172A / #1E293B)
+ * All pass WCAG AA (≥ 4.5:1)
  */
 
 export interface SchemeTokens {
@@ -26,18 +26,18 @@ export interface SchemeTokens {
 export interface ColorSchemeDefinition {
   name: string
   description: string
-  /** Preview swatches — muestra el ramp de colores en Configuración */
+  /** Preview swatches — shows the color ramp in Settings */
   swatches: [string, string, string]
-  /** Tokens para modo CLARO */
+  /** Tokens for LIGHT mode */
   colors: SchemeTokens
-  /** Tokens para modo OSCURO */
+  /** Tokens for DARK mode */
   darkColors: SchemeTokens
 }
 
 export const COLOR_SCHEMES: Record<string, ColorSchemeDefinition> = {
   indigo: {
-    name: 'Índigo',
-    description: 'Profesional y académico',
+    name: 'Indigo',
+    description: 'Professional and academic',
     swatches: ['#4F46E5', '#818CF8', '#C7D2FE'],
     colors: {
       primary:             '#4F46E5',  /* indigo-600 — 7.0:1 ✓ */
@@ -62,8 +62,8 @@ export const COLOR_SCHEMES: Record<string, ColorSchemeDefinition> = {
   },
 
   emerald: {
-    name: 'Esmeralda',
-    description: 'Fresco, crecimiento',
+    name: 'Emerald',
+    description: 'Fresh, growth',
     swatches: ['#059669', '#34D399', '#A7F3D0'],
     colors: {
       primary:             '#059669',  /* emerald-600 — 4.6:1 ✓ */
@@ -88,8 +88,8 @@ export const COLOR_SCHEMES: Record<string, ColorSchemeDefinition> = {
   },
 
   amber: {
-    name: 'Ámbar',
-    description: 'Cálido y energético',
+    name: 'Amber',
+    description: 'Warm and energetic',
     swatches: ['#B45309', '#FBBF24', '#FDE68A'],
     colors: {
       primary:             '#B45309',  /* amber-700 — 5.1:1 ✓ */
@@ -114,8 +114,8 @@ export const COLOR_SCHEMES: Record<string, ColorSchemeDefinition> = {
   },
 
   rose: {
-    name: 'Rosa',
-    description: 'Cercano y amigable',
+    name: 'Rose',
+    description: 'Approachable and friendly',
     swatches: ['#E11D48', '#FB7185', '#FECDD3'],
     colors: {
       primary:             '#E11D48',  /* rose-600 — 5.5:1 ✓ */
@@ -140,8 +140,8 @@ export const COLOR_SCHEMES: Record<string, ColorSchemeDefinition> = {
   },
 
   sky: {
-    name: 'Cielo',
-    description: 'Calma y claridad',
+    name: 'Sky',
+    description: 'Calm and clarity',
     swatches: ['#0284C7', '#38BDF8', '#BAE6FD'],
     colors: {
       primary:             '#0284C7',  /* sky-600 — 5.5:1 ✓ */
@@ -166,8 +166,8 @@ export const COLOR_SCHEMES: Record<string, ColorSchemeDefinition> = {
   },
 
   violet: {
-    name: 'Violeta',
-    description: 'Creativo e imaginativo',
+    name: 'Violet',
+    description: 'Creative and imaginative',
     swatches: ['#7C3AED', '#A78BFA', '#DDD6FE'],
     colors: {
       primary:             '#7C3AED',  /* violet-600 — 5.9:1 ✓ */

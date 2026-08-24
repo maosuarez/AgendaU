@@ -1,24 +1,24 @@
 export type ThemeMode = 'light' | 'dark' | 'system'
 
-/** Claves de esquemas de color disponibles en color-schemes.ts */
+/** Color scheme keys available in color-schemes.ts */
 export type ColorScheme = 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet'
 
 export type FontSize = 'small' | 'medium' | 'large'
 export type Density  = 'compact' | 'comfortable' | 'spacious'
 
 export interface UserSettings {
-  // Apariencia
+  // Appearance
   themeMode:    ThemeMode
   colorScheme:  ColorScheme
   fontSize:     FontSize
   density:      Density
 
-  // Preferencias de UI
+  // UI Preferences
   showAnimations: boolean
   reducedMotion:  boolean
   highContrast:   boolean
 
-  // Funcionalidades
+  // Features
   autoSaveSchedules: boolean
   defaultPageSize:   number
   language: 'es' | 'en'
@@ -26,7 +26,7 @@ export interface UserSettings {
 
 export const DEFAULT_SETTINGS: UserSettings = {
   themeMode:    'system',
-  colorScheme:  'indigo',   // índigo por defecto — profesional
+  colorScheme:  'indigo',   // default indigo — professional
   fontSize:     'medium',
   density:      'comfortable',
   showAnimations:    true,

@@ -1,4 +1,14 @@
+import pytest
 from tests.test_database import client
+from app.main import app
+from app.auth import get_current_creator, get_current_user
+from app.models.profile import Profile
+
+@pytest.fixture(autouse=True)
+def override_auth():
+    app.dependency_overrides[get_current_creator] = lambda: Profile(id=1, email="x@x.com", role="creator")
+    yield
+    app.dependency_overrides.pop(get_current_creator, None)
 
 # ============================================================
 # 1. Validaciones del campo "code"
@@ -10,9 +20,9 @@ def test_failed_code_none():
         "subject": "IOT",
         "code": None,
         "teacher_name": "Alexander Jimenez",
-        "schedules": [{"day": "Jueves", "start_time": "07:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Thursday", "start_time": "07:00", "end_time": "10:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 422
 
 
@@ -22,9 +32,9 @@ def test_failed_code_zero():
         "subject": "IOT",
         "code": 0,
         "teacher_name": "Alexander Jimenez",
-        "schedules": [{"day": "Jueves", "start_time": "07:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Thursday", "start_time": "07:00", "end_time": "10:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 422
 
 
@@ -34,9 +44,9 @@ def test_failed_code_negative():
         "subject": "IOT",
         "code": -345,
         "teacher_name": "Alexander Jimenez",
-        "schedules": [{"day": "Jueves", "start_time": "07:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Thursday", "start_time": "07:00", "end_time": "10:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 422
 
 
@@ -46,11 +56,11 @@ def test_invalid_code_length():
         "subject": "IOT",
         "code": 123,
         "teacher_name": "Alexander Jimenez",
-        "schedules": [{"day": "Jueves", "start_time": "07:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Thursday", "start_time": "07:00", "end_time": "10:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "El código debe ser un número de 4 o 5 dígitos."
+    assert resp.json()["detail"] == "Code must be a 4- or 5-digit number."
 
 
 # 1.5 No puede ser un valor no numérico
@@ -59,9 +69,9 @@ def test_invalid_code_not_numeric():
         "subject": "IOT",
         "code": "ABCD",
         "teacher_name": "Alexander Jimenez",
-        "schedules": [{"day": "Lunes", "start_time": "09:00", "end_time": "11:00"}]
+        "schedules": [{"day": "Monday", "start_time": "09:00", "end_time": "11:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 422
 
 
@@ -77,15 +87,15 @@ def test_duplicate_code():
         "subject": "IOT",
         "code": test_code,
         "teacher_name": "Camilo",
-        "schedules": [{"day": "Lunes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Monday", "start_time": "07:00", "end_time": "09:00"}]
     }
 
-    resp1 = client.post("/courses/", json=payload)
+    resp1 = client.post("/courses", json=payload)
     assert resp1.status_code == 200
 
-    resp2 = client.post("/courses/", json=payload)
+    resp2 = client.post("/courses", json=payload)
     assert resp2.status_code == 400
-    assert resp2.json()["detail"] == "El código del curso ya existe"
+    assert resp2.json()["detail"] == "Course code already exists"
 
 
 # ============================================================
@@ -98,9 +108,9 @@ def test_empty_teacher_name():
         "subject": "IOT",
         "code": 1234,
         "teacher_name": "",
-        "schedules": [{"day": "Martes", "start_time": "08:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "08:00", "end_time": "10:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 422
 
 
@@ -110,9 +120,9 @@ def test_empty_subject():
         "subject": "",
         "code": 1234,
         "teacher_name": "Juan Perez",
-        "schedules": [{"day": "Lunes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Monday", "start_time": "07:00", "end_time": "09:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 422
 
 
@@ -128,7 +138,7 @@ def test_no_schedules():
         "teacher_name": "Laura Martinez",
         "schedules": []
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 422
 
 
@@ -140,9 +150,9 @@ def test_invalid_day():
         "teacher_name": "Pedro",
         "schedules": [{"day": "Domingo", "start_time": "10:00", "end_time": "12:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 400
-    assert "no es válido" in resp.json()["detail"]
+    assert "is not valid" in resp.json()["detail"]
 
 
 # 3.3 Orden inválido de horas
@@ -151,9 +161,9 @@ def test_invalid_time_order():
         "subject": "IOT",
         "code": "4444",
         "teacher_name": "Rosa",
-        "schedules": [{"day": "Lunes", "start_time": "12:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Monday", "start_time": "12:00", "end_time": "10:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code != 200
 
 
@@ -167,9 +177,9 @@ def test_successful_creation():
         "subject": "Matemáticas",
         "code": 2222,
         "teacher_name": "Mario Lopez",
-        "schedules": [{"day": "Miercoles", "start_time": "08:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Wednesday", "start_time": "08:00", "end_time": "10:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     data = resp.json()
 
     assert resp.status_code == 200
@@ -184,9 +194,9 @@ def test_create_course():
         "subject": "IOT",
         "code": 3278,
         "teacher_name": "Alexander Jimenez",
-        "schedules": [{"day": "Jueves", "start_time": "07:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Thursday", "start_time": "07:00", "end_time": "10:00"}]
     }
-    response = client.post("/courses/", json=payload)
+    response = client.post("/courses", json=payload)
     assert response.status_code == 200
     data = response.json()
 
@@ -211,7 +221,7 @@ def test_update_course():
         "subject": "IOT Avanzado",
         "code": 3279,
         "teacher_name": "Nuevo Profesor",
-        "schedules": [{"day": "Lunes", "start_time": "10:00", "end_time": "13:00"}]
+        "schedules": [{"day": "Monday", "start_time": "10:00", "end_time": "13:00"}]
     }
 
     response = client.put("/courses/1", json=payload)
@@ -243,9 +253,9 @@ def test_subject_trimmed():
         "subject": "   Fisica  ",
         "code": 5555,
         "teacher_name": "Luis Torres",
-        "schedules": [{"day": "Martes", "start_time": "09:00", "end_time": "11:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "09:00", "end_time": "11:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 200
     assert resp.json()["course"]["subject"] == "Fisica"
 
@@ -256,9 +266,9 @@ def test_teacher_name_trimmed():
         "subject": "Etica",
         "code": 6666,
         "teacher_name": "   Lucia   Ramos  ",
-        "schedules": [{"day": "Viernes", "start_time": "11:00", "end_time": "12:00"}]
+        "schedules": [{"day": "Friday", "start_time": "11:00", "end_time": "12:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 200
     assert "Lucia Ramos" in resp.json()["course"]["teacher_full_name"]
 
@@ -269,19 +279,19 @@ def test_schedule_conflict_same_teacher():
         "subject": "Robotica",
         "code": 8881,
         "teacher_name": "Carlos Ruiz",
-        "schedules": [{"day": "Lunes", "start_time": "09:00", "end_time": "11:00"}]
+        "schedules": [{"day": "Monday", "start_time": "09:00", "end_time": "11:00"}]
     }
     payload2 = {
         "subject": "Robotica II",
         "code": 8882,
         "teacher_name": "Carlos Ruiz",
-        "schedules": [{"day": "Lunes", "start_time": "10:00", "end_time": "12:00"}]
+        "schedules": [{"day": "Monday", "start_time": "10:00", "end_time": "12:00"}]
     }
 
-    resp1 = client.post("/courses/", json=payload1)
+    resp1 = client.post("/courses", json=payload1)
     assert resp1.status_code == 200
 
-    resp2 = client.post("/courses/", json=payload2)
+    resp2 = client.post("/courses", json=payload2)
     assert resp2.status_code in (400, 422)
 
 
@@ -291,9 +301,9 @@ def test_invalid_time_format():
         "subject": "Termodinámica",
         "code": 9001,
         "teacher_name": "Miguel",
-        "schedules": [{"day": "Martes", "start_time": "9am", "end_time": "10:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "9am", "end_time": "10:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code in (400, 422)
 
 
@@ -315,7 +325,7 @@ def test_update_nonexistent_course():
         "subject": "ABC",
         "code": 4444,
         "teacher_name": "Profesor X",
-        "schedules": [{"day": "Lunes", "start_time": "09:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Monday", "start_time": "09:00", "end_time": "10:00"}]
     }
     resp = client.put("/courses/999999", json=payload)
     assert resp.status_code == 404
@@ -328,11 +338,11 @@ def test_multiple_schedules_creation():
         "code": 5556,
         "teacher_name": "Ana",
         "schedules": [
-            {"day": "Lunes", "start_time": "07:00", "end_time": "09:00"},
-            {"day": "Miercoles", "start_time": "10:00", "end_time": "12:00"}
+            {"day": "Monday", "start_time": "07:00", "end_time": "09:00"},
+            {"day": "Wednesday", "start_time": "10:00", "end_time": "12:00"}
         ]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 200
     assert len(resp.json()["course"]["schedules"]) == 2
 
@@ -345,7 +355,7 @@ def test_day_case_sensitive():
         "teacher_name": "Marina",
         "schedules": [{"day": "lunes", "start_time": "08:00", "end_time": "09:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 400
 
 
@@ -355,9 +365,9 @@ def test_equal_start_end_time():
         "subject": "Historia",
         "code": 4321,
         "teacher_name": "Sergio",
-        "schedules": [{"day": "Martes", "start_time": "08:00", "end_time": "08:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "08:00", "end_time": "08:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 400
 
 
@@ -367,9 +377,9 @@ def test_subject_too_long():
         "subject": "A" * 300,
         "code": 9991,
         "teacher_name": "Juan",
-        "schedules": [{"day": "Viernes", "start_time": "08:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Friday", "start_time": "08:00", "end_time": "09:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code in (400, 422)
 
 
@@ -379,9 +389,9 @@ def test_teacher_name_too_long():
         "subject": "Arte",
         "code": 9992,
         "teacher_name": "A" * 300,
-        "schedules": [{"day": "Martes", "start_time": "07:00", "end_time": "08:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "07:00", "end_time": "08:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code in (400, 422)
 
 
@@ -391,9 +401,9 @@ def test_code_more_than_4_digits():
         "subject": "Geografía",
         "code": 12345,
         "teacher_name": "Luis",
-        "schedules": [{"day": "Viernes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Friday", "start_time": "07:00", "end_time": "09:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 200
 
 
@@ -404,11 +414,11 @@ def test_internal_schedule_overlap():
         "code": 3456,
         "teacher_name": "Carlos",
         "schedules": [
-            {"day": "Jueves", "start_time": "07:00", "end_time": "09:00"},
-            {"day": "Jueves", "start_time": "08:00", "end_time": "10:00"}
+            {"day": "Thursday", "start_time": "07:00", "end_time": "09:00"},
+            {"day": "Thursday", "start_time": "08:00", "end_time": "10:00"}
         ]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code in (400, 422)
 
 # ============================
@@ -417,7 +427,7 @@ def test_internal_schedule_overlap():
 
 def test_update_only_subject():
     payload = {"subject": "Nuevo Subject", "code": 1234, "teacher_name": "Mario",
-               "schedules": [{"day": "Lunes", "start_time": "07:00", "end_time": "09:00"}]}
+               "schedules": [{"day": "Monday", "start_time": "07:00", "end_time": "09:00"}]}
     resp = client.put("/courses/1", json=payload)
     assert resp.status_code == 200
     assert resp.json()["course"]["subject"] == "Nuevo Subject"
@@ -425,7 +435,7 @@ def test_update_only_subject():
 
 def test_update_only_teacher():
     payload = {"subject": "IOT", "code": 1234, "teacher_name": "Nuevo Docente",
-               "schedules": [{"day": "Lunes", "start_time": "09:00", "end_time": "11:00"}]}
+               "schedules": [{"day": "Monday", "start_time": "09:00", "end_time": "11:00"}]}
     resp = client.put("/courses/1", json=payload)
     assert resp.status_code == 200
     assert resp.json()["course"]["teacher_full_name"] == "Nuevo Docente"
@@ -452,17 +462,17 @@ def test_update_with_duplicate_code():
         "subject": "Curso1",
         "code": 5511,
         "teacher_name": "Ana",
-        "schedules": [{"day": "Martes", "start_time": "08:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "08:00", "end_time": "10:00"}]
     }
     payload2 = {
         "subject": "Curso2",
         "code": 5522,
         "teacher_name": "Luis",
-        "schedules": [{"day": "Jueves", "start_time": "09:00", "end_time": "11:00"}]
+        "schedules": [{"day": "Thursday", "start_time": "09:00", "end_time": "11:00"}]
     }
 
-    c1 = client.post("/courses/", json=payload1).json()["course"]
-    c2 = client.post("/courses/", json=payload2).json()["course"]
+    c1 = client.post("/courses", json=payload1).json()["course"]
+    c2 = client.post("/courses", json=payload2).json()["course"]
 
     payload2["code"] = 5511
     resp = client.put(f"/courses/{c2['id']}", json=payload2)
@@ -474,7 +484,7 @@ def test_update_teacher_empty():
         "subject": "Nuevo",
         "code": 1200,
         "teacher_name": "",
-        "schedules": [{"day": "Viernes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Friday", "start_time": "07:00", "end_time": "09:00"}]
     })
     assert resp.status_code == 422
 
@@ -484,7 +494,7 @@ def test_update_subject_empty():
         "subject": "",
         "code": 1200,
         "teacher_name": "Jose",
-        "schedules": [{"day": "Viernes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Friday", "start_time": "07:00", "end_time": "09:00"}]
     })
     assert resp.status_code == 422
 
@@ -514,25 +524,25 @@ def test_update_invalid_time_order():
         "subject": "Test",
         "code": 1200,
         "teacher_name": "Carlos",
-        "schedules": [{"day": "Lunes", "start_time": "10:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Monday", "start_time": "10:00", "end_time": "09:00"}]
     })
     assert resp.status_code != 200
 
 
 def test_update_schedule_conflict_other_course():
-    p1 = client.post("/courses/", json={
+    p1 = client.post("/courses", json={
         "subject": "C1", "code": 9911, "teacher_name": "AAA",
-        "schedules": [{"day": "Martes", "start_time": "09:00", "end_time": "11:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "09:00", "end_time": "11:00"}]
     }).json()["course"]
 
-    p2 = client.post("/courses/", json={
+    p2 = client.post("/courses", json={
         "subject": "C2", "code": 9912, "teacher_name": "AAA",
-        "schedules": [{"day": "Martes", "start_time": "11:00", "end_time": "13:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "11:00", "end_time": "13:00"}]
     }).json()["course"]
 
     resp = client.put(f"/courses/{p2['id']}", json={
         "subject": "C2", "code": 9912, "teacher_name": "AAA",
-        "schedules": [{"day": "Martes", "start_time": "10:00", "end_time": "12:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "10:00", "end_time": "12:00"}]
     })
     assert resp.status_code in (400, 422)
 
@@ -543,8 +553,8 @@ def test_update_multiple_schedules():
         "code": 1300,
         "teacher_name": "Pedro",
         "schedules": [
-            {"day": "Lunes", "start_time": "07:00", "end_time": "09:00"},
-            {"day": "Miercoles", "start_time": "10:00", "end_time": "12:00"}
+            {"day": "Monday", "start_time": "07:00", "end_time": "09:00"},
+            {"day": "Wednesday", "start_time": "10:00", "end_time": "12:00"}
         ]
     })
     assert resp.status_code == 200
@@ -555,7 +565,7 @@ def test_update_invalid_time_format():
         "subject": "Formato",
         "code": 1301,
         "teacher_name": "Luis",
-        "schedules": [{"day": "Martes", "start_time": "9am", "end_time": "10:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "9am", "end_time": "10:00"}]
     })
     assert resp.status_code in (400, 422)
 
@@ -575,7 +585,7 @@ def test_update_invalid_id_string():
         "subject": "X",
         "code": 1234,
         "teacher_name": "Y",
-        "schedules": [{"day": "Lunes", "start_time": "08:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Monday", "start_time": "08:00", "end_time": "10:00"}]
     })
     assert resp.status_code == 422
 
@@ -585,7 +595,7 @@ def test_update_invalid_id_negative():
         "subject": "X",
         "code": 1234,
         "teacher_name": "Y",
-        "schedules": [{"day": "Lunes", "start_time": "08:00", "end_time": "10:00"}]
+        "schedules": [{"day": "Monday", "start_time": "08:00", "end_time": "10:00"}]
     })
     assert resp.status_code == 422
 
@@ -596,8 +606,8 @@ def test_update_internal_overlap():
         "code": 4444,
         "teacher_name": "Z",
         "schedules": [
-            {"day": "Lunes", "start_time": "08:00", "end_time": "10:00"},
-            {"day": "Lunes", "start_time": "09:00", "end_time": "11:00"}
+            {"day": "Monday", "start_time": "08:00", "end_time": "10:00"},
+            {"day": "Monday", "start_time": "09:00", "end_time": "11:00"}
         ]
     })
     assert resp.status_code in (400, 422)
@@ -608,7 +618,7 @@ def test_update_teacher_too_long():
         "subject": "Test",
         "code": 4445,
         "teacher_name": "A" * 300,
-        "schedules": [{"day": "Lunes", "start_time": "07:00", "end_time": "08:00"}]
+        "schedules": [{"day": "Monday", "start_time": "07:00", "end_time": "08:00"}]
     })
     assert resp.status_code in (400, 422)
 
@@ -618,7 +628,7 @@ def test_update_subject_too_long():
         "subject": "A" * 300,
         "code": 4446,
         "teacher_name": "Pedro",
-        "schedules": [{"day": "Viernes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Friday", "start_time": "07:00", "end_time": "09:00"}]
     })
     assert resp.status_code in (400, 422)
 
@@ -628,7 +638,7 @@ def test_update_code_more_than_5_digits():
         "subject": "Geo",
         "code": 123456,
         "teacher_name": "Sofia",
-        "schedules": [{"day": "Viernes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Friday", "start_time": "07:00", "end_time": "09:00"}]
     })
     assert resp.status_code == 400
 
@@ -643,26 +653,26 @@ def test_update_empty_body():
 # ============================
 
 def test_delete_and_check_list():
-    c = client.post("/courses/", json={
+    c = client.post("/courses", json={
         "subject": "ToDelete",
         "code": 7771,
         "teacher_name": "X",
-        "schedules": [{"day": "Lunes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Monday", "start_time": "07:00", "end_time": "09:00"}]
     }).json()["course"]
 
     del_resp = client.delete(f"/courses/{c['id']}")
     assert del_resp.status_code == 200
 
-    list_resp = client.get("/courses/")
+    list_resp = client.get("/courses/all")
     assert all(item["id"] != c["id"] for item in list_resp.json())
 
 
 def test_delete_twice():
-    c = client.post("/courses/", json={
+    c = client.post("/courses", json={
         "subject": "Twice",
         "code": 7772,
         "teacher_name": "Y",
-        "schedules": [{"day": "Martes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Tuesday", "start_time": "07:00", "end_time": "09:00"}]
     }).json()["course"]
 
     first = client.delete(f"/courses/{c['id']}")
@@ -692,7 +702,7 @@ def test_delete_invalid_id_large():
 # ============================
 
 def test_get_all_courses():
-    resp = client.get("/courses/")
+    resp = client.get("/courses/all")
     assert resp.status_code == 200
     assert isinstance(resp.json(), list)
 
@@ -708,11 +718,11 @@ def test_get_invalid_id_negative():
 
 
 def test_get_after_delete():
-    c = client.post("/courses/", json={
+    c = client.post("/courses", json={
         "subject": "Temp",
         "code": 7773,
         "teacher_name": "X",
-        "schedules": [{"day": "Viernes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Friday", "start_time": "07:00", "end_time": "09:00"}]
     }).json()["course"]
 
     client.delete(f"/courses/{c['id']}")
@@ -734,8 +744,8 @@ def test_valid_5_digit_code():
         "subject": "Redes Avanzadas",
         "code": 10001,
         "teacher_name": "Juan Prueba",
-        "schedules": [{"day": "Lunes", "start_time": "07:00", "end_time": "09:00"}]
+        "schedules": [{"day": "Monday", "start_time": "07:00", "end_time": "09:00"}]
     }
-    resp = client.post("/courses/", json=payload)
+    resp = client.post("/courses", json=payload)
     assert resp.status_code == 200
     assert resp.json()["course"]["code"] == 10001

@@ -9,7 +9,7 @@ from app.database import get_db
 from app.models.profile import Profile, UserRole
 from app.models.shared_schedule import SharedSchedule
 
-# Importar schemas desde tu profile_schema.py
+# Import schemas from profile schema
 from app.schemas.profile import (
     ProfileCreate,
     ProfileUpdate,
@@ -18,7 +18,7 @@ from app.schemas.profile import (
     RoleAssignment,
 )
 
-# Importar schemas adicionales de auth
+# Import additional auth schemas
 from app.schemas.token_data import Token, ProfileResponseWithDates
 
 from app.auth import (
@@ -33,34 +33,34 @@ logger = logging.getLogger("app")
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 # -------------------------
-# Registro (Signup) 
+# Signup
 # -------------------------
 @router.post("/signup", response_model=ProfileResponse, status_code=status.HTTP_201_CREATED)
 def signup(user_data: ProfileCreate, db: Session = Depends(get_db)):
     """
-    Registra un nuevo usuario.
+    Registers a new user.
 
-    - **name**: Nombre del usuario (cada palabra máximo 20 caracteres)
-    - **email**: Email único
-    - **password**: Contraseña (mínimo 6 caracteres, debe contener mayúscula y número)
-    - **bio**: Biografía opcional (máximo 300 caracteres)
+    - **name**: User's name (each word at most 20 characters)
+    - **email**: Unique email
+    - **password**: Password (minimum 6 characters, must contain uppercase letter and digit)
+    - **bio**: Optional biography (maximum 255 characters)
 
-    El rol **no** se acepta en el registro:
-    - El **primer** usuario en registrarse recibe automáticamente el rol `creator`.
-    - Los siguientes reciben `viewer`.
-    - Un `creator` puede cambiar el rol de otros usuarios vía `PATCH /auth/users/{id}/role`.
+    The role is **not** accepted during signup:
+    - The **first** registered user automatically receives the `creator` role.
+    - Subsequent users receive `viewer`.
+    - A `creator` can change other users' roles via `PATCH /auth/users/{id}/role`.
     """
     try:
-        # Verificar si el email ya existe
+        # Check if email already exists
         existing_user = db.query(Profile).filter(Profile.email == user_data.email).first()
         if existing_user:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="El email ya está registrado"
+                detail="Email is already registered"
             )
 
-        # El primer usuario registrado se convierte en creator (bootstrap de admin).
-        # Todos los demás inician como viewer.
+        # The first registered user becomes creator (admin bootstrap).
+        # All others start as viewer.
         is_first_user = db.query(Profile).count() == 0
         assigned_role = UserRole.creator if is_first_user else UserRole.viewer
 
@@ -82,8 +82,8 @@ def signup(user_data: ProfileCreate, db: Session = Depends(get_db)):
         raise
     except Exception as e:
         db.rollback()
-        logger.exception("Error interno no controlado")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Unhandled internal error")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # -------------------------
@@ -92,23 +92,23 @@ def signup(user_data: ProfileCreate, db: Session = Depends(get_db)):
 @router.post("/login", response_model=Token)
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """
-    Inicia sesión y retorna un token JWT.
+    Logs in and returns a JWT token.
     
-    - **email**: Email del usuario
-    - **password**: Contraseña
+    - **email**: User email
+    - **password**: Password
     """
     try:
-        # Buscar usuario por email
+        # Find user by email
         user = db.query(Profile).filter(Profile.email == form_data.username).first()
         
         if not user or not user.check_password(form_data.password):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Credenciales inválidas",
+                detail="Invalid credentials",
                 headers={"WWW-Authenticate": "Bearer"},
             )
         
-        # Crear token JWT
+        # Create JWT token
         access_token_expires = timedelta(minutes=int(ACCESS_TOKEN_EXPIRE_MINUTES))
         access_token = create_access_token(
             data={"sub": user.email, "user_id": user.id},
@@ -120,29 +120,30 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("Error interno no controlado")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Unhandled internal error")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # -------------------------
-# Obtener perfil actual (requiere autenticación)
+# Get current profile (requires authentication)
 # -------------------------
 @router.get("/profile", response_model=ProfileResponseWithDates)
 def get_profile(current_user: Profile = Depends(get_current_user)):
     """
-    Obtiene el perfil del usuario autenticado con fechas de auditoría.
+    Gets the authenticated user's profile with audit timestamps.
     
-    **Requiere autenticación**: Sí (Bearer token)
+    **Requires authentication**: Yes (Bearer token)
     """
     try:
         return current_user
     except Exception as e:
-        logger.exception("Error interno no controlado")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Unhandled internal error")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # -------------------------
-# Actualizar perfil (requiere autenticación)
+# -------------------------
+# Update profile (requires authentication)
 # -------------------------
 @router.put("/profile", response_model=ProfileResponse)
 def update_profile(
@@ -151,21 +152,21 @@ def update_profile(
     db: Session = Depends(get_db)
 ):
     """
-    Actualiza el perfil del usuario autenticado.
+    Updates the authenticated user's profile.
     
-    **Requiere autenticación**: Sí (Bearer token)
+    **Requires authentication**: Yes (Bearer token)
     
-    - **name**: Nuevo nombre (opcional)
-    - **email**: Nuevo email (opcional)
-    - **bio**: Nueva biografía (opcional)
+    - **name**: New name (optional)
+    - **email**: New email (optional)
+    - **bio**: New bio (optional)
     """
     try:
-        # Actualizar campos si se proporcionan
+        # Update fields if provided
         if profile_data.name is not None:
             current_user.name = profile_data.name
         
         if profile_data.email is not None:
-            # Verificar que el nuevo email no esté en uso
+            # Check that the new email is not in use
             existing_user = db.query(Profile).filter(
                 Profile.email == profile_data.email,
                 Profile.id != current_user.id
@@ -173,7 +174,7 @@ def update_profile(
             if existing_user:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="El email ya está en uso por otro usuario"
+                    detail="Email is already in use by another user"
                 )
             current_user.email = profile_data.email
         
@@ -189,12 +190,12 @@ def update_profile(
         raise
     except Exception as e:
         db.rollback()
-        logger.exception("Error interno no controlado")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Unhandled internal error")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # -------------------------
-# Cambiar contraseña (requiere autenticación)
+# Change password (requires authentication)
 # -------------------------
 @router.put("/profile/password", status_code=status.HTTP_200_OK)
 def change_password(
@@ -203,37 +204,37 @@ def change_password(
     db: Session = Depends(get_db)
 ):
     """
-    Cambia la contraseña del usuario autenticado.
+    Changes the authenticated user's password.
     
-    **Requiere autenticación**: Sí (Bearer token)
+    **Requires authentication**: Yes (Bearer token)
     
-    - **old_password**: Contraseña actual
-    - **new_password**: Nueva contraseña (mínimo 6 caracteres, debe contener mayúscula y número)
+    - **old_password**: Current password
+    - **new_password**: New password (minimum 6 characters, must contain uppercase letter and digit)
     """
     try:
-        # Verificar contraseña actual
+        # Verify current password
         if not current_user.check_password(password_data.old_password):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="La contraseña actual es incorrecta"
+                detail="Current password is incorrect"
             )
         
-        # Establecer nueva contraseña
+        # Set new password
         current_user.set_password(password_data.new_password)
         db.commit()
         
-        return {"message": "Contraseña actualizada exitosamente"}
+        return {"message": "Password updated successfully"}
 
     except HTTPException:
         raise
     except Exception as e:
         db.rollback()
-        logger.exception("Error interno no controlado")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Unhandled internal error")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # -------------------------
-# Eliminar perfil (requiere autenticación)
+# Delete profile (requires authentication)
 # -------------------------
 @router.delete("/profile", status_code=status.HTTP_204_NO_CONTENT)
 def delete_profile(
@@ -241,22 +242,22 @@ def delete_profile(
     db: Session = Depends(get_db)
 ):
     """
-    Elimina el perfil del usuario autenticado.
+    Deletes the authenticated user's profile.
 
-    **Requiere autenticación**: Sí (Bearer token)
+    **Requires authentication**: Yes (Bearer token)
 
-    Esta acción es irreversible y eliminará todos los comentarios asociados.
+    This action is irreversible and will delete all associated comments.
     """
     try:
-        # Verificar que no sea el administrador principal (menor id)
+        # Check that user is not the primary admin (lowest id)
         primary_admin = db.query(Profile).order_by(Profile.id).first()
         if primary_admin and primary_admin.id == current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="El administrador principal no puede eliminar su cuenta"
+                detail="The primary admin cannot delete their own account"
             )
 
-        # shared_schedules tiene FK a profiles sin cascade: limpiarlos primero.
+        # shared_schedules has FK to profiles without cascade: clean them first.
         db.query(SharedSchedule).filter(
             (SharedSchedule.sender_id == current_user.id)
             | (SharedSchedule.recipient_id == current_user.id)
@@ -270,12 +271,12 @@ def delete_profile(
         raise
     except Exception as e:
         db.rollback()
-        logger.exception("Error interno no controlado")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Unhandled internal error")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # -------------------------
-# Asignación de roles (solo creators)
+# Role assignment (creators only)
 # -------------------------
 @router.patch("/users/{user_id}/role", response_model=ProfileResponse)
 def assign_role(
@@ -285,35 +286,35 @@ def assign_role(
     db: Session = Depends(get_db),
 ):
     """
-    Cambia el rol de otro usuario.
+    Changes another user's role.
 
-    **Requiere autenticación**: Sí (Bearer token)
-    **Requiere rol**: `creator`
+    **Requires authentication**: Yes (Bearer token)
+    **Requires role**: `creator`
 
-    - **user_id**: ID del usuario al que se le asigna el rol
-    - **role**: `"creator"` o `"viewer"`
+    - **user_id**: ID of the user whose role is being assigned
+    - **role**: `"creator"` or `"viewer"`
 
-    Un creator no puede cambiar su propio rol (evita auto-bloqueo accidental).
+    A creator cannot change their own role (prevents accidental lockout).
     """
     if user_id == current_user.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No puedes cambiar tu propio rol",
+            detail="You cannot change your own role",
         )
 
     target_user = db.query(Profile).filter(Profile.id == user_id).first()
     if not target_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado",
+            detail="User not found",
         )
 
-    # Verificar que no sea el administrador principal
+    # Check that target is not the primary admin
     primary_admin = db.query(Profile).order_by(Profile.id).first()
     if primary_admin and primary_admin.id == target_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="No se puede cambiar el rol del administrador principal"
+            detail="Cannot change role of primary admin"
         )
 
     try:
@@ -324,12 +325,12 @@ def assign_role(
 
     except Exception as e:
         db.rollback()
-        logger.exception("Error interno no controlado")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Unhandled internal error")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # -------------------------
-# Listar usuarios (solo creators)
+# List users (creators only)
 # -------------------------
 @router.get("/users", response_model=List[ProfileResponse])
 def list_users(
@@ -337,15 +338,15 @@ def list_users(
     db: Session = Depends(get_db),
 ):
     """
-    Lista todos los usuarios registrados.
-    Requiere rol creator.
+    Lists all registered users.
+    Requires creator role.
     """
     users = db.query(Profile).order_by(Profile.id).all()
     return users
 
 
 # -------------------------
-# Eliminar a otro usuario (solo creators)
+# Delete another user (creators only)
 # -------------------------
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
@@ -354,48 +355,48 @@ def delete_user(
     db: Session = Depends(get_db),
 ):
     """
-    Elimina a otro usuario.
+    Deletes another user.
 
-    **Requiere rol**: `creator`
+    **Requires role**: `creator`
 
-    - No puedes eliminar tu propia cuenta por esta vía (usa `DELETE /auth/profile`).
-    - No se puede eliminar al administrador principal (el de menor id).
-    - Limpia los horarios compartidos donde participa el usuario; los comentarios
-      y horarios guardados se eliminan por cascade.
+    - You cannot delete your own account via this endpoint (use `DELETE /auth/profile`).
+    - The primary admin (lowest id) cannot be deleted.
+    - Cleans up shared schedules where the user participates; comments
+      and saved schedules cascade-delete.
     """
     if user_id == current_user.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Usa DELETE /auth/profile para eliminar tu propia cuenta",
+            detail="Use DELETE /auth/profile to delete your own account",
         )
 
     target_user = db.query(Profile).filter(Profile.id == user_id).first()
     if not target_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado",
+            detail="User not found",
         )
 
     primary_admin = db.query(Profile).order_by(Profile.id).first()
     if primary_admin and primary_admin.id == target_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="No se puede eliminar al administrador principal",
+            detail="Cannot delete primary admin",
         )
 
     try:
-        # shared_schedules tiene FK a profiles sin cascade: limpiarlos primero.
+        # shared_schedules has FK to profiles without cascade: clean them first.
         db.query(SharedSchedule).filter(
             (SharedSchedule.sender_id == user_id)
             | (SharedSchedule.recipient_id == user_id)
         ).delete(synchronize_session=False)
 
-        # comments y saved_schedules se eliminan por cascade en el modelo Profile.
+        # comments and saved_schedules cascade-delete in Profile model.
         db.delete(target_user)
         db.commit()
         return None
 
     except Exception:
         db.rollback()
-        logger.exception("Error eliminando usuario")
-        raise HTTPException(status_code=500, detail="Error interno del servidor")
+        logger.exception("Error deleting user")
+        raise HTTPException(status_code=500, detail="Internal server error")

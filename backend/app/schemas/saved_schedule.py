@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict
 
 class SaveScheduleRequest(BaseModel):
     name: str
-    schedule_data: dict  # El objeto ScheduleResponse serializado
+    schedule_data: dict  # The serialized ScheduleResponse object
 
 
 class SavedScheduleResponse(BaseModel):

@@ -9,25 +9,25 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import get_db
 from sqlalchemy.orm import Session
 
-# Importar todos los modelos para que SQLAlchemy los registre
+# Import all models so SQLAlchemy registers them
 import app.models  # noqa: F401
 
-# Nota: create_all se ejecuta en entrypoint.sh (una sola vez, antes de
-# que los workers arranquen) para evitar race conditions con --workers > 1.
-# En dev local sin Docker: ejecutar `python -m app.init_db` o usar SQLite.
+# Note: create_all runs in entrypoint.sh (once, before workers start)
+# to avoid race conditions with --workers > 1.
+# In local dev without Docker: run `python -m app.init_db` or use SQLite.
 ENV_MODE = os.getenv("ENV", "local").lower()
 if ENV_MODE in ("local", "test"):
     Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
-    title="API de Creacion de Horarios",
-    description="API con autenticación JWT y base de datos con los horarios posibles",
+    title="Schedule Maker API",
+    description="API with JWT authentication and database for schedule generation",
     version="1.0.0",
     redirect_slashes=False,
 )
 
 # ---------------------------------------------------------
-# CORS dinámico según entorno
+# Dynamic CORS based on environment
 # ---------------------------------------------------------
 
 ENV = os.getenv("ENV", "local").lower()
@@ -48,7 +48,7 @@ app.add_middleware(
 )
 
 # ---------------------------------------------------------
-# Rutas
+# Routes
 # ---------------------------------------------------------
 
 app.include_router(auth.router)
@@ -60,13 +60,13 @@ app.include_router(shared_schedules.router)
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "message": "API funcionando correctamente"}
+    return {"status": "ok", "message": "API operating correctly"}
 
 @app.get("/debug/routes-markdown")
 def list_routes_markdown():
     if os.getenv("ENV") != "local":
-        return {"content": "Tan re bobo"}
-    markdown = "# Endpoints disponibles\n\n"
+        return {"content": "Unauthorized in non-local environment"}
+    markdown = "# Available endpoints\n\n"
     for route in app.routes:
         markdown += f"- `{route.path}` → {', '.join(route.methods)}\n"
     return {"markdown": markdown}
@@ -88,7 +88,7 @@ def health_db(db: Session = Depends(get_db)):
         }
 
 # ---------------------------------------------------------
-# Uvicorn en modo standalone
+# Uvicorn standalone mode
 # ---------------------------------------------------------
 
 if __name__ == "__main__":

@@ -74,10 +74,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!response.ok) throw new Error("Login failed");
 
     const data = await response.json();
-    localStorage.setItem("authToken", data.access_token); // FastAPI suele devolver 'access_token'
-    setUser(data.user); // Si tu backend devuelve info del usuario
+    localStorage.setItem("authToken", data.access_token); // FastAPI usually returns 'access_token'
+    setUser(data.user); // If your backend returns user info
 
-    // Llamada clave: fuerza actualización real del estado global
+    // Key call: forces real update of global state
     await checkAuth()
   };
 

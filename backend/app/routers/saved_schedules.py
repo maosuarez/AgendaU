@@ -20,7 +20,7 @@ def save_schedule(
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Guarda un horario generado en el perfil del usuario autenticado."""
+    """Saves a generated schedule to the authenticated user's profile."""
     saved = SavedSchedule(
         profile_id=current_user.id,
         name=body.name,
@@ -37,7 +37,7 @@ def list_saved_schedules(
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Lista todos los horarios guardados del usuario autenticado."""
+    """Lists all saved schedules belonging to the authenticated user."""
     return (
         db.query(SavedSchedule)
         .filter(SavedSchedule.profile_id == current_user.id)
@@ -52,13 +52,13 @@ def delete_saved_schedule(
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Elimina un horario guardado. Solo el propietario puede eliminarlo."""
+    """Deletes a saved schedule. Only the owner can delete it."""
     saved = (
         db.query(SavedSchedule)
         .filter(SavedSchedule.id == schedule_id, SavedSchedule.profile_id == current_user.id)
         .first()
     )
     if not saved:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Horario no encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Schedule not found")
     db.delete(saved)
     db.commit()

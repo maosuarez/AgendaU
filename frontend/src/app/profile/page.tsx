@@ -75,10 +75,10 @@ export default function ProfilePage() {
         const data: MyCommentsResponse = await response.json()
         setMyComments(data)
       } else {
-        setMyCommentsError("Error al cargar tus comentarios")
+        setMyCommentsError("Error loading your comments")
       }
     } catch (err) {
-      setMyCommentsError("Error de conexión al cargar comentarios")
+      setMyCommentsError("Connection error while loading comments")
       console.error("Failed to fetch my comments:", err)
     } finally {
       setMyCommentsLoading(false)
@@ -90,7 +90,7 @@ export default function ProfilePage() {
   }, [myCommentsPage])
 
   const handleDeleteMyComment = async (commentId: number) => {
-    if (!confirm("¿Eliminar este comentario?")) return
+    if (!confirm("Delete this comment?")) return
 
     try {
       const token = localStorage.getItem("authToken")
@@ -104,16 +104,16 @@ export default function ProfilePage() {
       if (response.ok) {
         await fetchMyComments(myCommentsPage)
       } else {
-        setMyCommentsError("Error al eliminar el comentario")
+        setMyCommentsError("Error deleting comment")
       }
     } catch (err) {
-      setMyCommentsError("Error de conexión al eliminar comentario")
+      setMyCommentsError("Connection error while deleting comment")
       console.error("Failed to delete comment:", err)
     }
   }
 
   const handleDeleteAllMyComments = async () => {
-    if (!confirm("¿Eliminar todos tus comentarios? Esta acción no se puede deshacer.")) return
+    if (!confirm("Delete all your comments? This action cannot be undone.")) return
 
     try {
       const token = localStorage.getItem("authToken")
@@ -128,10 +128,10 @@ export default function ProfilePage() {
         setMyCommentsPage(1)
         await fetchMyComments(1)
       } else {
-        setMyCommentsError("Error al eliminar los comentarios")
+        setMyCommentsError("Error deleting comments")
       }
     } catch (err) {
-      setMyCommentsError("Error de conexión al eliminar comentarios")
+      setMyCommentsError("Connection error while deleting comments")
       console.error("Failed to delete all comments:", err)
     }
   }
@@ -146,9 +146,9 @@ export default function ProfilePage() {
 
     try {
       await updateProfile({ name, email, bio })
-      setSuccess("Perfil actualizado exitosamente")
+      setSuccess("Profile updated successfully")
     } catch (err) {
-      setError("Error al actualizar perfil")
+      setError("Error updating profile")
     } finally {
       setLoading(false)
     }
@@ -160,12 +160,12 @@ export default function ProfilePage() {
     setSuccess("")
 
     if (newPassword !== confirmPassword) {
-      setError("Las contraseñas no coinciden")
+      setError("Passwords do not match")
       return
     }
 
     if (newPassword.length < 6) {
-      setError("La contraseña debe tener al menos 6 caracteres")
+      setError("Password must be at least 6 characters")
       return
     }
 
@@ -173,26 +173,26 @@ export default function ProfilePage() {
 
     try {
       await changePassword(oldPassword, newPassword)
-      setSuccess("Contraseña cambiada exitosamente")
+      setSuccess("Password changed successfully")
       setOldPassword("")
       setNewPassword("")
       setConfirmPassword("")
     } catch (err) {
-      setError("Error al cambiar contraseña")
+      setError("Error changing password")
     } finally {
       setLoading(false)
     }
   }
 
   const handleDeleteAccount = async () => {
-    if (!confirm("¿Estás seguro? Esta acción no se puede deshacer.")) return
+    if (!confirm("Are you sure? This action cannot be undone.")) return
     setError("")
     setLoading(true)
     try {
       await deleteAccount()
       router.push("/")
     } catch (err: any) {
-      setError(err.message || "Error al eliminar cuenta")
+      setError(err.message || "Error deleting account")
       setLoading(false)
     }
   }
@@ -204,9 +204,9 @@ export default function ProfilePage() {
         <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="mb-8">
             <h1 className="text-3xl font-bold text-foreground mb-1">
-              Perfil
+              Profile
             </h1>
-            <p className="text-muted-foreground">Administra tu información y seguridad</p>
+            <p className="text-muted-foreground">Manage your information and security</p>
           </div>
 
           <div className="bg-card border border-border rounded-2xl overflow-hidden">
@@ -222,7 +222,7 @@ export default function ProfilePage() {
                         : "text-foreground/60 hover:text-foreground"
                     }`}
                   >
-                    {t === "profile" ? "Perfil" : t === "security" ? "Seguridad" : "Eliminar Cuenta"}
+                    {t === "profile" ? "Profile" : t === "security" ? "Security" : "Delete Account"}
                   </button>
                 ))}
               </div>
@@ -245,7 +245,7 @@ export default function ProfilePage() {
                 {tab === "profile" && (
                   <form onSubmit={handleUpdateProfile} className="space-y-4">
                     <div>
-                      <label className="text-sm font-medium text-foreground">Nombre</label>
+                      <label className="text-sm font-medium text-foreground">Name</label>
                       <Input
                         type="text"
                         value={name}
@@ -267,10 +267,10 @@ export default function ProfilePage() {
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium text-foreground">Bio (Opcional)</label>
+                      <label className="text-sm font-medium text-foreground">Bio (Optional)</label>
                       <Input
                         type="text"
-                        placeholder="Cuéntanos sobre ti"
+                        placeholder="Tell us about yourself"
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
                         className="bg-background border-primary/30 mt-1"
@@ -285,10 +285,10 @@ export default function ProfilePage() {
                       {loading ? (
                         <>
                           <Loader size={16} className="animate-spin mr-2" />
-                          Guardando...
+                          Saving...
                         </>
                       ) : (
-                        "Guardar Cambios"
+                        "Save Changes"
                       )}
                     </Button>
                   </form>
@@ -300,7 +300,7 @@ export default function ProfilePage() {
                     <div>
                       <label className="text-sm font-medium text-foreground flex items-center gap-2">
                         <Lock size={16} />
-                        Contraseña Actual
+                        Current Password
                       </label>
                       <Input
                         type="password"
@@ -313,7 +313,7 @@ export default function ProfilePage() {
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium text-foreground">Nueva Contraseña</label>
+                      <label className="text-sm font-medium text-foreground">New Password</label>
                       <Input
                         type="password"
                         placeholder="••••••••"
@@ -325,7 +325,7 @@ export default function ProfilePage() {
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium text-foreground">Confirmar Nueva Contraseña</label>
+                      <label className="text-sm font-medium text-foreground">Confirm New Password</label>
                       <Input
                         type="password"
                         placeholder="••••••••"
@@ -344,10 +344,10 @@ export default function ProfilePage() {
                       {loading ? (
                         <>
                           <Loader size={16} className="animate-spin mr-2" />
-                          Cambiando...
+                          Changing...
                         </>
                       ) : (
-                        "Cambiar Contraseña"
+                        "Change Password"
                       )}
                     </Button>
                   </form>
@@ -359,10 +359,10 @@ export default function ProfilePage() {
                     <div className="p-4 bg-destructive/10 border border-destructive/30 rounded-lg">
                       <h3 className="font-semibold text-destructive mb-2 flex items-center gap-2">
                         <Trash2 size={18} />
-                        Zona de Peligro
+                        Danger Zone
                       </h3>
                       <p className="text-foreground/70 text-sm mb-4">
-                        Eliminar tu cuenta es permanente. Todos tus datos serán eliminados.
+                        Deleting your account is permanent. All your data will be erased.
                       </p>
                       <Button
                         onClick={handleDeleteAccount}
@@ -372,10 +372,10 @@ export default function ProfilePage() {
                         {loading ? (
                           <>
                             <Loader size={16} className="animate-spin mr-2" />
-                            Eliminando...
+                            Deleting...
                           </>
                         ) : (
-                          "Eliminar Cuenta Permanentemente"
+                          "Delete Account Permanently"
                         )}
                       </Button>
                     </div>
@@ -390,12 +390,12 @@ export default function ProfilePage() {
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
                   <MessageSquare size={20} />
-                  Mis comentarios
+                  My comments
                 </h2>
                 <div className="flex items-center gap-3">
                   {myComments && (
                     <span className="text-sm text-foreground/60">
-                      {myComments.total} {myComments.total === 1 ? "comentario" : "comentarios"}
+                      {myComments.total} {myComments.total === 1 ? "comment" : "comments"}
                     </span>
                   )}
                   <Button
@@ -404,7 +404,7 @@ export default function ProfilePage() {
                     variant="outline"
                     className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive text-xs"
                   >
-                    Borrar todos mis comentarios
+                    Delete all my comments
                   </Button>
                 </div>
               </div>
@@ -421,7 +421,7 @@ export default function ProfilePage() {
                 </div>
               ) : !myComments || myComments.comments.length === 0 ? (
                 <div className="text-center text-foreground/60 text-sm py-8 bg-background/30 rounded-lg border border-dashed border-primary/20">
-                  No has hecho ningún comentario aún.
+                  You haven't made any comments yet.
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -433,10 +433,10 @@ export default function ProfilePage() {
                       <div className="flex justify-between items-start gap-2 mb-2">
                         <div className="flex-1">
                           <span className="font-semibold text-primary text-sm">
-                            Materia #{comment.course_id}
+                            Course #{comment.course_id}
                           </span>
                           <p className="text-foreground/40 text-xs">
-                            {new Date(comment.created_at).toLocaleString("es-ES", {
+                            {new Date(comment.created_at).toLocaleString("en-US", {
                               year: "numeric",
                               month: "long",
                               day: "numeric",
@@ -448,7 +448,7 @@ export default function ProfilePage() {
                         <button
                           onClick={() => handleDeleteMyComment(comment.id)}
                           className="text-destructive hover:bg-destructive/10 p-1.5 rounded transition-colors"
-                          title="Eliminar comentario"
+                          title="Delete comment"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -464,7 +464,7 @@ export default function ProfilePage() {
               {myComments && myCommentsTotalPages > 1 && (
                 <div className="flex items-center justify-between pt-3 border-t border-primary/20">
                   <span className="text-xs text-foreground/60">
-                    Página {myCommentsPage} de {myCommentsTotalPages}
+                    Page {myCommentsPage} of {myCommentsTotalPages}
                   </span>
                   <div className="flex gap-2">
                     <Button
@@ -475,7 +475,7 @@ export default function ProfilePage() {
                       className="gap-1"
                     >
                       <ChevronLeft size={14} />
-                      Anterior
+                      Previous
                     </Button>
                     <Button
                       onClick={() => setMyCommentsPage((p) => Math.min(myCommentsTotalPages, p + 1))}
@@ -484,7 +484,7 @@ export default function ProfilePage() {
                       variant="outline"
                       className="gap-1"
                     >
-                      Siguiente
+                      Next
                       <ChevronRight size={14} />
                     </Button>
                   </div>

@@ -9,7 +9,7 @@ class SharedSchedule(Base):
     id = Column(Integer, primary_key=True, index=True)
     sender_id = Column(Integer, ForeignKey("profiles.id"), nullable=False)
     recipient_id = Column(Integer, ForeignKey("profiles.id"), nullable=False)
-    # Horario completo serializado como JSON
+    # Complete schedule serialized as JSON
     schedule_data = Column(JSON, nullable=False)
     message = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

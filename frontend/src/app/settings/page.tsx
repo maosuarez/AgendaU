@@ -26,26 +26,26 @@ export default function SettingsPage() {
       <Navbar />
       <main className="max-w-3xl mx-auto px-4 py-10 space-y-10">
 
-        {/* Encabezado */}
+        {/* Header */}
         <div className="space-y-1">
-          <h1 className="text-3xl font-bold text-foreground">Configuración</h1>
+          <h1 className="text-3xl font-bold text-foreground">Settings</h1>
           <p className="text-muted-foreground">
-            Personaliza la apariencia para que se adapte a ti.
+            Customize the appearance to fit your needs.
           </p>
         </div>
 
-        {/* ── Modo de Tema ── */}
+        {/* ── Theme Mode ── */}
         <section aria-labelledby="theme-heading" className="space-y-4">
           <div className="flex items-center gap-2">
             <Sun size={18} className="text-muted-foreground" aria-hidden="true" />
-            <h2 id="theme-heading" className="text-base font-semibold">Modo de Tema</h2>
+            <h2 id="theme-heading" className="text-base font-semibold">Theme Mode</h2>
           </div>
 
           <div className="flex gap-2 flex-wrap" role="radiogroup" aria-labelledby="theme-heading">
             {([
-              { value: 'light',  label: 'Claro',   icon: <Sun size={15} /> },
-              { value: 'dark',   label: 'Oscuro',  icon: <Moon size={15} /> },
-              { value: 'system', label: 'Sistema', icon: <Monitor size={15} /> },
+              { value: 'light',  label: 'Light',   icon: <Sun size={15} /> },
+              { value: 'dark',   label: 'Dark',  icon: <Moon size={15} /> },
+              { value: 'system', label: 'System', icon: <Monitor size={15} /> },
             ] as const).map(({ value, label, icon }) => (
               <button
                 key={value}
@@ -70,14 +70,14 @@ export default function SettingsPage() {
 
         <div className="border-t border-border" />
 
-        {/* ── Esquema de Color ── */}
+        {/* ── Color Scheme ── */}
         <section aria-labelledby="color-heading" className="space-y-4">
           <div className="flex items-center gap-2">
             <Palette size={18} className="text-muted-foreground" aria-hidden="true" />
-            <h2 id="color-heading" className="text-base font-semibold">Color de Acento</h2>
+            <h2 id="color-heading" className="text-base font-semibold">Accent Color</h2>
           </div>
           <p className="text-sm text-muted-foreground -mt-2">
-            Cambia el color de botones, enlaces y elementos interactivos.
+            Change the color of buttons, links, and interactive elements.
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" role="radiogroup" aria-labelledby="color-heading">
@@ -112,7 +112,7 @@ export default function SettingsPage() {
                   <p className="text-xs text-muted-foreground mt-0.5">{scheme.description}</p>
 
                   {isSelected && (
-                    <div className="absolute top-3 right-3 text-primary" aria-label="Seleccionado">
+                    <div className="absolute top-3 right-3 text-primary" aria-label="Selected">
                       <Check size={14} strokeWidth={2.5} />
                     </div>
                   )}
@@ -124,21 +124,21 @@ export default function SettingsPage() {
 
         <div className="border-t border-border" />
 
-        {/* ── Tipografía y Densidad ── */}
+        {/* ── Typography and Density ── */}
         <section aria-labelledby="display-heading" className="space-y-6">
           <div className="flex items-center gap-2">
             <Type size={18} className="text-muted-foreground" aria-hidden="true" />
-            <h2 id="display-heading" className="text-base font-semibold">Visualización</h2>
+            <h2 id="display-heading" className="text-base font-semibold">Display</h2>
           </div>
 
-          {/* Tamaño de fuente */}
+          {/* Font size */}
           <div className="space-y-2">
-            <Label className="text-sm text-foreground">Tamaño de texto</Label>
+            <Label className="text-sm text-foreground">Font size</Label>
             <div className="flex gap-2 flex-wrap" role="radiogroup">
               {([
-                { value: 'small',  label: 'Pequeño', size: 'text-xs' },
-                { value: 'medium', label: 'Mediano',  size: 'text-sm' },
-                { value: 'large',  label: 'Grande',  size: 'text-base' },
+                { value: 'small',  label: 'Small', size: 'text-xs' },
+                { value: 'medium', label: 'Medium',  size: 'text-sm' },
+                { value: 'large',  label: 'Large',  size: 'text-base' },
               ] as const).map(({ value, label, size }) => (
                 <button
                   key={value}
@@ -159,17 +159,17 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {/* Densidad */}
+          {/* Density */}
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <Layout size={14} className="text-muted-foreground" />
-              <Label className="text-sm text-foreground">Densidad de interfaz</Label>
+              <Label className="text-sm text-foreground">Interface density</Label>
             </div>
             <div className="flex gap-2 flex-wrap" role="radiogroup">
               {([
-                { value: 'compact',     label: 'Compacta',   hint: 'Más contenido' },
-                { value: 'comfortable', label: 'Cómoda',     hint: 'Equilibrado' },
-                { value: 'spacious',    label: 'Espaciosa',  hint: 'Más aire' },
+                { value: 'compact',     label: 'Compact',   hint: 'More content' },
+                { value: 'comfortable', label: 'Comfortable',     hint: 'Balanced' },
+                { value: 'spacious',    label: 'Spacious',  hint: 'More breathing room' },
               ] as const).map(({ value, label }) => (
                 <button
                   key={value}
@@ -193,33 +193,33 @@ export default function SettingsPage() {
 
         <div className="border-t border-border" />
 
-        {/* ── Accesibilidad ── */}
+        {/* ── Accessibility ── */}
         <section aria-labelledby="a11y-heading" className="space-y-4">
           <div className="flex items-center gap-2">
             <Accessibility size={18} className="text-muted-foreground" aria-hidden="true" />
-            <h2 id="a11y-heading" className="text-base font-semibold">Accesibilidad</h2>
+            <h2 id="a11y-heading" className="text-base font-semibold">Accessibility</h2>
           </div>
 
           <div className="space-y-2">
             {([
               {
                 key:     'showAnimations',
-                label:   'Animaciones y transiciones',
-                desc:    'Efectos suaves al navegar entre secciones',
+                label:   'Animations and transitions',
+                desc:    'Smooth effects when navigating between sections',
                 checked: settings.showAnimations,
                 onChange:(v: boolean) => updateSettings({ showAnimations: v }),
               },
               {
                 key:     'reducedMotion',
-                label:   'Movimiento reducido',
-                desc:    'Desactiva todas las animaciones (prioridad sobre lo anterior)',
+                label:   'Reduced motion',
+                desc:    'Disables all animations (takes priority over above)',
                 checked: settings.reducedMotion,
                 onChange:(v: boolean) => updateSettings({ reducedMotion: v }),
               },
               {
                 key:     'highContrast',
-                label:   'Alto contraste',
-                desc:    'Mejora drásticamente la visibilidad del texto y los bordes',
+                label:   'High contrast',
+                desc:    'Drastically improves text and border visibility',
                 checked: settings.highContrast,
                 onChange:(v: boolean) => updateSettings({ highContrast: v }),
               },
@@ -245,11 +245,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* ── Acciones ── */}
+        {/* ── Actions ── */}
         <div className="flex gap-3 pt-2 border-t border-border">
           <Button onClick={handleSave} className="gap-2 min-w-[140px] bg-primary hover:bg-primary/90 text-primary-foreground" aria-live="polite">
             {saved ? <Check size={15} /> : null}
-            {saved ? 'Cambios guardados' : 'Guardar cambios'}
+            {saved ? 'Changes saved' : 'Save changes'}
           </Button>
           <Button
             onClick={resetSettings}
@@ -257,7 +257,7 @@ export default function SettingsPage() {
             className="gap-2 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
           >
             <RotateCcw size={15} />
-            Restablecer
+            Reset
           </Button>
         </div>
 

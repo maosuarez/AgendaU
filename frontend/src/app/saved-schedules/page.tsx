@@ -32,13 +32,13 @@ export default function SavedSchedulesPage() {
         },
       })
       if (!response.ok) {
-        setError("Error al cargar tus horarios guardados.")
+        setError("Error loading your saved schedules.")
         return
       }
       const data = await response.json()
       setItems(Array.isArray(data) ? data : [])
     } catch {
-      setError("Sin conexión. Verifica tu internet e intenta de nuevo.")
+      setError("No connection. Check your internet and try again.")
     } finally {
       setLoading(false)
     }
@@ -61,7 +61,7 @@ export default function SavedSchedulesPage() {
         setItems((prev) => prev.filter((item) => item.id !== id))
       }
     } catch {
-      // Ignorar errores silenciosamente
+      // Silently ignore errors
     } finally {
       setDeletingId(null)
     }
@@ -69,7 +69,7 @@ export default function SavedSchedulesPage() {
 
   const formatDate = (dateStr: string) => {
     try {
-      return new Date(dateStr).toLocaleDateString("es-ES", {
+      return new Date(dateStr).toLocaleDateString("en-US", {
         day: "numeric",
         month: "long",
         year: "numeric",
@@ -85,7 +85,7 @@ export default function SavedSchedulesPage() {
         <Navbar />
         <main className="min-h-screen max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <p className="text-sm text-muted-foreground mb-4">
-            Horario guardado:{" "}
+            Saved schedule:{" "}
             <span className="font-medium text-foreground">{viewingSchedule.name}</span>
           </p>
           <ScheduleDisplay
@@ -102,14 +102,14 @@ export default function SavedSchedulesPage() {
       <Navbar />
       <main className="min-h-screen max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         <div>
-          <h1 className="text-3xl font-bold text-foreground mb-1">Mis horarios guardados</h1>
+          <h1 className="text-3xl font-bold text-foreground mb-1">My Saved Schedules</h1>
           <p className="text-muted-foreground">
-            Los horarios que has guardado desde el generador.
+            The schedules you have saved from the generator.
           </p>
         </div>
 
         {loading && (
-          <p className="text-sm text-muted-foreground">Cargando horarios…</p>
+          <p className="text-sm text-muted-foreground">Loading schedules…</p>
         )}
 
         {error && (
@@ -122,7 +122,7 @@ export default function SavedSchedulesPage() {
           <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
             <CalendarDays size={40} className="text-muted-foreground" aria-hidden="true" />
             <p className="text-muted-foreground text-sm">
-              Aún no has guardado ningún horario. Genera uno y pulsa &ldquo;Guardar&rdquo;.
+              You haven&apos;t saved any schedules yet. Generate one and click &ldquo;Save&rdquo;.
             </p>
           </div>
         )}
@@ -139,7 +139,7 @@ export default function SavedSchedulesPage() {
                     {item.name}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Guardado el {formatDate(item.created_at)}
+                    Saved on {formatDate(item.created_at)}
                   </p>
                 </div>
 
@@ -150,7 +150,7 @@ export default function SavedSchedulesPage() {
                     onClick={() => setViewingSchedule(item)}
                     className="hover:bg-primary/10 hover:text-primary hover:border-primary/40"
                   >
-                    Ver horario
+                    View schedule
                   </Button>
                   <Button
                     size="sm"
@@ -158,7 +158,7 @@ export default function SavedSchedulesPage() {
                     className="text-destructive hover:text-destructive hover:bg-destructive/10"
                     disabled={deletingId === item.id}
                     onClick={() => handleDelete(item.id)}
-                    aria-label="Eliminar horario guardado"
+                    aria-label="Delete saved schedule"
                   >
                     <Trash2 size={15} />
                   </Button>

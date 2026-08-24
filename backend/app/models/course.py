@@ -1,36 +1,36 @@
 
-# Importamos las clases y funciones necesarias de SQLAlchemy
+# Import necessary SQLAlchemy classes and functions
 from sqlalchemy import Column, Integer, String, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
-from app.database import Base  # Clase base para los modelos
+from app.database import Base  # Base class for models
 
-# Modelo que representa los cursos en la base de datos
+# Model representing courses in the database
 class Course(Base):
-    __tablename__ = "courses"  # Nombre de la tabla en la base de datos
+    __tablename__ = "courses"  # Table name in the database
 
-    # Columna 'id': clave primaria, tipo entero, con índice para búsquedas rápidas
+    # 'id' column: primary key, integer type, indexed for fast lookups
     id = Column(Integer, primary_key=True, index=True)
 
-    # Columna 'subject': nombre o materia del curso, tipo cadena, máximo 50 caracteres, no puede ser nulo
+    # 'subject' column: course subject/name, string type, maximum 50 characters, cannot be null
     subject = Column(String(50), nullable=False)
 
-    # Columna 'code': código único del curso, tipo entero, no puede ser nulo
+    # 'code' column: unique course code, integer type, cannot be null
     code = Column(Integer, nullable=False)
 
-    # Columna 'teacher_id': clave foránea que referencia a la tabla 'teachers'
+    # 'teacher_id' column: foreign key referencing the 'teachers' table
     teacher_id = Column(Integer, ForeignKey("teachers.id"))
 
-    # Restricción única para el campo 'code' (no puede repetirse en la tabla)
+    # Unique constraint for 'code' field (cannot be repeated in table)
     __table_args__ = (
         UniqueConstraint('code', name='uq_course_code'),
     )
 
-    # Relación ORM con el modelo Teacher
-    # back_populates indica que en Teacher existe un atributo 'courses' que completa la relación bidireccional
+    # ORM relationship with Teacher model
+    # back_populates indicates Teacher has a 'courses' attribute completing bidirectional relationship
     teacher = relationship("Teacher", back_populates="courses")
 
-    # Relación ORM con el modelo CourseSchedule
-    # cascade="all, delete-orphan" asegura que si se elimina un curso, también se eliminan sus horarios asociados
+    # ORM relationship with CourseSchedule model
+    # cascade="all, delete-orphan" ensures deleting a course also deletes associated schedules
     schedules = relationship(
         "CourseSchedule",
         back_populates="course",

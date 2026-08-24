@@ -8,7 +8,7 @@ interface AutocompleteInputProps {
   id?: string
   value: string
   onChange: (value: string) => void
-  /** Recibe el texto actual y retorna las sugerencias a mostrar */
+  /** Receives current text and returns suggestions to display */
   fetchSuggestions: (query: string) => Promise<string[]>
   placeholder?: string
   maxLength?: number
@@ -17,9 +17,9 @@ interface AutocompleteInputProps {
 }
 
 /**
- * Input con dropdown de sugerencias obtenidas del backend.
- * Solo llama al backend cuando el valor tiene al menos 1 carácter.
- * Incluye debounce de 250 ms.
+ * Input with dropdown suggestions fetched from backend.
+ * Only calls backend when value has at least 1 character.
+ * Includes 250 ms debounce.
  */
 export function AutocompleteInput({
   id,
@@ -38,7 +38,7 @@ export function AutocompleteInput({
   const containerRef                  = useRef<HTMLDivElement>(null)
   const listboxId                     = useId()
 
-  // Fetch con debounce cada vez que cambia el valor
+  // Fetch with debounce whenever value changes
   useEffect(() => {
     if (debounceRef.current !== null) clearTimeout(debounceRef.current)
 
@@ -54,7 +54,7 @@ export function AutocompleteInput({
     debounceRef.current = window.setTimeout(async () => {
       try {
         const results = await fetchSuggestions(value.trim())
-        // Excluir el valor exacto ya escrito para no mostrar sugerencia redundante
+        // Exclude exact typed value so redundant suggestion is not shown
         const filtered = results.filter(
           (s) => s.toLowerCase() !== value.trim().toLowerCase()
         )
@@ -71,9 +71,9 @@ export function AutocompleteInput({
     return () => {
       if (debounceRef.current !== null) clearTimeout(debounceRef.current)
     }
-  }, [value]) // fetchSuggestions intencionalmente omitido — es estable por diseño
+  }, [value]) // fetchSuggestions intentionally omitted — stable by design
 
-  // Cerrar dropdown al clic fuera
+  // Close dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -121,7 +121,7 @@ export function AutocompleteInput({
           <Loader
             size={15}
             className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground pointer-events-none"
-            aria-label="Buscando…"
+            aria-label="Searching…"
           />
         )}
       </div>
@@ -130,7 +130,7 @@ export function AutocompleteInput({
         <div
           id={listboxId}
           role="listbox"
-          aria-label="Sugerencias"
+          aria-label="Suggestions"
           className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-md z-50 max-h-48 overflow-y-auto"
         >
           {suggestions.map((suggestion, index) => (

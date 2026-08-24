@@ -3,9 +3,9 @@ schema: spec-driven
 # Project context (optional)
 # This is shown to AI when creating artifacts.
 context: |
-  Generador de horarios universitarios. Monorepo: frontend/ (Next.js 15 App
-  Router, React 19, TS, Tailwind 4, shadcn/ui, puerto 3000) + backend/
-  (FastAPI, Python 3.11, SQLAlchemy, Pydantic, numpy, puerto 8000).
+  University schedule generator. Monorepo: frontend/ (Next.js 15 App
+  Router, React 19, TS, Tailwind 4, shadcn/ui, port 3000) + backend/
+  (FastAPI, Python 3.11, SQLAlchemy, Pydantic, numpy, port 8000).
 
   Full project instructions live in AGENTS.md at repo root — read it first.
   System behavior lives in openspec/specs/ (per-capability requirements) —
@@ -14,22 +14,22 @@ context: |
   DATABASE.md (schema/ER reference), DEPLOYMENT.md (ops runbook),
   TECHNOLOGIES.md (stack rationale).
 
-  Domain: estudiantes generan combinaciones de horarios sin conflictos a
-  partir de materias/secciones/profesores cargados por administradores
-  (rol creator). Horarios se modelan como matrices numpy 12x6 (horas 7-18 x
-  Lunes-Sabado); código de curso = valor de celda, 0 = libre; conflicto =
-  celda no-cero en dos matrices simultáneamente.
+  Domain: students generate conflict-free schedule combinations based on
+  courses/sections/professors uploaded by administrators (creator role).
+  Schedules are modeled as 12x6 numpy matrices (hours 7-18 x Monday-Saturday);
+  course code = cell value, 0 = free; conflict = non-zero cell in two matrices
+  simultaneously.
 
-  Roles: creator (escribe catálogo de cursos, importa en bulk, administra
-  usuarios) y viewer (busca, genera y guarda horarios, comenta). JWT
-  (HS256) en localStorage del frontend, adjuntado manualmente como header
-  Bearer — sin cookies, sin librería de sesión.
+  Roles: creator (writes course catalog, bulk imports, manages users) and
+  viewer (searches, generates, and saves schedules, comments). JWT (HS256)
+  in frontend localStorage, manually attached as Bearer header — no cookies,
+  no session library.
 
-  Convenciones: comentarios de código y documentación en español; datos de
-  horario (días) en español sin acentos (Lunes, Miercoles); commits y PRs
-  pequeños y reversibles; simplicidad sobre inteligencia con trade-offs
-  explícitos; cambios de comportamiento pasan por un OpenSpec change antes
-  de implementarse.
+  Conventions: code comments and documentation in English; schedule data (days)
+  in Spanish without accents (Lunes, Miercoles) in the database; small,
+  reversible commits and PRs; simplicity over cleverness with explicit
+  trade-offs; behavioral changes go through an OpenSpec change before
+  implementation.
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
@@ -37,7 +37,7 @@ context: |
 #   rules:
 #     proposal:
 #       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
+#       - Always include a Non-goals section
 #     tasks:
 #       - Break tasks into chunks of max 2 hours
 

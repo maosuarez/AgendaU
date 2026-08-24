@@ -26,10 +26,10 @@ The system SHALL require a non-blank `subject` (1-100 chars), a non-blank `teach
 - **WHEN** `teacher_name` is an empty or whitespace-only string
 - **THEN** the response is `400 Bad Request` ("A teacher name must be provided.")
 
-### Requirement: Schedule Day Must Be an English Enum Value
+### Requirement: Schedule Day Must Be a Spanish, Accent-Free Enum Value
 The system SHALL only accept `day` values from `{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}` for each schedule block (create, update, and bulk import). Spanish day names are no longer accepted.
 
-#### Scenario: Invalid or Spanish day value
+#### Scenario: Invalid or accented day value
 - **WHEN** a schedule's `day` is `"Miercoles"` (Spanish) or any value outside the allowed English set
 - **THEN** the response is `400 Bad Request` listing the valid day values
 

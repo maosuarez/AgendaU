@@ -20,17 +20,17 @@ def share_schedule(
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Envía un horario a otro usuario identificado por email."""
+    """Sends a schedule to another user identified by email."""
     recipient = db.query(Profile).filter(Profile.email == body.recipient_email).first()
     if not recipient:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="No se encontró ningún usuario con ese correo electrónico",
+            detail="No user was found with that email address",
         )
     if recipient.id == current_user.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No puedes compartir un horario contigo mismo",
+            detail="You cannot share a schedule with yourself",
         )
 
     shared = SharedSchedule(
@@ -58,7 +58,7 @@ def list_received_schedules(
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Lista los horarios que otros usuarios compartieron con el usuario autenticado."""
+    """Lists schedules that other users shared with the authenticated user."""
     rows = (
         db.query(SharedSchedule)
         .filter(SharedSchedule.recipient_id == current_user.id)
@@ -84,7 +84,7 @@ def delete_received_schedule(
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Elimina un horario compartido recibido. Solo el destinatario puede eliminarlo."""
+    """Deletes a received shared schedule. Only the recipient can delete it."""
     shared = (
         db.query(SharedSchedule)
         .filter(
@@ -94,6 +94,6 @@ def delete_received_schedule(
         .first()
     )
     if not shared:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Horario no encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Schedule not found")
     db.delete(shared)
     db.commit()

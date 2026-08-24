@@ -38,11 +38,11 @@ export default function AdminUsersPage() {
       const response = await fetch(getApiUrl("/auth/users"), {
         headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
       })
-      if (!response.ok) throw new Error("Error al cargar usuarios")
+      if (!response.ok) throw new Error("Error loading users")
       const data = await response.json()
       setUsers(data)
     } catch (err: any) {
-      setError(err.message || "Error al cargar usuarios")
+      setError(err.message || "Error loading users")
     } finally {
       setLoading(false)
     }
@@ -69,18 +69,18 @@ export default function AdminUsersPage() {
       })
       if (!response.ok) {
         const err = await response.json().catch(() => ({}))
-        throw new Error(err.detail || "Error al cambiar rol")
+        throw new Error(err.detail || "Error changing role")
       }
       await fetchUsers()
     } catch (err: any) {
-      setError(err.message || "Error al cambiar rol")
+      setError(err.message || "Error changing role")
     } finally {
       setActionLoading(null)
     }
   }
 
   const handleDeleteUser = async (targetUser: UserItem) => {
-    if (!confirm(`¿Eliminar a ${targetUser.name} (${targetUser.email})? Esta acción es irreversible.`)) return
+    if (!confirm(`Delete ${targetUser.name} (${targetUser.email})? This action is irreversible.`)) return
     setActionLoading(targetUser.id)
     setError("")
     try {
@@ -90,11 +90,11 @@ export default function AdminUsersPage() {
       })
       if (!response.ok && response.status !== 204) {
         const err = await response.json().catch(() => ({}))
-        throw new Error(err.detail || "Error al eliminar usuario")
+        throw new Error(err.detail || "Error deleting user")
       }
       await fetchUsers()
     } catch (err: any) {
-      setError(err.message || "Error al eliminar usuario")
+      setError(err.message || "Error deleting user")
     } finally {
       setActionLoading(null)
     }
@@ -109,9 +109,9 @@ export default function AdminUsersPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="mb-8">
             <h1 className="text-3xl font-bold text-foreground mb-1">
-              Gestión de Usuarios
+              User Management
             </h1>
-            <p className="text-muted-foreground">Administra los roles de los usuarios registrados</p>
+            <p className="text-muted-foreground">Manage roles of registered users</p>
           </div>
 
           <div className="bg-card border border-border rounded-2xl overflow-hidden">
@@ -143,12 +143,12 @@ export default function AdminUsersPage() {
                             <span className="font-semibold text-foreground truncate">{u.name}</span>
                             {isPrimaryAdmin && (
                               <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/15 text-primary border border-primary/30">
-                                Admin Principal
+                                Primary Admin
                               </span>
                             )}
                             {isCurrentUser && (
                               <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/15 text-primary border border-primary/30">
-                                Tú
+                                You
                               </span>
                             )}
                             <span
@@ -177,9 +177,9 @@ export default function AdminUsersPage() {
                                 {isActioning ? (
                                   <Loader size={14} className="animate-spin" />
                                 ) : u.role === "viewer" ? (
-                                  "Hacer Creator"
+                                  "Make Creator"
                                 ) : (
-                                  "Hacer Viewer"
+                                  "Make Viewer"
                                 )}
                               </Button>
                               <Button
@@ -188,7 +188,7 @@ export default function AdminUsersPage() {
                                 disabled={isActioning}
                                 onClick={() => handleDeleteUser(u)}
                                 className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                                aria-label={`Eliminar a ${u.name}`}
+                                aria-label={`Delete ${u.name}`}
                               >
                                 <Trash2 size={15} />
                               </Button>
@@ -200,7 +200,7 @@ export default function AdminUsersPage() {
                   })}
 
                   {users.length === 0 && !loading && (
-                    <div className="text-center py-12 text-foreground/50">No hay usuarios registrados</div>
+                    <div className="text-center py-12 text-foreground/50">No registered users</div>
                   )}
                 </div>
               )}

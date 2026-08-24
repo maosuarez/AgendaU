@@ -8,8 +8,8 @@ const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "Schedule Master - Generador de Horarios",
-  description: "Genera tu horario perfectamente optimizado",
+  title: "Schedule Master - Schedule Generator",
+  description: "Generate your perfectly optimized schedule",
   generator: "v0.app",
   icons: {
     icon: [
@@ -35,7 +35,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="es">
+    <html lang="en">
       <body className={`font-sans antialiased bg-background`}>
         <Providers>{children}</Providers>
         <Analytics />

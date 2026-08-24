@@ -3,21 +3,21 @@ from typing import Optional
 from datetime import datetime
 
 # -------------------------
-# Schemas adicionales para Auth (complementan profile_schema.py)
+# Additional Auth schemas (complements profile schema)
 # -------------------------
 
 class Token(BaseModel):
-    """Schema para respuesta de token JWT"""
+    """Schema for JWT token response"""
     access_token: str
     token_type: str = "bearer"
 
 class TokenData(BaseModel):
-    """Schema para datos decodificados del token"""
+    """Schema for decoded token data"""
     email: Optional[str] = None
     user_id: Optional[int] = None
 
 class ProfileResponseWithDates(BaseModel):
-    """Schema extendido con fechas de auditoría"""
+    """Extended schema with audit timestamps"""
     id: int
     name: str
     email: str

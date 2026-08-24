@@ -1,5 +1,5 @@
 
-# Importamos las clases y funciones necesarias de SQLAlchemy
+# Import necessary SQLAlchemy classes and functions
 from sqlalchemy import (
     Column,
     Integer,
@@ -10,71 +10,71 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
-from app.database import Base  # Clase base para los modelos
-import enum  # Para definir enumeraciones
-from passlib.context import CryptContext  # Para manejo seguro de contraseñas
+from app.database import Base  # Base class for models
+import enum  # For defining enumerations
+from passlib.context import CryptContext  # For secure password handling
 
 # -------------------------
-# Configuración para hashing de contraseñas
+# Configuration for password hashing
 # -------------------------
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# Función para generar el hash de una contraseña
+# Function to generate password hash
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
-# Función para verificar si una contraseña coincide con su hash
+# Function to verify if password matches hash
 def verify_password(password: str, hashed: str) -> bool:
     return pwd_context.verify(password, hashed)
 
 # -------------------------
-# Enum para Roles de usuario
+# Enum for User Roles
 # -------------------------
 class UserRole(enum.Enum):
-    creator = "creator"  # Usuario con permisos de creación
-    viewer = "viewer"    # Usuario con permisos de solo lectura
+    creator = "creator"  # User with creation permissions
+    viewer = "viewer"    # User with read-only permissions
 
 # -------------------------
-# Modelo Profile
+# Profile Model
 # -------------------------
 class Profile(Base):
-    __tablename__ = "profiles"  # Nombre de la tabla en la base de datos
+    __tablename__ = "profiles"  # Table name in the database
 
-    # Clave primaria
+    # Primary key
     id = Column(Integer, primary_key=True, index=True)
 
-    # Datos básicos
-    name = Column(String(100), nullable=False)  # Nombre del usuario
-    bio = Column(String(255), nullable=True)    # Biografía opcional
+    # Basic data
+    name = Column(String(100), nullable=False)  # User's name
+    bio = Column(String(255), nullable=True)    # Optional bio
 
-    # Correo único y obligatorio
+    # Unique and required email
     email = Column(String(120), nullable=False, unique=True, index=True)
 
-    # Hash de la contraseña (no se guarda la contraseña en texto plano)
+    # Password hash (plain text password is never stored)
     password_hash = Column(String(255), nullable=False)
 
-    # Rol del usuario (Enum)
+    # User role (Enum)
     role = Column(Enum(UserRole), nullable=False, default=UserRole.viewer)
 
-    # Auditoría: fecha de creación y actualización
+    # Audit: creation and update timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
-    # Relación con comentarios (un perfil puede tener muchos comentarios)
+    # Relationship with comments (one profile can have many comments)
     comments = relationship(
         "Comment",
         back_populates="profile",
         cascade="all, delete-orphan"
     )
 
-    # Relación con horarios guardados
+    # Relationship with saved schedules
     saved_schedules = relationship(
         "SavedSchedule",
         back_populates="profile",
         cascade="all, delete-orphan"
     )
 
-    # Métodos útiles para manejar contraseñas
+    # Helper methods for handling passwords
     def set_password(self, password: str):
         self.password_hash = hash_password(password)
 
@@ -82,8 +82,8 @@ class Profile(Base):
         return verify_password(password, self.password_hash)
 
     # -------------------------
-    # Constraints y Indexes
+    # Constraints and Indexes
     # -------------------------
     __table_args__ = (
-        UniqueConstraint('email', name='uq_profile_email'),  # Garantiza que el email sea único
+        UniqueConstraint('email', name='uq_profile_email'),  # Guarantees unique email
     )

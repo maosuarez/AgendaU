@@ -1,55 +1,55 @@
-# Stack Tecnológico
+# Technology Stack
 
-> Documentación de referencia (librerías y rationale). Para el comportamiento
-> del sistema, ver [`openspec/specs/`](../openspec/specs/).
+> Reference documentation (libraries and rationale). For system behavior, see
+> [`openspec/specs/`](../openspec/specs/).
 
-Este documento detalla todas las tecnologías, librerías y herramientas utilizadas en el proyecto.
+This document details all technologies, libraries, and tools used across the project.
 
 ## Frontend (Next.js)
 
 ### Core Frameworks
 
-| Librería | Versión | Uso |
-|----------|---------|-----|
-| **Next.js** | 15 | Framework fullstack (App Router, SSR, SSG, assets optimization) |
-| **React** | 19 | Librería de componentes declarativos para UI |
-| **TypeScript** | 5 | Tipado estático (dev-time checking) |
-| **Node.js** | 18+ | Runtime para dev server y build |
+| Library | Version | Usage |
+|---|---|---|
+| **Next.js** | 15 | Fullstack framework (App Router, SSR, SSG, assets optimization) |
+| **React** | 19 | Declarative component library for UI |
+| **TypeScript** | 5 | Static typing (dev-time checking) |
+| **Node.js** | 18+ | Runtime for dev server and build |
 
-### UI y Estilos
+### UI and Styling
 
-| Librería | Uso |
-|----------|-----|
-| **Tailwind CSS** | Framework CSS utility-first (responsive, composable) |
-| **shadcn/ui** | Componentes accesibles reutilizables (Radix UI + Tailwind) |
-| **Radix UI** | Primitivos de UI sin estilo (accesibilidad WCAG) |
-| **Lucide React** | Iconografía SVG ligera (descargar como componentes) |
-| **next-themes** | Gestión de temas (light/dark mode compatible con SSR) |
-| **tailwindcss-animate** | Plugin de Tailwind para animaciones CSS |
+| Library | Usage |
+|---|---|
+| **Tailwind CSS** | Utility-first CSS framework (responsive, composable) |
+| **shadcn/ui** | Accessible reusable components (Radix UI + Tailwind) |
+| **Radix UI** | Unstyled UI primitives (WCAG accessibility) |
+| **Lucide React** | Lightweight SVG iconography (imported as components) |
+| **next-themes** | Theme management (SSR-compatible light/dark mode) |
+| **tailwindcss-animate** | Tailwind plugin for CSS animations |
 
-### Formularios y Validación
+### Forms and Validation
 
-| Librería | Uso |
-|----------|-----|
-| **React Hook Form** | Gestión de formularios performante (minimiza re-renders) |
-| **Zod** | Validación de esquemas TypeScript-first |
-| **@hookform/resolvers** | Integración de Zod con React Hook Form |
+| Library | Usage |
+|---|---|
+| **React Hook Form** | Performant form management (minimizes re-renders) |
+| **Zod** | TypeScript-first schema validation |
+| **@hookform/resolvers** | Zod integration with React Hook Form |
 
-### Utilidades
+### Utilities
 
-| Librería | Uso |
-|----------|-----|
-| **clsx** | Construcción condicional de strings de clases CSS |
-| **tailwind-merge** | Resolución de conflictos en clases Tailwind |
-| **date-fns** | Manipulación y formateo de fechas |
-| **Recharts** | Visualización de datos (gráficos interactivos) |
+| Library | Usage |
+|---|---|
+| **clsx** | Conditional construction of CSS class strings |
+| **tailwind-merge** | Conflict resolution for Tailwind classes |
+| **date-fns** | Date manipulation and formatting |
+| **Recharts** | Data visualization (interactive charts) |
 
-### Herramientas de Desarrollo
+### Development Tools
 
-| Herramienta | Uso |
-|-------------|-----|
-| **ESLint** | Linting de código (detecta problemas y estilos) |
-| **npm** | Gestor de dependencias y scripts |
+| Tool | Usage |
+|---|---|
+| **ESLint** | Code linting (detects problems and enforces styles) |
+| **npm** | Dependency manager and scripts runner |
 
 ---
 
@@ -57,96 +57,96 @@ Este documento detalla todas las tecnologías, librerías y herramientas utiliza
 
 ### Core Frameworks
 
-| Librería | Uso |
-|----------|-----|
-| **FastAPI** | Framework web asincrónico para APIs REST (auto-docs OpenAPI) |
-| **Python** | 3.11+ (lenguaje, async/await, type hints) |
-| **Uvicorn** | ASGI server (servidor de desarrollo y producción) |
+| Library | Usage |
+|---|---|
+| **FastAPI** | Async web framework for REST APIs (auto OpenAPI docs) |
+| **Python** | 3.11+ (language, async/await, type hints) |
+| **Uvicorn** | ASGI server (development and production server) |
 
-### Base de Datos
+### Database
 
-| Librería | Uso |
-|----------|-----|
-| **SQLAlchemy** | ORM SQL (mapeo de modelos a tablas, queries type-safe) |
-| **PyMySQL** | Driver MySQL puro en Python (alternativa a mysqlclient) |
-| **sqlite3** | Driver SQLite (incluido en Python stdlib) |
+| Library | Usage |
+|---|---|
+| **SQLAlchemy** | SQL ORM (maps models to tables, type-safe queries) |
+| **PyMySQL** | Pure Python MySQL driver (mysqlclient alternative) |
+| **sqlite3** | SQLite driver (included in Python stdlib) |
 
-### Validación
+### Validation
 
-| Librería | Uso |
-|----------|-----|
-| **Pydantic** | Validación y serialización de datos (type-safe) |
-| **python-multipart** | Parseo de formularios (OAuth2 password flow) |
+| Library | Usage |
+|---|---|
+| **Pydantic** | Data validation and serialization (type-safe) |
+| **python-multipart** | Form data parsing (OAuth2 password flow) |
 
-### Seguridad y Autenticación
+### Security and Authentication
 
-| Librería | Uso |
-|----------|-----|
-| **python-jose** | Creación y verificación de JWT |
-| **passlib[bcrypt]** | Hash de contraseñas (bcrypt algorithm) |
-| **PyJWT** | Alternativa a python-jose (validación JWT) |
+| Library | Usage |
+|---|---|
+| **python-jose** | JWT creation and verification |
+| **passlib[bcrypt]** | Password hashing (bcrypt algorithm) |
+| **PyJWT** | Alternative to python-jose (JWT validation) |
 
-### Computación
+### Computation
 
-| Librería | Uso |
-|----------|-----|
-| **numpy** | Arrays multidimensionales (matrices 12×6 para horarios) |
+| Library | Usage |
+|---|---|
+| **numpy** | Multidimensional arrays (12×6 matrices for schedules) |
 
 ### Testing
 
-| Librería | Uso |
-|----------|-----|
-| **pytest** | Framework de testing (fixtures, assertions, plugins) |
-| **pytest-cov** | Coverage reports (% de líneas testeadas) |
-| **httpx** | Cliente HTTP asincrónico (testing de endpoints) |
+| Library | Usage |
+|---|---|
+| **pytest** | Testing framework (fixtures, assertions, plugins) |
+| **pytest-cov** | Coverage reports (% of tested lines) |
+| **httpx** | Async HTTP client (endpoint testing) |
 
-### Utilidades
+### Utilities
 
-| Librería | Uso |
-|----------|-----|
-| **python-dotenv** | Carga de variables de entorno desde `.env` |
-| **slugify** | Normalización de strings (slugs, URLs) |
-
----
-
-## Infraestructura
-
-### Desarrollo Local
-
-| Herramienta | Versión | Uso |
-|-------------|---------|-----|
-| **Docker** | 20+ | Contenedorización (aislamiento de servicios) |
-| **Docker Compose** | 2+ | Orquestación de servicios (frontend + backend + BD) |
-
-### Producción
-
-| Servicio | Uso |
-|----------|-----|
-| **Azure App Service** | Hosting de aplicaciones (frontend + backend) |
-| **Azure Database for MySQL** | BD MySQL completamente manejada |
-| **SSL/TLS** | Certificado Baltimore Cyber Trust (Azure CA) |
-
-### Versionado
-
-| Herramienta | Uso |
-|-------------|-----|
-| **Git** | Control de versión distribuido |
-| **GitHub** | Repositorio remoto y CI/CD (si se configura) |
+| Library | Usage |
+|---|---|
+| **python-dotenv** | Loads environment variables from `.env` |
+| **slugify** | String normalization (slugs, URLs) |
 
 ---
 
-## Configuración y Estructura
+## Infrastructure
+
+### Local Development
+
+| Tool | Version | Usage |
+|---|---|---|
+| **Docker** | 20+ | Containerization (service isolation) |
+| **Docker Compose** | 2+ | Service orchestration (frontend + backend + DB) |
+
+### Production
+
+| Service | Usage |
+|---|---|
+| **Azure App Service** | Application hosting (frontend + backend) |
+| **Azure Database for MySQL** | Fully managed MySQL database |
+| **SSL/TLS** | Baltimore Cyber Trust certificate (Azure CA) |
+
+### Versioning
+
+| Tool | Usage |
+|---|---|
+| **Git** | Distributed version control |
+| **GitHub** | Remote repository and CI/CD (when configured) |
+
+---
+
+## Configuration and Structure
 
 ### Frontend
 
 ```
 frontend/
-├── next.config.ts          # Configuración Next.js (rewrites, redirects)
-├── tsconfig.json           # Configuración TypeScript
-├── tailwind.config.ts      # Configuración Tailwind CSS
-├── postcss.config.js       # Procesamiento PostCSS
-├── package.json            # Dependencias npm
-└── .env.local              # Variables de entorno locales
+├── next.config.ts          # Next.js configuration (rewrites, redirects)
+├── tsconfig.json           # TypeScript configuration
+├── tailwind.config.ts      # Tailwind CSS configuration
+├── postcss.config.js       # PostCSS processing
+├── package.json            # npm dependencies
+└── .env.local              # Local environment variables
 ```
 
 ### Backend
@@ -156,127 +156,127 @@ backend/
 ├── app/
 │   ├── models/             # SQLAlchemy models
 │   ├── schemas/            # Pydantic schemas
-│   ├── routers/            # Endpoints FastAPI
-│   ├── auth.py             # JWT, dependencias auth
-│   ├── database.py         # Configuración BD (SQLite/MySQL)
-│   ├── config.py           # Settings, variables de entorno
-│   ├── main.py             # Aplicación FastAPI
-│   └── exceptions.py       # Excepciones custom
+│   ├── routers/            # FastAPI endpoints
+│   ├── auth.py             # JWT, auth dependencies
+│   ├── database.py         # DB configuration (SQLite/MySQL)
+│   ├── config.py           # Settings, environment variables
+│   ├── main.py             # FastAPI application
+│   └── exceptions.py       # Custom exceptions
 ├── tests/                  # Test suite
-├── requirements.txt        # Dependencias pip
-├── pytest.ini              # Configuración pytest
-└── .env.example            # Plantilla variables de entorno
+├── requirements.txt        # pip dependencies
+├── pytest.ini              # pytest configuration
+└── .env.example            # Environment variables template
 ```
 
 ---
 
-## Variables de Entorno Críticas
+## Critical Environment Variables
 
 ### Frontend (build-time)
 
 ```bash
-NEXT_PUBLIC_API_URL=http://localhost:8000  # URL del backend (inlineada en JS)
+NEXT_PUBLIC_API_URL=http://localhost:8000  # Backend URL (inlined into JS)
 ```
 
-**Nota**: `NEXT_PUBLIC_*` se compila en el bundle JavaScript. El navegador del cliente lo usa directamente. No usar nombres de servicio Docker.
+**Note**: `NEXT_PUBLIC_*` is compiled into the JavaScript bundle. The client browser uses it directly. Do not use Docker service names.
 
 ### Backend (runtime)
 
 ```bash
 ENV=local                              # local | test | production
 DB_ENGINE=sqlite                       # sqlite | mysql
-SQLITE_PATH=./data/dev.db              # Path a fichero SQLite
-DB_USER=root                           # Credencial MySQL
-DB_PASS=password                       # Credencial MySQL
-DB_HOST=localhost                      # Host MySQL
-DB_PORT=3306                           # Puerto MySQL
-DB_NAME=schedule_db                    # BD MySQL
-SECRET_KEY=your-secret-key-here        # JWT signing (requerido en prod)
+SQLITE_PATH=./data/dev.db              # Path to SQLite file
+DB_USER=root                           # MySQL credential
+DB_PASS=password                       # MySQL credential
+DB_HOST=localhost                      # MySQL host
+DB_PORT=3306                           # MySQL port
+DB_NAME=schedule_db                    # MySQL DB
+SECRET_KEY=your-secret-key-here        # JWT signing (required in prod)
 ALGORITHM=HS256                        # JWT algorithm
 FRONTEND_URL=http://localhost:3000     # CORS origin
 ```
 
 ---
 
-## Decisiones Tecnológicas
+## Technology Decisions
 
-### Por qué Next.js (Frontend)
+### Why Next.js (Frontend)
 
-- **App Router**: Rutas basadas en directorios, composición clara
-- **TypeScript integrado**: Type safety sin configuración extra
-- **Tailwind + shadcn**: Componentes accesibles, mantenibles
-- **Build optimizado**: Code splitting, tree-shaking automático
+- **App Router**: Directory-based routing, clear composition
+- **Built-in TypeScript**: Type safety without extra setup
+- **Tailwind + shadcn**: Accessible, maintainable components
+- **Optimized Build**: Automatic code splitting, tree-shaking
 
-### Por qué FastAPI (Backend)
+### Why FastAPI (Backend)
 
-- **Performance**: Async first, comparado con Flask/Django
-- **OpenAPI auto-generado**: Documentación interactiva en `/docs`
-- **Validación Pydantic**: Type hints = esquemas automáticos
-- **Moderno**: Python 3.11+, async/await nativo
+- **Performance**: Async first, superior compared to Flask/Django
+- **Auto-generated OpenAPI**: Interactive documentation at `/docs`
+- **Pydantic Validation**: Type hints = automatic schemas
+- **Modern**: Python 3.11+, native async/await
 
-### Por qué SQLAlchemy
+### Why SQLAlchemy
 
-- **Type-safe ORM**: Queries validadas en tiempo de compilación (con mypy)
-- **Multi-BD**: Mismo código soporta SQLite, MySQL, PostgreSQL
-- **Relationships automáticas**: Eager loading, lazy loading controlado
+- **Type-safe ORM**: Compile-time query validation (with mypy)
+- **Multi-DB**: Same code supports SQLite, MySQL, PostgreSQL
+- **Automatic Relationships**: Eager loading, controlled lazy loading
 
-### Por qué NumPy para Horarios
+### Why NumPy for Schedules
 
-- **Rapidez**: Cálculo vectorizado (sin loops Python)
-- **Claridad**: Matriz 12×6 es representación intuitiva
-- **Interoperabilidad**: Fácil de serializar a JSON
+- **Speed**: Vectorized computation (no Python loops)
+- **Clarity**: 12×6 matrix is an intuitive representation
+- **Interoperability**: Easy to serialize to JSON
 
-### Por qué JWT en localStorage
+### Why JWT in localStorage
 
-- **Simplicidad**: Sin servidor de sesiones
-- **Stateless**: Escala horizontalmente
-- **Cuidado XSS**: No usar httpOnly en SPA (trade-off conocido)
+- **Simplicity**: No session server needed
+- **Stateless**: Scales horizontally
+- **XSS Awareness**: Cannot use httpOnly in pure SPA (known trade-off)
 
 ---
 
-## Alternativas Consideradas
+## Alternatives Considered
 
 ### Frontend
 
-| Alternativa | Por qué no |
-|-------------|-----------|
-| **Gatsby** | Overkill para SPA; Next.js App Router más flexible |
-| **Nuxt (Vue)** | Next.js tiene mejor ecosistema y TypeScript support |
-| **Svelte** | Menor comunidad; TypeScript menos integrado |
-| **Material-UI** | Menos customizable; shadcn/ui mejor para Tailwind |
+| Alternative | Why Not |
+|---|---|
+| **Gatsby** | Overkill for SPA; Next.js App Router is more flexible |
+| **Nuxt (Vue)** | Next.js has better ecosystem and TypeScript support |
+| **Svelte** | Smaller community; TypeScript less integrated |
+| **Material-UI** | Less customizable; shadcn/ui fits better with Tailwind |
 
 ### Backend
 
-| Alternativa | Por qué no |
-|-------------|-----------|
-| **Django** | Más pesado; FastAPI suficiente para este caso |
-| **Flask** | Sin validación nativa; Pydantic en FastAPI es superior |
-| **Starlette** | Es lo que corre FastAPI, pero sin helpers de alto nivel |
+| Alternative | Why Not |
+|---|---|
+| **Django** | Heavier weight; FastAPI is sufficient for this use case |
+| **Flask** | No native validation; Pydantic in FastAPI is superior |
+| **Starlette** | Powers FastAPI under the hood, but lacks high-level helpers |
 
-### BD
+### Database
 
-| Alternativa | Por qué no |
-|-------------|-----------|
-| **PostgreSQL** | Overkill; MySQL o SQLite son suficientes |
-| **MongoDB** | Relaciones complejas; SQL es mejor opción |
-| **Prisma ORM** | TypeScript/Node; backend es Python |
+| Alternative | Why Not |
+|---|---|
+| **PostgreSQL** | Overkill; MySQL or SQLite are sufficient |
+| **MongoDB** | Complex relationships; SQL is a better fit |
+| **Prisma ORM** | TypeScript/Node; backend is Python |
 
 ---
 
-## Roadmap Técnico
+## Technical Roadmap
 
-### Mejoras Futuras
+### Future Improvements
 
-1. **Testing Frontend**: Agregar Jest + React Testing Library
-2. **Migraciones BD**: Implementar Alembic para schema versioning
-3. **Rate Limiting**: Agregar middleware en FastAPI
-4. **Caching**: Redis para búsquedas frecuentes
-5. **CI/CD**: GitHub Actions para tests automáticos
-6. **Monitoring**: Sentry para errores en producción
-7. **Logs centralizados**: ELK stack o Azure Monitor
+1. **Frontend Testing**: Add Jest + React Testing Library
+2. **DB Migrations**: Implement Alembic for schema versioning
+3. **Rate Limiting**: Add middleware in FastAPI
+4. **Caching**: Redis for frequent searches
+5. **CI/CD**: GitHub Actions for automated tests
+6. **Monitoring**: Sentry for production errors
+7. **Centralized Logging**: ELK stack or Azure Monitor
 
-### Decisiones Pendientes
+### Pending Decisions
 
-- Web sockets para colaboración en tiempo real
-- Algoritmo de horarios: optimización (nearest neighbor, genetic algorithm)
-- Exportación a PDF además de Excel
+- WebSockets for real-time collaboration
+- Schedule algorithm: further optimization (nearest neighbor, genetic algorithm)
+- PDF export in addition to Excel

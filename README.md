@@ -2,48 +2,48 @@
 
 # AgendaU
 
-**Genera todos tus horarios posibles en segundos, no en hojas de cálculo.**
+**Generate all your possible schedules in seconds, not in spreadsheets.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Tests](https://github.com/maosuarez/AgendaU/actions/workflows/tests.yml/badge.svg)](https://github.com/maosuarez/AgendaU/actions/workflows/tests.yml)
 [![Next.js](https://img.shields.io/badge/frontend-Next.js%2015-black)](./frontend)
 [![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688)](./backend)
 
-[Quick start](#quick-start) · [Documentación](#documentación) · [Contribuir](./CONTRIBUTING.md) · [Licencia](./LICENSE)
+[Quick start](#quick-start) · [Documentation](#documentation) · [Contributing](./CONTRIBUTING.md) · [License](./LICENSE)
 
 </div>
 
 ---
 
-## Qué es AgendaU
+## What is AgendaU
 
-Cada semestre, un estudiante universitario enfrenta el mismo rompecabezas:
-decenas de materias, cada una con varias secciones, profesores y horarios —
-y hay que armar una combinación que no choque y que quepa en la semana.
-Hacerlo a mano, materia por materia, es lento y fácil de arruinar con un solo
-cruce de horario que se pasa por alto.
+Every semester, a university student faces the same puzzle:
+dozens of courses, each with multiple sections, professors, and schedules —
+and you have to assemble a conflict-free combination that fits into the week.
+Doing it by hand, course by course, is slow and easily ruined by a single
+overlooked schedule clash.
 
-**AgendaU resuelve ese problema por ti.** Eliges las materias que necesitas,
-opcionalmente filtras por profesor o sección, marcas los bloques de tiempo
-que quieres dejar libres, y AgendaU te muestra **todas las combinaciones de
-horario posibles sin conflictos** — listas para comparar y exportar a Excel.
+**AgendaU solves that problem for you.** You choose the courses you need,
+optionally filter by professor or section, mark the time blocks
+you want to keep free, and AgendaU shows you **all possible conflict-free
+schedule combinations** — ready to compare and export to Excel.
 
-- 🎓 **Para estudiantes**: busca materias, genera y guarda tus combinaciones favoritas, compártelas, comenta sobre profesores/cursos.
-- 🗂️ **Para administradores del catálogo**: carga y mantiene materias, secciones y horarios — uno a uno o en bloque (importación masiva).
+- 🎓 **For students**: search courses, generate and save your favorite combinations, share them, leave comments about professors/courses.
+- 🗂️ **For catalog administrators**: load and maintain courses, sections, and schedules — one by one or in bulk (mass import).
 
-## Por qué AgendaU
+## Why AgendaU
 
 | | |
 |---|---|
-| ⚡ **Todas las combinaciones, no solo una** | En vez de armar un horario a prueba y error, ves de una vez cada combinación válida posible. |
-| 🚫 **Cero conflictos** | El algoritmo descarta automáticamente cualquier combinación con choque de horario. |
-| 🕒 **Respeta tu tiempo libre** | Bloquea las franjas que no quieres ocupar (almuerzo, trabajo, otra actividad) y esas horas quedan fuera del cálculo. |
-| 💾 **Guarda y comparte** | Guarda tus horarios favoritos y compártelos con otros usuarios. |
-| 📊 **Exporta a Excel** | Lleva tu horario final fuera de la app en un clic. |
+| ⚡ **All combinations, not just one** | Instead of building a schedule through trial and error, see every possible valid combination at once. |
+| 🚫 **Zero conflicts** | The algorithm automatically discards any combination with overlapping schedules. |
+| 🕒 **Respects your free time** | Block the time slots you want to keep open (lunch, work, other activities), and those hours are excluded from the calculation. |
+| 💾 **Save and share** | Save your favorite schedules and share them with other users. |
+| 📊 **Export to Excel** | Take your final schedule out of the app in one click. |
 
 ## Quick start
 
-Con Docker (recomendado — no necesitas instalar Node ni Python):
+With Docker (recommended — no need to install Node or Python):
 
 ```bash
 git clone https://github.com/maosuarez/AgendaU.git
@@ -51,62 +51,62 @@ cd AgendaU
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
 
-| Servicio | URL |
+| Service | URL |
 |---|---|
 | App (frontend) | http://localhost:3000 |
 | API (backend) | http://localhost:8000 |
-| Documentación interactiva de la API | http://localhost:8000/docs |
+| Interactive API documentation | http://localhost:8000/docs |
 
-¿Prefieres correr los servicios sin Docker, o desplegar a producción? Ver
-[AGENTS.md](./AGENTS.md) y [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+Prefer running services without Docker, or deploying to production? See
+[AGENTS.md](./AGENTS.md) and [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
 
-## Stack técnico
+## Tech stack
 
 | | |
 |---|---|
 | **Frontend** | Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS · shadcn/ui |
-| **Backend** | FastAPI · Python 3.11 · SQLAlchemy · Pydantic · NumPy (motor de generación de horarios) |
-| **Base de datos** | SQLite (desarrollo) · MySQL (producción) |
-| **Infraestructura** | Docker + Docker Compose |
+| **Backend** | FastAPI · Python 3.11 · SQLAlchemy · Pydantic · NumPy (schedule generation engine) |
+| **Database** | SQLite (development) · MySQL (production) |
+| **Infrastructure** | Docker + Docker Compose |
 
-Detalle completo y decisiones de stack en [docs/TECHNOLOGIES.md](./docs/TECHNOLOGIES.md).
+Full details and stack decisions in [docs/TECHNOLOGIES.md](./docs/TECHNOLOGIES.md).
 
-## Documentación
+## Documentation
 
-AgendaU documenta el **comportamiento del sistema** (qué debe hacer) por
-separado de la **referencia técnica** (cómo está construido):
+AgendaU documents **system behavior** (what it must do) separately
+from **technical reference** (how it is built):
 
-| Fuente | Contenido |
+| Source | Content |
 |---|---|
-| [**AGENTS.md**](./AGENTS.md) | Punto de partida: qué es el proyecto, cómo arrancar cada servicio, arquitectura, convenciones. |
-| [**openspec/specs/**](./openspec/specs/) | Fuente de verdad del comportamiento: qué debe hacer cada capacidad (auth, cursos, generación de horarios, horarios guardados/compartidos, comentarios), como requirements + scenarios. |
-| [**docs/**](./docs/) | Referencia técnica: [arquitectura](./docs/ARCHITECTURE.md), [esquema de base de datos](./docs/DATABASE.md), [stack tecnológico](./docs/TECHNOLOGIES.md), [despliegue](./docs/DEPLOYMENT.md). |
+| [**AGENTS.md**](./AGENTS.md) | Starting point: project overview, how to run each service, architecture, conventions. |
+| [**openspec/specs/**](./openspec/specs/) | Source of truth for behavior: what each capability must do (auth, courses, schedule generation, saved/shared schedules, comments), as requirements + scenarios. |
+| [**docs/**](./docs/) | Technical reference: [architecture](./docs/ARCHITECTURE.md), [database schema](./docs/DATABASE.md), [technology stack](./docs/TECHNOLOGIES.md), [deployment](./docs/DEPLOYMENT.md). |
 
-Este proyecto usa [OpenSpec](https://github.com/Fission-AI/OpenSpec): cualquier
-cambio de comportamiento se propone como un *change* (`openspec/changes/`)
-antes de implementarse, y el spec correspondiente se actualiza al archivarlo.
+This project uses [OpenSpec](https://github.com/Fission-AI/OpenSpec): any
+behavior change is proposed as a *change* (`openspec/changes/`)
+before implementation, and the corresponding spec is updated upon archiving.
 
-## Estructura del proyecto
+## Project structure
 
 ```
 AgendaU/
-├── frontend/          # Next.js 15 — interfaz web (puerto 3000)
-├── backend/           # FastAPI — API REST + algoritmo de generación (puerto 8000)
-├── openspec/          # Specs por capacidad + propuestas de cambio (fuente de verdad de comportamiento)
-├── docs/              # Documentación técnica de referencia
-├── AGENTS.md          # Instrucciones del proyecto (punto de partida)
+├── frontend/          # Next.js 15 — web interface (port 3000)
+├── backend/           # FastAPI — REST API + generation algorithm (port 8000)
+├── openspec/          # Specs per capability + change proposals (behavior source of truth)
+├── docs/              # Technical reference documentation
+├── AGENTS.md          # Project instructions (starting point)
 └── docker-compose*.yml
 ```
 
-## Contribuir
+## Contributing
 
-Las contribuciones son bienvenidas — desde reportar un bug hasta proponer una
-funcionalidad nueva. Lee [CONTRIBUTING.md](./CONTRIBUTING.md) para el flujo de
-trabajo, y el [Código de Conducta](./CODE_OF_CONDUCT.md) que rige la comunidad.
+Contributions are welcome — from reporting a bug to proposing a
+new feature. Read [CONTRIBUTING.md](./CONTRIBUTING.md) for the workflow,
+and the [Code of Conduct](./CODE_OF_CONDUCT.md) governing the community.
 
-¿Encontraste una vulnerabilidad de seguridad? Repórtala de forma privada
-siguiendo [SECURITY.md](./SECURITY.md) — no abras un issue público.
+Found a security vulnerability? Report it privately following
+[SECURITY.md](./SECURITY.md) — do not open a public issue.
 
-## Licencia
+## License
 
-[MIT](./LICENSE) — usa, modifica y distribuye libremente.
+[MIT](./LICENSE) — use, modify, and distribute freely.

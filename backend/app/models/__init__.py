@@ -1,4 +1,4 @@
-# Importar todos los modelos para que SQLAlchemy los registre antes del create_all
+# Import all models so SQLAlchemy registers them before create_all
 from app.models.profile import Profile  # noqa: F401
 from app.models.teacher import Teacher  # noqa: F401
 from app.models.course import Course  # noqa: F401

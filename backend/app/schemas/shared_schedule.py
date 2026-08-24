@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 class ShareScheduleRequest(BaseModel):
     recipient_email: str
-    schedule_data: dict  # El objeto ScheduleResponse serializado
+    schedule_data: dict  # The serialized ScheduleResponse object
     message: Optional[str] = None
 
 

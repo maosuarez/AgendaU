@@ -30,7 +30,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     }
   }, [settings, isLoading])
 
-  // Escuchar cambios de preferencia del sistema en tiempo real
+  // Listen to system preference changes in real time
   useEffect(() => {
     if (settings.themeMode !== 'system') return
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -67,22 +67,22 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   }
 
   /**
-   * applyTheme — arquitectura correcta:
+   * applyTheme — proper architecture:
    *
-   *   1. El modo (light/dark) controla las superficies via clase CSS (.dark)
-   *      → globals.css define los tokens de superficie en :root y .dark
+   *   1. The mode (light/dark) controls surfaces via CSS class (.dark)
+   *      → globals.css defines surface tokens in :root and .dark
    *
-   *   2. El esquema controla solo los tokens de marca (primary, ring, charts)
-   *      → Se aplican DESPUÉS del modo para no pisar las superficies
+   *   2. The scheme controls only brand tokens (primary, ring, charts)
+   *      → Applied AFTER mode to not overwrite surfaces
    *
-   * Resultado: dark + "Esmeralda" = fondo oscuro con primary esmeralda ✓
-   *            light + "Esmeralda" = fondo claro con primary esmeralda ✓
+   * Result: dark + "Emerald" = dark background with emerald primary ✓
+   *         light + "Emerald" = light background with emerald primary ✓
    */
   const applyTheme = () => {
     const root = document.documentElement
     const scheme = COLOR_SCHEMES[settings.colorScheme] ?? COLOR_SCHEMES['indigo']
 
-    // 1. Aplicar modo (controla superficies)
+    // 1. Apply mode (controls surfaces)
     const isDark =
       settings.themeMode === 'dark' ||
       (settings.themeMode === 'system' &&
@@ -90,7 +90,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
     root.classList.toggle('dark', isDark)
 
-    // 2. Aplicar tokens de marca según modo
+    // 2. Apply brand tokens according to mode
     const brandTokens = isDark ? scheme.darkColors : scheme.colors
     Object.entries(brandTokens).forEach(([key, value]) => {
       root.style.setProperty(`--${key}`, value)
@@ -120,11 +120,11 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const applyAccessibility = () => {
     const root = document.documentElement
 
-    // Movimiento reducido
+    // Reduced motion
     const noMotion = settings.reducedMotion || !settings.showAnimations
     root.style.setProperty('--animation-duration', noMotion ? '0s' : '0.15s')
 
-    // Alto contraste — aplica un tema completo, no solo un filtro
+    // High contrast — applies a complete theme, not just a filter
     root.classList.toggle('high-contrast', settings.highContrast)
   }
 

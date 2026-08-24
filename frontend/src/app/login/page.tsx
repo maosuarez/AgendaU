@@ -34,7 +34,7 @@ export default function LoginPage() {
       await login(email, password)
       router.push("/dashboard")
     } catch (err) {
-      setError("Email o contraseña inválidos")
+      setError("Invalid email or password")
       console.error(err)
     } finally {
       setLoading(false)
@@ -49,9 +49,9 @@ export default function LoginPage() {
           <div className="bg-card border border-border rounded-2xl p-8 space-y-6">
               <div className="text-center">
                 <h1 className="text-3xl font-bold text-foreground">
-                  Iniciar Sesión
+                  Log In
                 </h1>
-                <p className="text-muted-foreground mt-2">Bienvenido de vuelta</p>
+                <p className="text-muted-foreground mt-2">Welcome back</p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -75,7 +75,7 @@ export default function LoginPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground">Contraseña</label>
+                  <label className="text-sm font-medium text-foreground">Password</label>
                   <Input
                     type="password"
                     placeholder="••••••••"
@@ -94,18 +94,18 @@ export default function LoginPage() {
                   {loading ? (
                     <>
                       <Loader size={16} className="animate-spin mr-2" />
-                      Iniciando...
+                      Logging in...
                     </>
                   ) : (
-                    "Iniciar Sesión"
+                    "Log In"
                   )}
                 </Button>
               </form>
 
               <div className="text-center text-sm text-foreground/60">
-                ¿No tienes cuenta?{" "}
+                Don't have an account?{" "}
                 <Link href="/signup" className="text-primary hover:text-primary/80 transition-colors font-semibold">
-                  Regístrate
+                  Sign up
                 </Link>
               </div>
           </div>

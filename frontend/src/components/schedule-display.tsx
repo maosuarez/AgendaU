@@ -52,12 +52,12 @@ interface ScheduleDisplayProps {
 }
 
 /**
- * Paleta de colores para materias.
+ * Color palette for courses.
  *
- * Usa color-mix() con las variables de chart del tema → adapta automáticamente
- * a modo claro y oscuro. El texto siempre usa --foreground (máximo contraste).
+ * Uses color-mix() with the theme's chart variables → automatically adapts
+ * to light and dark modes. Text always uses --foreground (maximum contrast).
  *
- * Índices 0-4 mapean a --chart-1…5, después ciclan.
+ * Indices 0-4 map to --chart-1…5, then cycle.
  */
 function subjectCellStyle(subjectIndex: number): React.CSSProperties {
   const slot = (subjectIndex % 5) + 1
@@ -87,28 +87,40 @@ function subjectBadgeStyle(subjectIndex: number): React.CSSProperties {
   }
 }
 
-// Mapa de índice de columna (0-5) → nombre del día en español (como viene del backend)
-const COL_TO_DAY_ES: Record<number, string> = {
-  0: "Lunes",
-  1: "Martes",
-  2: "Miércoles",
-  3: "Jueves",
-  4: "Viernes",
-  5: "Sábado",
+// Map of column index (0-5) → Spanish day names (as received from backend)
+const COL_TO_DAY_ES: Record<number, string[]> = {
+  0: ["Monday", "Monday"],
+  1: ["Tuesday", "Tuesday"],
+  2: ["Wednesday", "Wednesday", "Wednesday"],
+  3: ["Thursday", "Thursday"],
+  4: ["Friday", "Friday"],
+  5: ["Saturday", "Saturday", "Saturday"],
+}
+
+// Map of day strings to English display names
+const DAY_DISPLAY_MAP: Record<string, string> = {
+  Monday: "Monday",
+  Tuesday: "Tuesday",
+  Wednesday: "Wednesday",
+  Wednesday: "Wednesday",
+  Thursday: "Thursday",
+  Friday: "Friday",
+  Saturday: "Saturday",
+  Saturday: "Saturday",
 }
 
 export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleDisplayProps) {
   const [currentScheduleIndex, setCurrentScheduleIndex] = useState(0)
   const [expandedCell, setExpandedCell] = useState<string | null>(null)
 
-  // ── Estado: guardar horario ───────────────────────────────────────────────
+  // ── State: save schedule ───────────────────────────────────────────────
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
   const [saveName, setSaveName] = useState("")
   const [saveLoading, setSaveLoading] = useState(false)
   const [saveError, setSaveError] = useState("")
   const [saveSuccess, setSaveSuccess] = useState(false)
 
-  // ── Estado: compartir horario ─────────────────────────────────────────────
+  // ── State: share schedule ─────────────────────────────────────────────
   const [shareDialogOpen, setShareDialogOpen] = useState(false)
   const [shareEmail, setShareEmail] = useState("")
   const [shareMessage, setShareMessage] = useState("")
@@ -116,7 +128,7 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
   const [shareError, setShareError] = useState("")
   const [shareSuccess, setShareSuccess] = useState(false)
 
-  // ── Estado: drawer de materias ────────────────────────────────────────────
+  // ── State: courses drawer ────────────────────────────────────────────
   const [subjectSheetOpen, setSubjectSheetOpen] = useState(false)
 
   if (schedules.length === 0) return null
@@ -133,12 +145,12 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
   if (invalidShape) {
     return (
       <div role="alert" className="p-6 text-center text-destructive text-sm">
-        Error: estructura de horario inválida. Por favor regresa e intenta de nuevo.
+        Error: invalid schedule structure. Please go back and try again.
       </div>
     )
   }
 
-  // Mapa: nombre de materia → índice (para color consistente)
+  // Map: course name → index (for consistent color)
   const subjectIndexMap = new Map<string, number>()
   courses.forEach((course, idx) => {
     subjectIndexMap.set(course.subject, idx)
@@ -161,7 +173,7 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
     setExpandedCell(null)
   }
 
-  // ── Exportar a Excel ──────────────────────────────────────────────────────
+  // ── Export to Excel ──────────────────────────────────────────────────────
   const getSubjectHexColor = (subject: string): string => {
     const EXCEL_COLORS = ['#C7D2FE', '#A7F3D0', '#FDE68A', '#BAE6FD', '#FECDD3']
     const idx = subjectIndexMap.get(subject) ?? 0
@@ -182,12 +194,12 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         </style>
       </head>
       <body>
-        <h2 style="font-family:Arial;color:#111827;">Horario — Opción ${currentSchedule.schedule_number}</h2>
+        <h2 style="font-family:Arial;color:#111827;">Schedule — Option ${currentSchedule.schedule_number}</h2>
         <table>
           <thead>
             <tr>
-              <th>Hora</th>
-              ${day_labels.map(d => `<th>${d}</th>`).join("")}
+              <th>Hour</th>
+              ${day_labels.map(d => `<th>${DAY_DISPLAY_MAP[d] ?? d}</th>`).join("")}
             </tr>
           </thead>
           <tbody>
@@ -212,10 +224,10 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
           </tbody>
         </table>
         <br>
-        <h3 style="font-family:Arial;color:#111827;">Detalle de cursos</h3>
+        <h3 style="font-family:Arial;color:#111827;">Course details</h3>
         <table>
           <thead>
-            <tr><th>Materia</th><th>Código</th><th>Profesor</th><th>Ubicación</th></tr>
+            <tr><th>Course</th><th>Code</th><th>Professor</th><th>Location</th></tr>
           </thead>
           <tbody>
             ${courses.map(c => `
@@ -235,17 +247,17 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
     const url  = URL.createObjectURL(blob)
     const link = document.createElement("a")
     link.href     = url
-    link.download = `Horario_Opcion_${currentSchedule.schedule_number}.xls`
+    link.download = `Schedule_Option_${currentSchedule.schedule_number}.xls`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
   }
 
-  // ── Guardar horario ───────────────────────────────────────────────────────
+  // ── Save schedule ───────────────────────────────────────────────────────
   const handleSaveSchedule = async () => {
     if (!saveName.trim()) {
-      setSaveError("Escribe un nombre para el horario")
+      setSaveError("Enter a name for the schedule")
       return
     }
     setSaveLoading(true)
@@ -263,8 +275,8 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         }),
       })
       if (!response.ok) {
-        if (response.status === 401) setSaveError("Tu sesión ha expirado. Inicia sesión de nuevo.")
-        else setSaveError("Error al guardar. Intenta de nuevo.")
+        if (response.status === 401) setSaveError("Your session has expired. Please log in again.")
+        else setSaveError("Error saving. Please try again.")
         return
       }
       setSaveSuccess(true)
@@ -274,16 +286,16 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         setSaveName("")
       }, 1200)
     } catch {
-      setSaveError("Sin conexión. Verifica tu internet e intenta de nuevo.")
+      setSaveError("No connection. Check your internet and try again.")
     } finally {
       setSaveLoading(false)
     }
   }
 
-  // ── Compartir horario ─────────────────────────────────────────────────────
+  // ── Share schedule ─────────────────────────────────────────────────────
   const handleShareSchedule = async () => {
     if (!shareEmail.trim()) {
-      setShareError("Ingresa el correo electrónico del destinatario")
+      setShareError("Enter the recipient's email address")
       return
     }
     setShareLoading(true)
@@ -302,10 +314,10 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         }),
       })
       if (!response.ok) {
-        if (response.status === 401) setShareError("Tu sesión ha expirado. Inicia sesión de nuevo.")
-        else if (response.status === 404) setShareError("No se encontró ningún usuario con ese correo.")
-        else if (response.status === 400) setShareError("No puedes compartir un horario contigo mismo.")
-        else setShareError("Error al compartir. Intenta de nuevo.")
+        if (response.status === 401) setShareError("Your session has expired. Please log in again.")
+        else if (response.status === 404) setShareError("No user was found with that email address.")
+        else if (response.status === 400) setShareError("You cannot share a schedule with yourself.")
+        else setShareError("Error sharing. Please try again.")
         return
       }
       setShareSuccess(true)
@@ -316,13 +328,13 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         setShareMessage("")
       }, 1200)
     } catch {
-      setShareError("Sin conexión. Verifica tu internet e intenta de nuevo.")
+      setShareError("No connection. Check your internet and try again.")
     } finally {
       setShareLoading(false)
     }
   }
 
-  // ── Celda del grid ────────────────────────────────────────────────────────
+  // ── Grid cell ────────────────────────────────────────────────────────
   const renderCell = (cellContent: string, rowIdx: number, colIdx: number) => {
     const cellKey    = `${rowIdx}-${colIdx}`
     const courseInfo = getCourseInfo(cellContent)
@@ -330,15 +342,15 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
     const subjectIdx = courseInfo ? (subjectIndexMap.get(courseInfo.subject) ?? 0) : -1
     const isEmpty    = !cellContent || cellContent === ""
 
-    // Buscar la ubicación del schedule que coincide con este día y hora
+    // Find location for the schedule that matches this day and hour
     let locationForCell: string | undefined
     if (courseInfo) {
-      const dayNameEs = COL_TO_DAY_ES[colIdx]
+      const dayNames = COL_TO_DAY_ES[colIdx] || []
       const hourLabel = hour_labels[rowIdx] // e.g. "7:00"
       const hourPrefix = hourLabel?.split(":")[0] // e.g. "7"
       const matchingSchedule = courseInfo.schedules.find((s) => {
-        if (s.day !== dayNameEs) return false
-        // start_time viene como "07:00" o "7:00" — comparar solo la hora
+        if (!dayNames.includes(s.day)) return false
+        // start_time comes as "07:00" or "7:00" — compare only the hour
         const startHour = s.start_time?.split(":")[0]?.replace(/^0/, "")
         return startHour === hourPrefix
       })
@@ -358,7 +370,7 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
           }
         }}
         aria-expanded={isEmpty ? undefined : isExpanded}
-        aria-label={courseInfo ? `${courseInfo.subject}, código ${courseInfo.code}` : undefined}
+        aria-label={courseInfo ? `${courseInfo.subject}, code ${courseInfo.code}` : undefined}
         className={`
           h-full p-2 rounded-md transition-colors
           ${isEmpty
@@ -371,22 +383,22 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
       >
         {courseInfo && (
           <div className="space-y-0.5">
-            {/* Nombre del curso — siempre visible */}
+            {/* Course name — always visible */}
             <p className="text-xs font-semibold text-foreground leading-snug line-clamp-2">
               {cellContent}
             </p>
 
-            {/* Salón/ubicación — siempre visible cuando existe, texto muy pequeño */}
+            {/* Room/location — always visible when present, small text */}
             {locationForCell && (
               <p className="text-[10px] text-muted-foreground truncate leading-tight">
                 {locationForCell}
               </p>
             )}
 
-            {/* Detalles adicionales — solo cuando expanded */}
+            {/* Additional details — only when expanded */}
             {isExpanded && (
               <div className="text-xs text-muted-foreground space-y-0.5 mt-2 pt-2 border-t border-border">
-                <p>Cód: {courseInfo.code}</p>
+                <p>Code: {courseInfo.code}</p>
                 <p className="truncate">Prof: {courseInfo.teacher_name}</p>
               </div>
             )}
@@ -396,7 +408,7 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
     )
   }
 
-  // ── Chips de resumen ──────────────────────────────────────────────────────
+  // ── Summary chips ──────────────────────────────────────────────────────
   const allSlots      = currentSchedule.courses.flatMap((c) => c.schedules)
   const uniqueDays    = new Set(allSlots.map((s) => s.day)).size
   const allTimes      = allSlots.flatMap((s) => [s.start_time, s.end_time])
@@ -406,26 +418,26 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
   return (
     <div className="bg-card border border-border rounded-xl p-5 space-y-5 surface-elevated">
 
-      {/* ── Cabecera ── */}
+      {/* ── Header ── */}
       <div className="flex flex-wrap justify-between items-start gap-3">
         <div className="space-y-1.5">
-          <h2 className="text-lg font-semibold text-foreground">Horarios generados</h2>
+          <h2 className="text-lg font-semibold text-foreground">Generated schedules</h2>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">
-              Opción {currentScheduleIndex + 1} de {schedules.length}
+              Option {currentScheduleIndex + 1} of {schedules.length}
             </span>
 
-            {/* Chips de resumen */}
+            {/* Summary chips */}
             <span
               className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-secondary text-secondary-foreground rounded-full"
-              aria-label={`${uniqueDays} días de clase`}
+              aria-label={`${uniqueDays} class days`}
             >
-              {uniqueDays} {uniqueDays === 1 ? "día" : "días"}
+              {uniqueDays} {uniqueDays === 1 ? "day" : "days"}
             </span>
             {earliestTime && latestTime && (
               <span
                 className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-secondary text-secondary-foreground rounded-full"
-                aria-label={`Horario de ${earliestTime} a ${latestTime}`}
+                aria-label={`Schedule from ${earliestTime} to ${latestTime}`}
               >
                 <Clock size={11} aria-hidden="true" />
                 {earliestTime} – {latestTime}
@@ -434,16 +446,16 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
           </div>
         </div>
 
-        {/* Controles */}
+        {/* Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* ← Volver — siempre primero y visible */}
+          {/* ← Back — always first and visible */}
           <Button
             onClick={onBack}
             size="sm"
             className="gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <ArrowLeft size={15} aria-hidden="true" />
-            Volver
+            Back
           </Button>
 
           {schedules.length > 1 && (
@@ -453,37 +465,37 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
                 variant="outline"
                 size="sm"
                 className="gap-1 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-                aria-label="Opción anterior"
+                aria-label="Previous option"
               >
                 <ChevronLeft size={15} aria-hidden="true" />
-                Anterior
+                Previous
               </Button>
               <Button
                 onClick={goToNextSchedule}
                 variant="outline"
                 size="sm"
                 className="gap-1 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-                aria-label="Siguiente opción"
+                aria-label="Next option"
               >
-                Siguiente
+                Next
                 <ChevronRight size={15} aria-hidden="true" />
               </Button>
             </>
           )}
 
-          {/* Ver materias en drawer */}
+          {/* View courses in drawer */}
           <Button
             onClick={() => setSubjectSheetOpen(true)}
             variant="outline"
             size="sm"
             className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-            aria-label="Ver materias de este horario"
+            aria-label="View courses in this schedule"
           >
             <List size={15} aria-hidden="true" />
-            Ver materias
+            View courses
           </Button>
 
-          {/* Guardar horario */}
+          {/* Save schedule */}
           <Button
             onClick={() => { setSaveDialogOpen(true); setSaveName(""); setSaveError(""); setSaveSuccess(false) }}
             variant="outline"
@@ -491,10 +503,10 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
             className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
           >
             <Save size={15} aria-hidden="true" />
-            Guardar
+            Save
           </Button>
 
-          {/* Compartir horario */}
+          {/* Share schedule */}
           <Button
             onClick={() => { setShareDialogOpen(true); setShareEmail(""); setShareMessage(""); setShareError(""); setShareSuccess(false) }}
             variant="outline"
@@ -502,7 +514,7 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
             className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
           >
             <Share2 size={15} aria-hidden="true" />
-            Compartir
+            Share
           </Button>
 
           <Button
@@ -512,10 +524,10 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
             className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
           >
             <FileSpreadsheet size={15} aria-hidden="true" />
-            Exportar Excel
+            Export Excel
           </Button>
 
-          {/* Generar más opciones */}
+          {/* Generate more options */}
           {onGenerateMore && (
             <Button
               onClick={onGenerateMore}
@@ -524,18 +536,18 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
               className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
             >
               <RefreshCw size={15} aria-hidden="true" />
-              Generar más
+              Generate more
             </Button>
           )}
         </div>
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Presiona cualquier clase para ver código y profesor.
+        Click any class to see code and professor.
       </p>
 
-      {/* ── Grid del horario ── */}
-      <div className="overflow-x-auto overflow-y-visible" role="region" aria-label="Tabla de horario">
+      {/* ── Schedule grid ── */}
+      <div className="overflow-x-auto overflow-y-visible" role="region" aria-label="Schedule table">
         <div className="inline-block min-w-full">
           <div
             className="grid gap-1"
@@ -543,28 +555,28 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
               gridTemplateColumns: `72px repeat(${day_labels.length}, minmax(110px, 1fr))`,
             }}
           >
-            {/* Headers de días */}
-            <div /> {/* esquina vacía */}
+            {/* Day headers */}
+            <div /> {/* empty corner */}
             {day_labels.map((day, idx) => (
               <div
                 key={idx}
                 className="py-1.5 px-2 bg-muted rounded-md text-center text-xs font-semibold text-foreground"
               >
-                {day}
+                {DAY_DISPLAY_MAP[day] ?? day}
               </div>
             ))}
 
-            {/* Filas — cada fila envuelta en React.Fragment con key para evitar warning */}
+            {/* Rows — each row wrapped in React.Fragment with key to avoid warning */}
             {schedule_matrix.map((row, rowIdx) => (
               <React.Fragment key={`row-${rowIdx}`}>
-                {/* Etiqueta de hora */}
+                {/* Hour label */}
                 <div
                   className="py-1.5 px-2 bg-muted rounded-md text-center text-xs font-medium text-muted-foreground flex items-center justify-center"
                 >
                   {hour_labels[rowIdx]}
                 </div>
 
-                {/* Celdas */}
+                {/* Cells */}
                 {row.map((cell, colIdx) => (
                   <div key={`cell-${rowIdx}-${colIdx}`} className="min-h-[64px]">
                     {renderCell(cell, rowIdx, colIdx)}
@@ -576,21 +588,21 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         </div>
       </div>
 
-      {/* ── Dialog: Guardar horario ── */}
+      {/* ── Dialog: Save schedule ── */}
       <Dialog open={saveDialogOpen} onOpenChange={(open) => { setSaveDialogOpen(open); if (!open) { setSaveError(""); setSaveSuccess(false) } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Guardar horario</DialogTitle>
+            <DialogTitle>Save schedule</DialogTitle>
             <DialogDescription>
-              Escribe un nombre para identificar este horario en tu perfil.
+              Enter a name to identify this schedule in your profile.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
             <div className="space-y-1.5">
-              <Label htmlFor="save-name">Nombre</Label>
+              <Label htmlFor="save-name">Name</Label>
               <Input
                 id="save-name"
-                placeholder="Ej. Horario semestre 1"
+                placeholder="e.g. Semester 1 Schedule"
                 value={saveName}
                 onChange={(e) => setSaveName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") handleSaveSchedule() }}
@@ -601,46 +613,46 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
               <p className="text-sm text-destructive">{saveError}</p>
             )}
             {saveSuccess && (
-              <p className="text-sm text-primary">¡Horario guardado correctamente!</p>
+              <p className="text-sm text-primary">Schedule saved successfully!</p>
             )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSaveDialogOpen(false)} disabled={saveLoading} className="hover:bg-primary/10 hover:text-primary">
-              Cancelar
+              Cancel
             </Button>
             <Button onClick={handleSaveSchedule} disabled={saveLoading || saveSuccess} className="bg-primary hover:bg-primary/90 text-primary-foreground">
-              {saveLoading ? "Guardando…" : "Guardar"}
+              {saveLoading ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── Dialog: Compartir horario ── */}
+      {/* ── Dialog: Share schedule ── */}
       <Dialog open={shareDialogOpen} onOpenChange={(open) => { setShareDialogOpen(open); if (!open) { setShareError(""); setShareSuccess(false) } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Compartir horario</DialogTitle>
+            <DialogTitle>Share schedule</DialogTitle>
             <DialogDescription>
-              Ingresa el correo del usuario con quien quieres compartir este horario.
+              Enter the email of the user you want to share this schedule with.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
             <div className="space-y-1.5">
-              <Label htmlFor="share-email">Correo del destinatario</Label>
+              <Label htmlFor="share-email">Recipient email</Label>
               <Input
                 id="share-email"
                 type="email"
-                placeholder="usuario@ejemplo.com"
+                placeholder="user@example.com"
                 value={shareEmail}
                 onChange={(e) => setShareEmail(e.target.value)}
                 disabled={shareLoading || shareSuccess}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="share-message">Mensaje (opcional)</Label>
+              <Label htmlFor="share-message">Message (optional)</Label>
               <Textarea
                 id="share-message"
-                placeholder="Escribe un mensaje opcional…"
+                placeholder="Write an optional message…"
                 value={shareMessage}
                 onChange={(e) => setShareMessage(e.target.value)}
                 disabled={shareLoading || shareSuccess}
@@ -651,27 +663,27 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
               <p className="text-sm text-destructive">{shareError}</p>
             )}
             {shareSuccess && (
-              <p className="text-sm text-primary">¡Horario compartido correctamente!</p>
+              <p className="text-sm text-primary">Schedule shared successfully!</p>
             )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShareDialogOpen(false)} disabled={shareLoading} className="hover:bg-primary/10 hover:text-primary">
-              Cancelar
+              Cancel
             </Button>
             <Button onClick={handleShareSchedule} disabled={shareLoading || shareSuccess} className="bg-primary hover:bg-primary/90 text-primary-foreground">
-              {shareLoading ? "Enviando…" : "Compartir"}
+              {shareLoading ? "Sending…" : "Share"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── Sheet: Materias en esta opción ── */}
+      {/* ── Sheet: Courses in this option ── */}
       <Sheet open={subjectSheetOpen} onOpenChange={setSubjectSheetOpen}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>Materias en esta opción</SheetTitle>
+            <SheetTitle>Courses in this option</SheetTitle>
             <SheetDescription>
-              Opción {currentScheduleIndex + 1} — {courses.length} {courses.length === 1 ? "materia" : "materias"}
+              Option {currentScheduleIndex + 1} — {courses.length} {courses.length === 1 ? "course" : "courses"}
             </SheetDescription>
           </SheetHeader>
           <div className="space-y-3 mt-2">
@@ -695,7 +707,7 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
                 </p>
                 {course.schedules.map((s, si) => (
                   <p key={si} className="text-xs text-muted-foreground">
-                    {s.day} {s.start_time}–{s.end_time}
+                    {DAY_DISPLAY_MAP[s.day] ?? s.day} {s.start_time}–{s.end_time}
                     {s.location && <span className="ml-1 text-foreground/70">· {s.location}</span>}
                   </p>
                 ))}

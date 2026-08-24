@@ -16,12 +16,9 @@ run and review.
 
 ## Project language conventions
 
-The `README.md`, code comments, `AGENTS.md`, `openspec/specs/`, and `docs/`
-are in **Spanish** — that's the primary language of the codebase and user
-base, please keep new code comments and spec content in Spanish too. Meta
-files meant for the widest possible audience (this file, `CODE_OF_CONDUCT.md`,
-`SECURITY.md`, issue/PR templates, the GitHub repo description) are in
-English for global discoverability.
+This project is **English-only**. All documentation, `README.md`, code comments,
+`AGENTS.md`, `openspec/specs/`, `docs/`, commit messages, pull requests, and
+issues must be written in English.
 
 ## Local setup
 

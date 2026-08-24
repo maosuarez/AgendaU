@@ -72,7 +72,7 @@ def second_authenticated_client(second_user_data):
 def test_create_comment_success(authenticated_client):
     """Test de creación exitosa de comentario"""
     response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={
             "content": "Este es un comentario de prueba",
@@ -93,7 +93,7 @@ def test_create_comment_success(authenticated_client):
 def test_create_comment_with_course_id(authenticated_client):
     """Test de creación de comentario asociado a un curso"""
     response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={
             "content": "Comentario sobre el curso",
@@ -110,7 +110,7 @@ def test_create_comment_with_course_id(authenticated_client):
 def test_create_comment_without_auth():
     """Test de creación sin autenticación debe fallar"""
     response = client.post(
-        "/comments/",
+        "/comments",
         json={"content": "Comentario sin auth"}
     )
     
@@ -119,7 +119,7 @@ def test_create_comment_without_auth():
 def test_create_comment_empty_content(authenticated_client):
     """Test de creación con contenido vacío debe fallar"""
     response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": ""}
     )
@@ -129,7 +129,7 @@ def test_create_comment_empty_content(authenticated_client):
 def test_create_comment_too_long(authenticated_client):
     """Test de creación con contenido > 500 caracteres debe fallar"""
     response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": "x" * 501}
     )
@@ -142,7 +142,7 @@ def test_create_comment_too_long(authenticated_client):
 
 def test_list_comments_empty():
     """Test de listado sin comentarios"""
-    response = client.get("/comments/")
+    response = client.get("/comments")
     
     assert response.status_code == 200
     data = response.json()
@@ -154,12 +154,12 @@ def test_list_comments_with_data(authenticated_client):
     # Crear algunos comentarios
     for i in range(3):
         client.post(
-            "/comments/",
+            "/comments",
             headers=authenticated_client["headers"],
             json={"content": f"Comentario {i+1}"}
         )
     
-    response = client.get("/comments/")
+    response = client.get("/comments")
     
     assert response.status_code == 200
     data = response.json()
@@ -173,19 +173,19 @@ def test_list_comments_pagination(authenticated_client):
     # Crear 15 comentarios
     for i in range(15):
         client.post(
-            "/comments/",
+            "/comments",
             headers=authenticated_client["headers"],
             json={"content": f"Comentario {i+1}"}
         )
     
     # Primera página (10 por defecto)
-    response = client.get("/comments/?page=1&page_size=10")
+    response = client.get("/comments?page=1&page_size=10")
     data = response.json()
     assert len(data["comments"]) == 10
     assert data["total"] == 15
     
     # Segunda página
-    response = client.get("/comments/?page=2&page_size=10")
+    response = client.get("/comments?page=2&page_size=10")
     data = response.json()
     assert len(data["comments"]) == 5
 
@@ -196,7 +196,7 @@ def test_list_comments_filter_by_profile(authenticated_client, second_authentica
     # Usuario 1 crea 2 comentarios
     for i in range(2):
         client.post(
-            "/comments/",
+            "/comments",
             headers=authenticated_client["headers"],
             json={"content": f"Usuario 1 comentario {i+1}"}
         )
@@ -204,7 +204,7 @@ def test_list_comments_filter_by_profile(authenticated_client, second_authentica
     # Usuario 2 crea 3 comentarios
     for i in range(3):
         client.post(
-            "/comments/",
+            "/comments",
             headers=second_authenticated_client["headers"],
             json={"content": f"Usuario 2 comentario {i+1}"}
         )
@@ -214,7 +214,7 @@ def test_list_comments_filter_by_profile(authenticated_client, second_authentica
     profile_id = profile_response.json()["id"]
     
     # Filtrar por profile_id
-    response = client.get(f"/comments/?profile_id={profile_id}")
+    response = client.get(f"/comments?profile_id={profile_id}")
     data = response.json()
     assert data["total"] == 2
 
@@ -224,11 +224,11 @@ def test_list_comments_filter_by_profile(authenticated_client, second_authentica
 def test_list_comments_filter_by_course(authenticated_client):
     """Test de filtrado por curso"""
     # Crear comentarios en diferentes cursos
-    client.post("/comments/", headers=authenticated_client["headers"], json={"content": "Curso 1", "course_id": 1})
-    client.post("/comments/", headers=authenticated_client["headers"], json={"content": "Curso 1", "course_id": 1})
-    client.post("/comments/", headers=authenticated_client["headers"], json={"content": "Curso 2", "course_id": 2})
+    client.post("/comments", headers=authenticated_client["headers"], json={"content": "Curso 1", "course_id": 1})
+    client.post("/comments", headers=authenticated_client["headers"], json={"content": "Curso 1", "course_id": 1})
+    client.post("/comments", headers=authenticated_client["headers"], json={"content": "Curso 2", "course_id": 2})
     
-    response = client.get("/comments/?course_id=1")
+    response = client.get("/comments?course_id=1")
     data = response.json()
     assert data["total"] == 2
 
@@ -242,7 +242,7 @@ def test_get_comment_success(authenticated_client):
     """Test de obtener comentario específico"""
     # Crear comentario
     create_response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": "Comentario específico"}
     )
@@ -275,7 +275,7 @@ def test_get_my_comments(authenticated_client):
     # Crear algunos comentarios
     for i in range(3):
         client.post(
-            "/comments/",
+            "/comments",
             headers=authenticated_client["headers"],
             json={"content": f"Mi comentario {i+1}"}
         )
@@ -302,7 +302,7 @@ def test_update_comment_success(authenticated_client):
     """Test de actualización exitosa"""
     # Crear comentario
     create_response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": "Contenido original"}
     )
@@ -325,7 +325,7 @@ def test_update_comment_not_owner(authenticated_client, second_authenticated_cli
     """Test de actualización por usuario que no es propietario"""
     # Usuario 1 crea comentario
     create_response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": "Comentario del usuario 1"}
     )
@@ -339,7 +339,7 @@ def test_update_comment_not_owner(authenticated_client, second_authenticated_cli
     )
     
     assert response.status_code == 403
-    assert "permiso" in response.json()["detail"].lower()
+    assert "permission" in response.json()["detail"].lower()
 
     client.delete("/comments/me/all", headers=authenticated_client["headers"])
     client.delete("/comments/me/all", headers=second_authenticated_client["headers"])
@@ -348,7 +348,7 @@ def test_update_comment_without_auth(authenticated_client):
     """Test de actualización sin autenticación"""
     # Crear comentario
     create_response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": "Comentario"}
     )
@@ -382,7 +382,7 @@ def test_delete_comment_success(authenticated_client):
     """Test de eliminación exitosa"""
     # Crear comentario
     create_response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": "Comentario a eliminar"}
     )
@@ -404,7 +404,7 @@ def test_delete_comment_not_owner(authenticated_client, second_authenticated_cli
     """Test de eliminación por usuario que no es propietario"""
     # Usuario 1 crea comentario
     create_response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": "Comentario del usuario 1"}
     )
@@ -424,7 +424,7 @@ def test_delete_comment_without_auth(authenticated_client):
     """Test de eliminación sin autenticación"""
     # Crear comentario
     create_response = client.post(
-        "/comments/",
+        "/comments",
         headers=authenticated_client["headers"],
         json={"content": "Comentario"}
     )
@@ -442,7 +442,7 @@ def test_delete_all_my_comments(authenticated_client):
     # Crear varios comentarios
     for i in range(5):
         client.post(
-            "/comments/",
+            "/comments",
             headers=authenticated_client["headers"],
             json={"content": f"Comentario {i+1}"}
         )

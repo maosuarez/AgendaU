@@ -10,7 +10,7 @@ The system SHALL expose `POST /generate-schedules?count=` (public, no authentica
 
 #### Scenario: No preferences supplied
 - **WHEN** `preferencias` is empty
-- **THEN** the response is `400 Bad Request` ("No se proporcionaron preferencias validas")
+- **THEN** the response is `400 Bad Request` ("No valid preferences were provided")
 
 #### Scenario: Count out of range
 - **WHEN** `count` is 0 or 51
@@ -32,11 +32,11 @@ The system SHALL filter courses for a given subject as follows: if both `profeso
 - **THEN** generation fails with `400 Bad Request` naming the subject with no matches
 
 ### Requirement: Courses and Free Time Are Modeled as 12x6 Matrices
-The system SHALL represent each course's occupied hours as a 12-row (hours 7-18, index = hour-7) by 6-column (Lunes-Sabado, index 0-5) integer matrix, where each occupied cell holds the course `code` and free cells hold `0`. `freetime` entries SHALL be converted to a same-shaped matrix marking cells that must remain `0`.
+The system SHALL represent each course's occupied hours as a 12-row (hours 7-18, index = hour-7) by 6-column (Monday-Saturday, index 0-5) integer matrix, where each occupied cell holds the course `code` and free cells hold `0`. `freetime` entries SHALL be converted to a same-shaped matrix marking cells that must remain `0`.
 
 #### Scenario: Course occupies a time block
-- **WHEN** a course has a schedule block Lunes 09:00-11:00
-- **THEN** its matrix has `code` in rows for hours 9 and 10 (index 2, 3), column 0 (Lunes)
+- **WHEN** a course has a schedule block Monday 09:00-11:00
+- **THEN** its matrix has `code` in rows for hours 9 and 10 (index 2, 3), column 0 (Monday)
 
 ### Requirement: Two Courses Conflict When They Occupy the Same Cell
 The system SHALL treat two course matrices as conflicting if any cell is non-zero in both simultaneously, and SHALL exclude any combination producing such a conflict. A combined schedule SHALL also be rejected if it occupies any cell marked as required-free by the `freetime` matrix.
@@ -58,10 +58,10 @@ The system SHALL build combinations subject-by-subject, shuffling each subject's
 
 #### Scenario: No valid combination exists
 - **WHEN** every combination conflicts or violates freetime
-- **THEN** the response is `404 Not Found` ("No se encontraron combinaciones de horarios válidas con las preferencias dadas")
+- **THEN** the response is `404 Not Found` ("No valid schedule combinations were found for the given preferences")
 
 ### Requirement: Response Shape Includes Matrix, Labels, and Course Detail
-The system SHALL return a list of `ScheduleResponse` objects, each with: `schedule_number` (1-indexed), `courses` (list of `CourseInfo`: subject, code, teacher_name, schedules with day/start_time/end_time/location), `schedule_matrix` (12x6 grid of subject names, empty string for free cells), `hour_labels` (12 strings "7:00".."18:00"), and `day_labels` (["Lunes",...,"Sábado"]).
+The system SHALL return a list of `ScheduleResponse` objects, each with: `schedule_number` (1-indexed), `courses` (list of `CourseInfo`: subject, code, teacher_name, schedules with day/start_time/end_time/location), `schedule_matrix` (12x6 grid of subject names, empty string for free cells), `hour_labels` (12 strings "7:00".."18:00"), and `day_labels` (["Monday",...,"Saturday"]).
 
 #### Scenario: Successful generation
 - **WHEN** at least one valid combination is found

@@ -14,7 +14,7 @@ The system SHALL accept `POST /auth/signup` with `name` (1-100 chars, no single 
 
 #### Scenario: Duplicate email
 - **WHEN** the submitted email already belongs to an existing profile
-- **THEN** the request fails with `400 Bad Request` ("El email ya está registrado")
+- **THEN** the request fails with `400 Bad Request` ("Email is already registered")
 
 #### Scenario: Weak password
 - **WHEN** the password lacks an uppercase letter or a digit, or is shorter than 6 characters
@@ -40,14 +40,14 @@ The system SHALL accept `POST /auth/login` as an OAuth2 password form (`username
 
 #### Scenario: Invalid credentials
 - **WHEN** the email does not exist or the password does not match
-- **THEN** the response is `401 Unauthorized` ("Credenciales inválidas") with a `WWW-Authenticate: Bearer` header
+- **THEN** the response is `401 Unauthorized` ("Invalid credentials") with a `WWW-Authenticate: Bearer` header
 
 ### Requirement: Authenticated Requests Are Verified via JWT
 The system SHALL protect routes with the `get_current_user` dependency, which decodes the Bearer token, requires both `sub` (email) and `user_id` claims to be present and valid, and loads the corresponding `Profile` from the database.
 
 #### Scenario: Missing or invalid token
 - **WHEN** a request to a protected endpoint carries no token, an expired token, or a token that fails signature/claim validation
-- **THEN** the response is `401 Unauthorized` ("No se pudieron validar las credenciales")
+- **THEN** the response is `401 Unauthorized` ("Could not validate credentials")
 
 #### Scenario: Token references a deleted user
 - **WHEN** a token is otherwise valid but its `user_id` no longer matches any profile
@@ -58,14 +58,14 @@ The system SHALL further restrict certain routes with `get_current_creator`, whi
 
 #### Scenario: Viewer calls a creator-only route
 - **WHEN** an authenticated user with role `viewer` calls a creator-only endpoint
-- **THEN** the response is `403 Forbidden` ("No tienes permisos suficientes")
+- **THEN** the response is `403 Forbidden` ("You do not have sufficient permissions")
 
 ### Requirement: Authenticated User Can View and Update Own Profile
 The system SHALL expose `GET /auth/profile` (returns id, name, email, bio, role, created_at, updated_at) and `PUT /auth/profile` (updates any subset of name/email/bio) to the authenticated user only, both requiring `get_current_user`.
 
 #### Scenario: Update own email to one already in use
 - **WHEN** the authenticated user tries to change their email to one belonging to a different profile
-- **THEN** the response is `400 Bad Request` ("El email ya está en uso por otro usuario")
+- **THEN** the response is `400 Bad Request` ("Email is already in use by another user")
 
 #### Scenario: Partial update
 - **WHEN** only `bio` is included in the `PUT /auth/profile` body
@@ -76,7 +76,7 @@ The system SHALL expose `PUT /auth/profile/password`, requiring the correct `old
 
 #### Scenario: Wrong current password
 - **WHEN** `old_password` does not match the stored hash
-- **THEN** the response is `400 Bad Request` ("La contraseña actual es incorrecta")
+- **THEN** the response is `400 Bad Request` ("Current password is incorrect")
 
 #### Scenario: Successful change
 - **WHEN** `old_password` matches and `new_password` satisfies the strength rule
@@ -87,7 +87,7 @@ The system SHALL expose `DELETE /auth/profile` (`204 No Content`) which deletes 
 
 #### Scenario: Primary admin attempts self-deletion
 - **WHEN** the authenticated user is the profile with the lowest id in the system
-- **THEN** the response is `403 Forbidden` ("El administrador principal no puede eliminar su cuenta")
+- **THEN** the response is `403 Forbidden` ("The primary admin cannot delete their own account")
 
 #### Scenario: Regular user deletes own profile
 - **WHEN** a non-primary-admin authenticated user calls `DELETE /auth/profile`
@@ -102,7 +102,7 @@ The system SHALL expose, to `creator` role only: `GET /auth/users` (list all pro
 
 #### Scenario: Creator attempts to change own role
 - **WHEN** `user_id` in the path equals the current creator's own id
-- **THEN** the response is `400 Bad Request` ("No puedes cambiar tu propio rol")
+- **THEN** the response is `400 Bad Request` ("You cannot change your own role")
 
 #### Scenario: Target is the primary admin
 - **WHEN** the target user of a role-assignment or deletion request is the profile with the lowest id
@@ -114,4 +114,4 @@ The system SHALL expose, to `creator` role only: `GET /auth/users` (list all pro
 
 #### Scenario: Target user not found
 - **WHEN** `user_id` does not match any profile
-- **THEN** the response is `404 Not Found` ("Usuario no encontrado")
+- **THEN** the response is `404 Not Found` ("User not found")

@@ -34,13 +34,13 @@ export default function SharedSchedulesPage() {
         },
       })
       if (!response.ok) {
-        setError("Error al cargar los horarios compartidos.")
+        setError("Error loading shared schedules.")
         return
       }
       const data = await response.json()
       setItems(Array.isArray(data) ? data : [])
     } catch {
-      setError("Sin conexión. Verifica tu internet e intenta de nuevo.")
+      setError("No connection. Check your internet and try again.")
     } finally {
       setLoading(false)
     }
@@ -63,7 +63,7 @@ export default function SharedSchedulesPage() {
         setItems((prev) => prev.filter((item) => item.id !== id))
       }
     } catch {
-      // Ignorar errores silenciosamente
+      // Silently ignore errors
     } finally {
       setDeletingId(null)
     }
@@ -71,7 +71,7 @@ export default function SharedSchedulesPage() {
 
   const formatDate = (dateStr: string) => {
     try {
-      return new Date(dateStr).toLocaleDateString("es-ES", {
+      return new Date(dateStr).toLocaleDateString("en-US", {
         day: "numeric",
         month: "long",
         year: "numeric",
@@ -87,7 +87,7 @@ export default function SharedSchedulesPage() {
         <Navbar />
         <main className="min-h-screen max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <p className="text-sm text-muted-foreground mb-4">
-            Enviado por <span className="font-medium text-foreground">{viewingSchedule.sender_name}</span>
+            Sent by <span className="font-medium text-foreground">{viewingSchedule.sender_name}</span>
             {viewingSchedule.message && (
               <> — &ldquo;{viewingSchedule.message}&rdquo;</>
             )}
@@ -106,14 +106,14 @@ export default function SharedSchedulesPage() {
       <Navbar />
       <main className="min-h-screen max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         <div>
-          <h1 className="text-3xl font-bold text-foreground mb-1">Horarios compartidos</h1>
+          <h1 className="text-3xl font-bold text-foreground mb-1">Shared Schedules</h1>
           <p className="text-muted-foreground">
-            Horarios que otros usuarios te han enviado.
+            Schedules that other users have sent to you.
           </p>
         </div>
 
         {loading && (
-          <p className="text-sm text-muted-foreground">Cargando horarios…</p>
+          <p className="text-sm text-muted-foreground">Loading schedules…</p>
         )}
 
         {error && (
@@ -126,7 +126,7 @@ export default function SharedSchedulesPage() {
           <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
             <CalendarDays size={40} className="text-muted-foreground" aria-hidden="true" />
             <p className="text-muted-foreground text-sm">
-              Nadie te ha compartido horarios todavía.
+              No one has shared any schedules with you yet.
             </p>
           </div>
         )}
@@ -140,7 +140,7 @@ export default function SharedSchedulesPage() {
               >
                 <div className="space-y-0.5 min-w-0">
                   <p className="text-sm font-semibold text-foreground truncate">
-                    De: {item.sender_name}
+                    From: {item.sender_name}
                   </p>
                   <p className="text-xs text-muted-foreground truncate">
                     {item.sender_email}
@@ -162,7 +162,7 @@ export default function SharedSchedulesPage() {
                     onClick={() => setViewingSchedule(item)}
                     className="hover:bg-primary/10 hover:text-primary hover:border-primary/40"
                   >
-                    Ver horario
+                    View schedule
                   </Button>
                   <Button
                     size="sm"
@@ -170,7 +170,7 @@ export default function SharedSchedulesPage() {
                     className="text-destructive hover:text-destructive hover:bg-destructive/10"
                     disabled={deletingId === item.id}
                     onClick={() => handleDelete(item.id)}
-                    aria-label="Eliminar horario compartido"
+                    aria-label="Delete shared schedule"
                   >
                     <Trash2 size={15} />
                   </Button>

@@ -21,7 +21,7 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
   const listboxId                     = useId()
   const errorId                       = useId()
 
-  // Debounce de búsqueda
+  // Search debounce
   useEffect(() => {
     if (!searchTerm.trim()) {
       setSuggestions([])
@@ -54,10 +54,10 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
         setSuggestions(subjectList)
 
         if (subjectList.length === 0) {
-          setError("No se encontraron materias con ese nombre.")
+          setError("No courses found with that name.")
         }
       } catch {
-        setError("Error al buscar materias. Intenta de nuevo.")
+        setError("Error searching courses. Try again.")
         setSuggestions([])
       } finally {
         setLoading(false)
@@ -71,7 +71,7 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
     }
   }, [searchTerm])
 
-  // Cerrar dropdown al clic fuera
+  // Close dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -96,7 +96,7 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
     }
     if (e.key === "ArrowDown" && suggestions.length > 0) {
       e.preventDefault()
-      // Foco al primer elemento del listbox
+      // Focus on first item in listbox
       const firstBtn = containerRef.current?.querySelector<HTMLButtonElement>('[role="option"]')
       firstBtn?.focus()
     }
@@ -108,12 +108,12 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
         <Input
           id={inputId}
           type="text"
-          placeholder="Escribe el nombre de la materia…"
+          placeholder="Type the course name…"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={disabled}
-          aria-label="Buscar materia"
+          aria-label="Search course"
           aria-autocomplete="list"
           aria-controls={suggestions.length > 0 ? listboxId : undefined}
           aria-expanded={suggestions.length > 0}
@@ -125,12 +125,12 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
           <Loader
             size={15}
             className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground"
-            aria-label="Buscando…"
+            aria-label="Searching…"
           />
         )}
       </div>
 
-      {/* Error inline */}
+      {/* Inline error */}
       {error && (
         <div
           id={errorId}
@@ -142,12 +142,12 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
         </div>
       )}
 
-      {/* Sugerencias */}
+      {/* Suggestions */}
       {suggestions.length > 0 && (
         <div
           id={listboxId}
           role="listbox"
-          aria-label="Materias sugeridas"
+          aria-label="Suggested courses"
           className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-md z-50 max-h-48 overflow-y-auto"
         >
           {suggestions.map((subject, index) => (

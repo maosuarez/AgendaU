@@ -18,7 +18,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
   const triggerId           = useId()
   const listboxId           = useId()
 
-  // Cerrar al hacer clic fuera
+  // Close on click outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -30,7 +30,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
-  // Foco al abrir
+  // Focus on open
   useEffect(() => {
     if (open) searchRef.current?.focus()
   }, [open])
@@ -91,8 +91,8 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
       >
         <span className={selected.length === 0 ? "text-muted-foreground" : "text-foreground"}>
           {selected.length === 0
-            ? "Selecciona opciones…"
-            : `${selected.length} ${selected.length === 1 ? "seleccionado" : "seleccionados"}`
+            ? "Select options…"
+            : `${selected.length} selected`
           }
         </span>
         <ChevronDown
@@ -102,9 +102,9 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
         />
       </button>
 
-      {/* Tags de selección */}
+      {/* Selection tags */}
       {selected.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-2" role="group" aria-label={`${label} seleccionados`}>
+        <div className="flex flex-wrap gap-1 mt-2" role="group" aria-label={`Selected ${label}`}>
           {selected.map((item) => (
             <span
               key={item}
@@ -114,7 +114,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
               <button
                 type="button"
                 onClick={() => handleSelect(item)}
-                aria-label={`Quitar ${item}`}
+                aria-label={`Remove ${item}`}
                 className="hover:text-destructive transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
               >
                 <X size={11} aria-hidden="true" />
@@ -133,16 +133,16 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
           aria-label={label}
           className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-md z-50 overflow-hidden"
         >
-          {/* Búsqueda */}
+          {/* Search */}
           <div className="px-2 pt-2 pb-1 border-b border-border">
             <input
               ref={searchRef}
               type="text"
-              placeholder="Buscar…"
+              placeholder="Search…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleSearchKeyDown}
-              aria-label="Buscar opciones"
+              aria-label="Search options"
               className="
                 w-full px-2 py-1.5 bg-background border border-border rounded text-sm
                 text-foreground placeholder:text-muted-foreground
@@ -154,7 +154,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
           <div className="max-h-48 overflow-y-auto">
             {filteredOptions.length === 0 ? (
               <p className="px-3 py-3 text-sm text-muted-foreground text-center">
-                Sin resultados
+                No results
               </p>
             ) : (
               filteredOptions.map((option) => {
@@ -175,7 +175,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
                       focus-visible:outline-none focus-visible:bg-muted
                     `}
                   >
-                    {/* Indicador de selección */}
+                    {/* Selection indicator */}
                     <span
                       className={`
                         w-4 h-4 rounded border shrink-0 flex items-center justify-center

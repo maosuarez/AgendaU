@@ -114,9 +114,9 @@ def test_index_to_hour():
 def test_index_to_day():
     """Test conversión de índice a día"""
     from app.routers.schedule import index_to_day
-    assert index_to_day(0) == "Lunes"
-    assert index_to_day(2) == "Miércoles"
-    assert index_to_day(4) == "Viernes"
+    assert index_to_day(0) == "Monday"
+    assert index_to_day(2) == "Wednesday"
+    assert index_to_day(4) == "Friday"
 
 def test_algo(sample_teachers ,sample_courses):
     # sample_courses ya tiene cursos y horarios válidos
@@ -475,7 +475,7 @@ def test_generate_schedules_missing_subject(test_db):
         freetime={}
     )
     
-    with pytest.raises(ValueError, match="No se encontraron cursos"):
+    with pytest.raises(ValueError, match="No courses found for"):
         generator.generate_schedules(filters)
 
 def test_generate_schedules_no_valid_combinations(test_db):
@@ -646,7 +646,7 @@ def test_endpoint_invalid_subject():
     response = client.post("/generate-schedules", json=payload)
     
     assert response.status_code == 400
-    assert "No se encontraron cursos" in response.json()["detail"]
+    assert "No courses found for" in response.json()["detail"]
 
 def test_endpoint_empty_preferences():
     """Test endpoint sin preferencias"""

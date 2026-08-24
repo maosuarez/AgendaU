@@ -1,35 +1,35 @@
-# Despliegue y Configuración
+# Deployment and Configuration
 
-> Runbook operativo. Para arquitectura y comportamiento del sistema, ver
-> [AGENTS.md](../AGENTS.md) y [`openspec/specs/`](../openspec/specs/).
+> Operational runbook. For architecture and system behavior, see
+> [AGENTS.md](../AGENTS.md) and [`openspec/specs/`](../openspec/specs/).
 
-## Desarrollo Local
+## Local Development
 
-### Prerequisitos
+### Prerequisites
 
-- **Docker 20+** y **Docker Compose 2+** instalados
-- **Git** configurado
-- (Opcional) **Node.js 18+** y **Python 3.11+** si quieres ejecutar servicios sin Docker
+- **Docker 20+** and **Docker Compose 2+** installed
+- **Git** configured
+- (Optional) **Node.js 18+** and **Python 3.11+** if running services without Docker
 
-### Arranque con Docker (Recomendado)
+### Starting with Docker (Recommended)
 
 ```bash
-# Desarrollo: hot-reload, SQLite in-memory, sin dependencias externas
+# Development: hot-reload, SQLite in-memory, no external dependencies
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 
-# URLs disponibles:
+# Available URLs:
 # Frontend: http://localhost:3000
 # Backend API: http://localhost:8000
-# API Docs interactivos: http://localhost:8000/docs
+# Interactive API Docs: http://localhost:8000/docs
 ```
 
-**Lo que hace**:
-- Frontend Next.js en puerto 3000 (con hot-reload)
-- Backend FastAPI en puerto 8000 (con reload automático)
-- BD SQLite en memoria (se limpia al detener)
-- Volúmenes montados (cambios en código se reflejan inmediatamente)
+**What it does**:
+- Next.js frontend on port 3000 (with hot-reload)
+- FastAPI backend on port 8000 (with automatic reload)
+- SQLite in-memory DB (cleared on shutdown)
+- Mounted volumes (code changes reflect immediately)
 
-### Arranque sin Docker (Opcional)
+### Starting without Docker (Optional)
 
 #### Frontend
 
@@ -37,7 +37,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 cd frontend
 npm install
 npm run dev
-# Disponible en http://localhost:3000
+# Available at http://localhost:3000
 ```
 
 #### Backend
@@ -45,15 +45,15 @@ npm run dev
 ```bash
 cd backend
 pip install -r requirements.txt
-export DB_ENGINE=sqlite  # En Windows: set DB_ENGINE=sqlite
+export DB_ENGINE=sqlite  # On Windows: set DB_ENGINE=sqlite
 export ENV=local
 uvicorn app.main:app --reload
-# Disponible en http://localhost:8000
+# Available at http://localhost:8000
 ```
 
-### Variables de Entorno (Desarrollo)
+### Environment Variables (Development)
 
-Crea `.env` en la raíz o en cada servicio:
+Create `.env` at root or in each service:
 
 **Frontend** (`.env.local`):
 ```
@@ -78,21 +78,21 @@ FRONTEND_URL=http://localhost:3000
 ```bash
 cd backend
 
-# Todos los tests con cobertura
+# All tests with coverage
 pytest -vv --cov=app
 
-# Un archivo específico
+# A specific file
 pytest tests/test_schedule.py -vv
 
-# Un test específico
+# A specific test
 pytest tests/test_schedule.py::test_generate_no_conflict -vv
 ```
 
-**Nota importante**: `tests/test_database.py` debe importarse primero en cualquier test. Configura `ENV=test` e inyecta SQLite in-memory como `get_db()`.
+**Important note**: `tests/test_database.py` must be imported first in any test. It configures `ENV=test` and injects in-memory SQLite for `get_db()`.
 
 ```python
-# En conftest.py o al inicio de test_*.py
-from tests.test_database import TestingSessionLocal  # IMPORTAR PRIMERO
+# In conftest.py or at top of test_*.py
+from tests.test_database import TestingSessionLocal  # IMPORT FIRST
 from app.database import get_db
 from fastapi.testclient import TestClient
 
@@ -101,21 +101,21 @@ app.dependency_overrides[get_db] = lambda: TestingSessionLocal()
 
 ---
 
-## Producción
+## Production
 
-### Stack Productivo
+### Production Stack
 
 ```bash
-# Todas las dependencias externas (MySQL + frontend optimizado)
+# All external dependencies (MySQL + optimized frontend)
 docker compose up --build
 ```
 
-**Lo que incluye**:
-- Frontend Next.js (build optimizado, sin hot-reload)
-- Backend FastAPI (Uvicorn multiworker)
-- MySQL 8.0 (BD persistente)
+**What it includes**:
+- Next.js frontend (optimized build, without hot-reload)
+- FastAPI backend (Uvicorn multiworker)
+- MySQL 8.0 (persistent DB)
 
-### Variables de Entorno Producción
+### Production Environment Variables
 
 **Backend** (Azure App Service env vars):
 ```
@@ -136,23 +136,23 @@ FRONTEND_URL=https://yourdomain.com
 NEXT_PUBLIC_API_URL=https://api.yourdomain.com
 ```
 
-**Nota SSL**: El backend en Docker ya incluye el certificado Baltimore Cyber Trust (`/app/certs/BaltimoreCyberTrustRoot.crt.pem`). La URL MySQL se construye automáticamente con `ssl_ca=...`.
+**SSL Note**: The backend in Docker already includes the Baltimore Cyber Trust certificate (`/app/certs/BaltimoreCyberTrustRoot.crt.pem`). The MySQL URL is automatically constructed with `ssl_ca=...`.
 
-### Despliegue en Azure App Service
+### Deployment to Azure App Service
 
-#### 1. Preparar Imagen Docker
+#### 1. Prepare Docker Image
 
 ```bash
-# Build local
+# Local build
 docker build -t creacion-horarios-frontend frontend/
 docker build -t creacion-horarios-backend backend/
 
-# Empujar a Azure Container Registry (ACR)
+# Push to Azure Container Registry (ACR)
 az acr build --registry <registry-name> --image creacion-horarios-frontend:latest frontend/
 az acr build --registry <registry-name> --image creacion-horarios-backend:latest backend/
 ```
 
-#### 2. Crear App Service
+#### 2. Create App Service
 
 ```bash
 # Frontend
@@ -164,65 +164,62 @@ az appservice plan create --name plan-backend --sku B2 --is-linux
 az webapp create --resource-group mygroup --plan plan-backend --name myapp-backend
 ```
 
-#### 3. Configurar Variables de Entorno
+#### 3. Configure Environment Variables
 
 ```bash
 # Backend
-az webapp config appsettings set --resource-group mygroup --name myapp-backend \
-  --settings ENV=production DB_ENGINE=mysql DB_USER=... SECRET_KEY=...
+az webapp config appsettings set --resource-group mygroup --name myapp-backend   --settings ENV=production DB_ENGINE=mysql DB_USER=... SECRET_KEY=...
 ```
 
-#### 4. Desplegar Contenedor
+#### 4. Deploy Container
 
 ```bash
-az webapp config container set --resource-group mygroup --name myapp-backend \
-  --docker-custom-image-name creacion-horarios-backend:latest \
-  --docker-registry-server-url https://<registry>.azurecr.io
+az webapp config container set --resource-group mygroup --name myapp-backend   --docker-custom-image-name creacion-horarios-backend:latest   --docker-registry-server-url https://<registry>.azurecr.io
 ```
 
 ---
 
-## Alternativas de Despliegue
+## Deployment Alternatives
 
 ### Vercel (Frontend Only)
 
 ```bash
-# Conectar repositorio GitHub
-# Vercel detecta Next.js automáticamente
-# Deploy automático en push a main
+# Connect GitHub repository
+# Vercel automatically detects Next.js
+# Automatic deploy on push to main
 ```
 
-**Ventajas**: Free tier, HTTPS automático, CDN global.
+**Advantages**: Free tier, automatic HTTPS, global CDN.
 
-### AWS ECS (Contenedores)
+### AWS ECS (Containers)
 
 ```bash
-# Build y empujar a ECR
+# Build and push to ECR
 aws ecr create-repository --repository-name creacion-horarios
 docker tag creacion-horarios-backend:latest <account>.dkr.ecr.<region>.amazonaws.com/creacion-horarios:latest
 docker push <account>.dkr.ecr.<region>.amazonaws.com/creacion-horarios:latest
 
-# Crear ECS cluster y task definition
-# Configurar RDS (MySQL managed)
+# Create ECS cluster and task definition
+# Configure RDS (managed MySQL)
 ```
 
 ### Google Cloud Run
 
 ```bash
-# Build y desplegar
+# Build and deploy
 gcloud builds submit --tag gcr.io/myproject/creacion-horarios
 gcloud run deploy creacion-horarios --image gcr.io/myproject/creacion-horarios
 ```
 
 ---
 
-## Base de Datos
+## Database
 
-### SQLite (Desarrollo)
+### SQLite (Development)
 
 ```bash
-# Fichero se crea en ./data/dev.db
-# Limpio en cada restart si usas `ENV=test`
+# File is created at ./data/dev.db
+# Cleaned on each restart if using `ENV=test`
 ```
 
 **Backup/Restore**:
@@ -234,147 +231,146 @@ cp ./data/dev.db ./data/dev.db.backup
 cp ./data/dev.db.backup ./data/dev.db
 ```
 
-### MySQL (Producción)
+### MySQL (Production)
 
-#### Crear BD Inicial
+#### Create Initial DB
 
 ```bash
-# En el contenedor MySQL en desarrollo
+# In MySQL development container
 docker exec creacion-horarios-mysql mysql -uroot -ppassword << EOF
 CREATE DATABASE IF NOT EXISTS schedule_db CHARACTER SET utf8mb4;
 EOF
 ```
 
-#### Migraciones (Manual)
+#### Migrations (Manual)
 
-Sin Alembic actualmente. Pasos si necesitas cambiar esquema:
+Currently without Alembic. Steps if schema changes are needed:
 
 1. **Backup**: `mysqldump -u root -p schedule_db > backup.sql`
-2. **Alterar modelos**: Modifica `app/models/*.py`
-3. **Script manual**: Crea `migrations/001_add_column.sql`
-4. **Ejecutar**: `mysql schedule_db < migrations/001_add_column.sql`
-5. **Verificar**: Testa en dev primero
+2. **Alter models**: Modify `app/models/*.py`
+3. **Manual script**: Create `migrations/001_add_column.sql`
+4. **Execute**: `mysql schedule_db < migrations/001_add_column.sql`
+5. **Verify**: Test in dev first
 
-#### Monitoreo
+#### Monitoring
 
 ```bash
-# Conectar a BD
+# Connect to DB
 mysql -h <host> -u <user> -p schedule_db
 
-# Queries útiles
+# Useful queries
 SHOW TABLES;
 SELECT COUNT(*) FROM profiles;
 SELECT COUNT(*) FROM courses;
-SHOW PROCESSLIST;  # Ver conexiones activas
+SHOW PROCESSLIST;  # View active connections
 ```
 
 ---
 
-## Certificados SSL
+## SSL Certificates
 
-### Desarrollo
+### Development
 
-No necesarios. HTTP local es suficiente.
+Not needed. Local HTTP is sufficient.
 
-### Producción (Azure)
+### Production (Azure)
 
-El certificado Baltimore Cyber Trust ya está incluido en la imagen Docker en `/app/certs/BaltimoreCyberTrustRoot.crt.pem`.
+The Baltimore Cyber Trust certificate is already included in the Docker image at `/app/certs/BaltimoreCyberTrustRoot.crt.pem`.
 
-**Si necesitas renovar**:
+**If renewal is needed**:
 ```bash
-# Descargar cert actualizado de Azure
-curl https://cacerts.digicert.com/BaltimoreCyberTrustRoot.crt.pem \
-  -o BaltimoreCyberTrustRoot.crt.pem
+# Download updated cert from Azure
+curl https://cacerts.digicert.com/BaltimoreCyberTrustRoot.crt.pem   -o BaltimoreCyberTrustRoot.crt.pem
 
-# Copiar a Docker
+# Copy to Docker
 COPY BaltimoreCyberTrustRoot.crt.pem /app/certs/
 
-# Rebuild y redeploy
+# Rebuild and redeploy
 ```
 
 ---
 
-## Monitoreo y Logging
+## Monitoring and Logging
 
-### Desarrollo
+### Development
 
-Logs en consola directamente:
+Direct console logs:
 ```bash
 docker compose logs -f backend
 docker compose logs -f frontend
 ```
 
-### Producción (Azure)
+### Production (Azure)
 
 ```bash
-# Ver logs de App Service
+# View App Service logs
 az webapp log tail --resource-group mygroup --name myapp-backend
 
-# Configurar Application Insights
+# Configure Application Insights
 az monitor app-insights component create --app myapp --location <region>
 ```
 
 ---
 
-## Escalado
+## Scaling
 
-### Horizontal (Múltiples Instancias)
+### Horizontal (Multiple Instances)
 
 **Azure App Service**:
 ```bash
-az appservice plan update --name plan-backend --sku S1  # Escalar SKU
-az webapp update --name myapp-backend --plan plan-backend  # Asignar nuevo plan
+az appservice plan update --name plan-backend --sku S1  # Scale SKU
+az webapp update --name myapp-backend --plan plan-backend  # Assign new plan
 ```
 
-**Consideraciones**:
-- Backend es stateless (JWT en cliente) → Escala bien
-- Frontend es estateless (SSG) → Escala bien
-- MySQL: Usar Azure Database for MySQL (managed, auto-backup)
+**Considerations**:
+- Backend is stateless (JWT on client) → Scales well
+- Frontend is stateless (SSG) → Scales well
+- MySQL: Use Azure Database for MySQL (managed, auto-backup)
 
-### Vertical (Mayor Capacidad)
+### Vertical (Higher Capacity)
 
-Aumentar CPU/RAM en el SKU del App Service (B2 → S1 → S2, etc.).
+Increase CPU/RAM in App Service SKU (B2 → S1 → S2, etc.).
 
 ---
 
 ## Troubleshooting
 
-### Frontend no encuentra Backend
+### Frontend cannot find Backend
 
-**Síntoma**: Errores en consola del navegador "CORS" o "Failed to fetch"
+**Symptom**: Browser console errors "CORS" or "Failed to fetch"
 
-**Causa**: `NEXT_PUBLIC_API_URL` incorrecto
+**Cause**: Incorrect `NEXT_PUBLIC_API_URL`
 
-**Solución**: 
+**Solution**:
 - Local: `NEXT_PUBLIC_API_URL=http://localhost:8000`
-- Producción: `NEXT_PUBLIC_API_URL=https://api.yourdomain.com`
-- Verificar en `next build` output o Network tab del navegador
+- Production: `NEXT_PUBLIC_API_URL=https://api.yourdomain.com`
+- Verify in `next build` output or browser Network tab
 
-### Backend no conecta a MySQL
+### Backend does not connect to MySQL
 
-**Síntoma**: `[MYSQL] Connection refused` o `ssl: CERTIFICATE_VERIFY_FAILED`
+**Symptom**: `[MYSQL] Connection refused` or `ssl: CERTIFICATE_VERIFY_FAILED`
 
-**Causa**: Credenciales incorrectas o certificado SSL
+**Cause**: Incorrect credentials or SSL certificate
 
-**Solución**:
+**Solution**:
 ```bash
-# Testear conexión
+# Test connection
 mysql -h <host> -u <user> -p <database>
 
-# Verificar en logs
+# Check in logs
 docker logs creacion-horarios-backend
 ```
 
-### Tests fallan con "database locked"
+### Tests fail with "database locked"
 
-**Síntoma**: `sqlite3.OperationalError: database is locked`
+**Symptom**: `sqlite3.OperationalError: database is locked`
 
-**Causa**: Múltiples procesos accediendo a SQLite simultáneamente
+**Cause**: Multiple processes accessing SQLite simultaneously
 
-**Solución**: 
+**Solution**:
 ```bash
-# Usar in-memory en tests (ya configurado en conftest.py)
-# o aumentar timeout:
+# Use in-memory in tests (already configured in conftest.py)
+# or increase timeout:
 pytest --timeout=10
 ```
 
@@ -382,22 +378,22 @@ pytest --timeout=10
 
 ## Checklists
 
-### Antes de Desplegar a Producción
+### Before Deploying to Production
 
-- [ ] Todas las variables de entorno configuradas
-- [ ] Secret key fuerte (`SECRET_KEY` de 32+ chars aleatorios)
-- [ ] BD MySQL creada y accesible
-- [ ] Certificado SSL válido
-- [ ] CORS origin (`FRONTEND_URL`) correcto
-- [ ] Tests pasan: `pytest -vv --cov=app`
-- [ ] Build frontend sin warnings: `npm run build`
-- [ ] Imágenes Docker construidas y testeadas
+- [ ] All environment variables configured
+- [ ] Strong secret key (`SECRET_KEY` with 32+ random characters)
+- [ ] MySQL DB created and accessible
+- [ ] Valid SSL certificate
+- [ ] Correct CORS origin (`FRONTEND_URL`)
+- [ ] Tests pass: `pytest -vv --cov=app`
+- [ ] Frontend build without warnings: `npm run build`
+- [ ] Docker images built and tested
 
-### Después de Desplegar
+### After Deploying
 
-- [ ] URLs accesibles sin CORS errors
-- [ ] Login funciona: registrar usuario, obtener token
-- [ ] Generación de horarios funciona sin errores
-- [ ] Descargar Excel funciona
-- [ ] Logs en tiempo real monitoreados
-- [ ] Backup automático de BD confirmado
+- [ ] URLs accessible without CORS errors
+- [ ] Login works: register user, obtain token
+- [ ] Schedule generation works without errors
+- [ ] Excel download works
+- [ ] Real-time logs monitored
+- [ ] Automated DB backup confirmed

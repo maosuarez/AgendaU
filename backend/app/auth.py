@@ -10,21 +10,21 @@ from app.schemas.token_data import TokenData
 import os
 
 # -------------------------
-# Configuración JWT
+# JWT Configuration
 # -------------------------
-# IMPORTANTE: En producción, usa variables de entorno
+# IMPORTANT: In production, use environment variables
 SECRET_KEY = os.getenv('SECRET_KEY')
 ALGORITHM = os.getenv('ALGORITHM', "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = os.getenv('ACCESS_TOKEN_EXPIRE_MINUTES', 30)
 
-# OAuth2 scheme para obtener el token del header
+# OAuth2 scheme to get token from header
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 # -------------------------
-# Funciones para crear y verificar tokens
+# Functions to create and verify tokens
 # -------------------------
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
-    """Crea un token JWT"""
+    """Creates a JWT access token"""
     to_encode = data.copy()
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
@@ -36,7 +36,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     return encoded_jwt
 
 def verify_token(token: str, credentials_exception):
-    """Verifica y decodifica un token JWT"""
+    """Verifies and decodes a JWT token"""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
@@ -51,19 +51,19 @@ def verify_token(token: str, credentials_exception):
         raise credentials_exception
 
 # -------------------------
-# Dependencias para proteger rutas
+# Dependencies to protect routes
 # -------------------------
 async def get_current_user(
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db)
 ) -> Profile:
     """
-    Obtiene el usuario actual desde el token JWT.
-    Esta dependencia se usa para proteger rutas.
+    Gets the current user from the JWT token.
+    This dependency is used to protect routes.
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="No se pudieron validar las credenciales",
+        detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     
@@ -79,12 +79,13 @@ async def get_current_creator(
     current_user: Profile = Depends(get_current_user)
 ) -> Profile:
     """
-    Verifica que el usuario actual tenga rol de creator.
-    Usa esta dependencia para rutas que requieren permisos de creator.
+    Verifies that the current user has the creator role.
+    Use this dependency for routes requiring creator permissions.
     """
-    if current_user.role.value != "creator":
+    role_value = current_user.role.value if hasattr(current_user.role, "value") else current_user.role
+    if role_value != "creator":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="No tienes permisos suficientes"
+            detail="You do not have sufficient permissions"
         )
     return current_user

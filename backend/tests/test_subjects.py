@@ -175,7 +175,7 @@ def test_get_codes_subject_not_found(sample_data):
     """Test 14: Materia no existente debe retornar 404"""
     response = client.get("/courses/search/codes?subject=Inexistente")
     assert response.status_code == 404
-    assert "No se encontraron cursos" in response.json()["detail"]
+    assert "No courses found for this subject" in response.json()["detail"]
 
 def test_get_codes_case_sensitive(sample_data):
     """Test 15: Búsqueda de códigos es case-sensitive para materia"""
@@ -224,7 +224,7 @@ def test_get_teachers_subject_not_found(sample_data):
     """Test 20: Materia sin profesores debe retornar 404"""
     response = client.get("/courses/search/teachers?subject=Inexistente")
     assert response.status_code == 404
-    assert "No se encontraron profesores" in response.json()["detail"]
+    assert "No teachers found for this subject" in response.json()["detail"]
 
 
 # ==================== TESTS ADICIONALES ====================

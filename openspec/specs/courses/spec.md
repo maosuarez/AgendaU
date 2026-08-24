@@ -21,32 +21,32 @@ The system SHALL reject a course `code` whose string length is not 4 or 5 digits
 
 #### Scenario: Code with wrong digit count
 - **WHEN** `POST /courses` is called with `code=123` (3 digits) or `code=123456` (6 digits)
-- **THEN** the response is `400 Bad Request` ("El código debe ser un número de 4 o 5 dígitos.")
+- **THEN** the response is `400 Bad Request` ("Code must be a 4- or 5-digit number.")
 
 #### Scenario: Duplicate code on create
 - **WHEN** `POST /courses` is called with a `code` that already exists on another course
-- **THEN** the response is `400 Bad Request` ("El código del curso ya existe")
+- **THEN** the response is `400 Bad Request` ("Course code already exists")
 
 #### Scenario: Duplicate code on update
 - **WHEN** `PUT /courses/{course_id}` changes `code` to a value used by a different course
-- **THEN** the response is `400 Bad Request` ("El código del curso ya está en uso por otro curso")
+- **THEN** the response is `400 Bad Request` ("Course code is already used by another course")
 
 ### Requirement: Course Requires Subject, Teacher, and At Least One Schedule Block
 The system SHALL require a non-blank `subject` (1-100 chars), a non-blank `teacher_name` (1-100 chars, matched or created via `get_or_create_teacher` by exact/normalized name), and 1-10 `CourseScheduleCreate` entries per course.
 
 #### Scenario: No schedules provided
 - **WHEN** `POST /courses` is called with an empty `schedules` array
-- **THEN** the response is `400 Bad Request` ("Debe proporcionar al menos un horario.")
+- **THEN** the response is `400 Bad Request` ("At least one schedule block must be provided.")
 
 #### Scenario: Blank teacher name
 - **WHEN** `teacher_name` is an empty or whitespace-only string
-- **THEN** the response is `400 Bad Request` ("Debe proporcionar un nombre de profesor.")
+- **THEN** the response is `400 Bad Request` ("A teacher name must be provided.")
 
 ### Requirement: Schedule Day Must Be a Spanish, Accent-Free Enum Value
-The system SHALL only accept `day` values from `{"Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado"}` for each schedule block (create, update, and bulk import).
+The system SHALL only accept `day` values from `{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}` for each schedule block (create, update, and bulk import). Spanish day names are no longer accepted.
 
 #### Scenario: Invalid or accented day value
-- **WHEN** a schedule's `day` is `"Miércoles"` (accented) or any value outside the allowed set
+- **WHEN** a schedule's `day` is `"Miercoles"` (Spanish) or any value outside the allowed English set
 - **THEN** the response is `400 Bad Request` listing the valid day values
 
 ### Requirement: Schedule Time Window Must Fall Within 07:00-19:00 with End After Start
@@ -58,25 +58,25 @@ The system SHALL require each schedule's `start_time` and `end_time` to be parse
 
 #### Scenario: Start time outside allowed range
 - **WHEN** `start_time` is before `07:00` or after `18:00`
-- **THEN** the response is `400 Bad Request` ("... fuera del rango permitido (07:00 - 18:00)")
+- **THEN** the response is `400 Bad Request` ("... outside the allowed range (07:00 - 18:00)")
 
 #### Scenario: End time not after start time
 - **WHEN** `end_time` is less than or equal to `start_time`
-- **THEN** the response is `400 Bad Request` ("La hora de fin ... debe ser mayor que la de inicio ...")
+- **THEN** the response is `400 Bad Request` ("End time ... must be greater than start time ...")
 
 ### Requirement: Schedule Blocks for the Same Course Must Not Overlap on the Same Day
 The system SHALL reject a course whose own schedule blocks overlap in time on the same day, using interval semantics `[start, end)`.
 
 #### Scenario: Two blocks on the same day overlap
-- **WHEN** a course's schedules include two entries on "Lunes" whose time ranges intersect
-- **THEN** the response is `400 Bad Request` ("Solape entre los horarios del curso.")
+- **WHEN** a course's schedules include two entries on "Monday" whose time ranges intersect
+- **THEN** the response is `400 Bad Request` ("Overlap between the course's own schedule blocks.")
 
 ### Requirement: A Teacher Cannot Have Overlapping Schedules Across Different Courses
 The system SHALL reject a new or updated schedule block that overlaps, on the same day, with any existing schedule block already assigned to the same teacher on a different course (semantics: `max(start) < min(end)` counts as overlap).
 
 #### Scenario: New course overlaps an existing course by the same teacher
 - **WHEN** creating or updating a course whose teacher already teaches an overlapping time slot on the same day in another course
-- **THEN** the response is `400 Bad Request` ("Solape con horario existente del profesor.")
+- **THEN** the response is `400 Bad Request` ("Overlap with the teacher's existing schedule.")
 
 ### Requirement: Course Update Accepts Partial Fields and Requires at Least One
 The system SHALL allow `PUT /courses/{course_id}` to update any subset of `subject`, `code`, `teacher_name`, `schedules`; the request body must include at least one non-null field. When `schedules` is provided and differs (after normalization) from the stored schedules, all existing schedule rows for the course are deleted and replaced, re-running the same day/time/overlap validations (excluding the course being updated from the teacher-overlap check).
@@ -87,7 +87,7 @@ The system SHALL allow `PUT /courses/{course_id}` to update any subset of `subje
 
 #### Scenario: Update to nonexistent course
 - **WHEN** `course_id` does not match any course
-- **THEN** the response is `404 Not Found` ("Curso no encontrado")
+- **THEN** the response is `404 Not Found` ("Course not found")
 
 #### Scenario: Schedules submitted but unchanged
 - **WHEN** the submitted `schedules` normalize to the same set of (day, start, end) as the currently stored schedules
@@ -98,11 +98,11 @@ The system SHALL expose `POST /courses/bulk` (creator-only), accepting 1-500 `Co
 
 #### Scenario: Empty batch
 - **WHEN** `POST /courses/bulk` is called with an empty list
-- **THEN** the response is `400 Bad Request` ("No se enviaron cursos para importar.")
+- **THEN** the response is `400 Bad Request` ("No courses were submitted for import.")
 
 #### Scenario: Batch exceeds limit
 - **WHEN** more than 500 items are submitted
-- **THEN** the response is `400 Bad Request` ("Máximo 500 cursos por importación.")
+- **THEN** the response is `400 Bad Request` ("Maximum 500 courses per import.")
 
 #### Scenario: Mixed valid and invalid rows
 - **WHEN** a batch contains some rows with duplicate codes or invalid days alongside valid rows
@@ -113,7 +113,7 @@ The system SHALL allow a creator to `DELETE /courses/{course_id}`, which removes
 
 #### Scenario: Delete nonexistent course
 - **WHEN** `course_id` does not match any course
-- **THEN** the response is `404 Not Found` ("Curso no encontrado")
+- **THEN** the response is `404 Not Found` ("Course not found")
 
 ### Requirement: Typeahead and Lookup Search Endpoints
 The system SHALL expose public search endpoints: `GET /courses/search/subjects?query=` (prefix match, `ilike "{query}%"`, grouped with counts, limit 20), `GET /courses/search/codes?subject=` (exact subject match, all codes, 404 if none), `GET /courses/search/teachers?subject=` (exact subject match, distinct teachers, 404 if none), `GET /courses/search/teacher-names?query=` (substring match, `ilike "%{query}%"`, limit 20), and `GET /courses/search/locations?query=` (substring match on non-null/non-empty locations, distinct, limit 20). `GET /subjects` returns all distinct subject names; `GET /subjects/{subject}/details` returns codes and teachers for a subject (404 if not found).

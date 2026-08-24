@@ -1,77 +1,77 @@
-# Arquitectura — Generador de Horarios Universitarios
+# Architecture — University Schedule Generator
 
-> Documentación de referencia (estructura y patrones). Para el comportamiento
-> requerido del sistema (qué debe hacer cada capacidad), ver
-> [`openspec/specs/`](../openspec/specs/) — esa es la fuente de verdad.
+> Reference documentation (structure and patterns). For required system behavior
+> (what each capability must do), see [`openspec/specs/`](../openspec/specs/) —
+> that is the source of truth.
 
-## Visión General
+## Overview
 
-El proyecto es un monorepo con dos servicios desacoplados comunicándose vía HTTP/REST:
-- **Frontend**: Next.js en puerto 3000 (navegador del cliente)
-- **Backend**: FastAPI en puerto 8000 (API REST)
+The project is a monorepo with two decoupled services communicating via HTTP/REST:
+- **Frontend**: Next.js on port 3000 (client browser)
+- **Backend**: FastAPI on port 8000 (REST API)
 
-Ambos pueden desarrollarse, testearse y desplegarse independientemente.
+Both can be developed, tested, and deployed independently.
 
-## Estructura de Directorios
+## Directory Structure
 
 ```
 creacion-horarios/
 │
 ├── frontend/                       # Next.js 15 App Router
 │   ├── src/
-│   │   ├── app/                    # Rutas (App Router) y layouts globales
-│   │   │   ├── layout.tsx          # Layout raíz (html, body, Providers)
-│   │   │   ├── page.tsx            # Home: landing + generador de horarios
-│   │   │   ├── (auth)/             # Rutas de autenticación (sin layout especial)
+│   │   ├── app/                    # Routes (App Router) and global layouts
+│   │   │   ├── layout.tsx          # Root layout (html, body, Providers)
+│   │   │   ├── page.tsx            # Home: landing + schedule generator
+│   │   │   ├── (auth)/             # Authentication routes (no special layout)
 │   │   │   │   ├── login/page.tsx
 │   │   │   │   └── signup/page.tsx
-│   │   │   ├── courses/            # CRUD de cursos (creator-only)
+│   │   │   ├── courses/            # Course CRUD (creator-only)
 │   │   │   │   └── page.tsx
-│   │   │   ├── profile/            # Perfil de usuario (protegido)
+│   │   │   ├── profile/            # User profile (protected)
 │   │   │   │   └── page.tsx
-│   │   │   ├── settings/           # Configuración de apariencia
+│   │   │   ├── settings/           # Appearance settings
 │   │   │   │   └── page.tsx
-│   │   │   ├── auth-context.tsx    # Context: autenticación
-│   │   │   ├── settings-context.tsx # Context: tema, colores, accesibilidad
-│   │   │   ├── globals.css         # Estilos globales + CSS custom props
-│   │   │   └── providers.tsx       # Envuelve app con Providers
+│   │   │   ├── auth-context.tsx    # Context: authentication
+│   │   │   ├── settings-context.tsx # Context: theme, colors, accessibility
+│   │   │   ├── globals.css         # Global styles + CSS custom props
+│   │   │   └── providers.tsx       # Wraps app with Providers
 │   │   │
 │   │   ├── components/
-│   │   │   ├── ui/                 # Primitivos shadcn/ui (Button, Card, Input, etc.)
-│   │   │   ├── schedule-generator.tsx   # Orquesta búsqueda + selección + generación
-│   │   │   ├── schedule-display.tsx     # Renderiza matriz de horarios + paginación
-│   │   │   ├── course-form.tsx          # Formulario CRUD de cursos
-│   │   │   ├── subject-search.tsx       # Búsqueda typeahead de materias
-│   │   │   ├── navbar.tsx               # Barra de navegación
-│   │   │   ├── protected-route.tsx      # HOC para rutas autenticadas
-│   │   │   └── ...                      # Otros componentes reutilizables
+│   │   │   ├── ui/                 # shadcn/ui primitives (Button, Card, Input, etc.)
+│   │   │   ├── schedule-generator.tsx   # Orchestrates search + selection + generation
+│   │   │   ├── schedule-display.tsx     # Renders schedule matrix + pagination
+│   │   │   ├── course-form.tsx          # Course CRUD form
+│   │   │   ├── subject-search.tsx       # Typeahead subject search
+│   │   │   ├── navbar.tsx               # Navigation bar
+│   │   │   ├── protected-route.tsx      # HOC for authenticated routes
+│   │   │   └── ...                      # Other reusable components
 │   │   │
 │   │   ├── lib/
-│   │   │   ├── api-client.ts       # Cliente HTTP centralizado, getApiUrl()
-│   │   │   ├── utils.ts            # Utilidades (cn, formateo, etc.)
+│   │   │   ├── api-client.ts       # Centralized HTTP client, getApiUrl()
+│   │   │   ├── utils.ts            # Utilities (cn, formatting, etc.)
 │   │   │   └── ...
 │   │   │
 │   │   ├── types/
-│   │   │   ├── settings.ts         # Tipos para theme/colors/accesibilidad
+│   │   │   ├── settings.ts         # Types for theme/colors/accessibility
 │   │   │   └── ...
 │   │   │
 │   │   └── config/
-│   │       └── color-schemes.ts    # Paletas de colores disponibles
+│   │       └── color-schemes.ts    # Available color schemes
 │   │
-│   ├── public/                      # Assets estáticos
+│   ├── public/                     # Static assets
 │   ├── package.json                # Dependencies, scripts (dev, build, lint)
-│   ├── tsconfig.json               # Configuración TypeScript
-│   ├── next.config.ts              # Configuración Next.js
-│   └── tailwind.config.ts          # Configuración Tailwind CSS
+│   ├── tsconfig.json               # TypeScript configuration
+│   ├── next.config.ts              # Next.js configuration
+│   └── tailwind.config.ts          # Tailwind CSS configuration
 │
-├── backend/                         # FastAPI Python
+├── backend/                        # FastAPI Python
 │   ├── app/
 │   │   ├── models/                 # SQLAlchemy ORM
 │   │   │   ├── __init__.py
 │   │   │   ├── profile.py          # Profile, UserRole enum
 │   │   │   ├── course.py           # Course, Teacher, CourseSchedule
 │   │   │   ├── comment.py          # Comment
-│   │   │   └── base.py             # Base declarative, mixins de auditoría
+│   │   │   └── base.py             # Declarative base, audit mixins
 │   │   │
 │   │   ├── schemas/                # Pydantic request/response
 │   │   │   ├── __init__.py
@@ -81,48 +81,48 @@ creacion-horarios/
 │   │   │   ├── comment.py          # CommentCreate, CommentResponse
 │   │   │   └── ...
 │   │   │
-│   │   ├── routers/                # Endpoints (lógica de negocio aquí)
+│   │   ├── routers/                # Endpoints (business logic here)
 │   │   │   ├── __init__.py
 │   │   │   ├── auth.py             # /auth (signup, login, profile CRUD)
 │   │   │   ├── courses.py          # /courses (CRUD, search, filters)
-│   │   │   ├── schedule.py         # /generate-schedules (algoritmo)
+│   │   │   ├── schedule.py         # /generate-schedules (algorithm)
 │   │   │   ├── comment.py          # /comments (CRUD)
 │   │   │   └── health.py           # /health, /health-db
 │   │   │
-│   │   ├── auth.py                 # JWT (crear, verificar), dependencias
+│   │   ├── auth.py                 # JWT (create, verify), dependencies
 │   │   ├── database.py             # Engine selection (SQLite/MySQL), SessionLocal, get_db
-│   │   ├── config.py               # Variables de entorno + Settings
+│   │   ├── config.py               # Environment variables + Settings
 │   │   ├── main.py                 # FastAPI app, CORS, lifespan (create tables)
-│   │   └── exceptions.py           # Excepciones personalizadas
+│   │   └── exceptions.py           # Custom exceptions
 │   │
 │   ├── tests/
-│   │   ├── conftest.py             # Fixtures comunes (TestingSessionLocal)
-│   │   ├── test_database.py        # Configura ENV=test, override get_db
+│   │   ├── conftest.py             # Common fixtures (TestingSessionLocal)
+│   │   ├── test_database.py        # Configures ENV=test, override get_db
 │   │   ├── test_auth.py
 │   │   ├── test_courses.py
 │   │   ├── test_schedule.py
 │   │   └── ...
 │   │
 │   ├── requirements.txt            # Dependencies (fastapi, sqlalchemy, pydantic, numpy)
-│   ├── pytest.ini                  # Configuración pytest
-│   └── .env.example                # Variables de entorno (plantilla)
+│   ├── pytest.ini                  # pytest configuration
+│   └── .env.example                # Environment variables (template)
 │
-├── docker-compose.yml              # Producción: frontend + backend + MySQL
-├── docker-compose.dev.yml          # Override dev: SQLite, hot-reload
-├── Dockerfile (frontend)           # Build Next.js
-├── Dockerfile (backend)            # Build FastAPI
-├── AGENTS.md                       # Instrucciones del proyecto (fuente canónica)
-├── CLAUDE.md                       # Referencia a AGENTS.md para Claude Code
+├── docker-compose.yml              # Production: frontend + backend + MySQL
+├── docker-compose.dev.yml          # Dev override: SQLite, hot-reload
+├── Dockerfile (frontend)           # Next.js build
+├── Dockerfile (backend)            # FastAPI build
+├── AGENTS.md                       # Project instructions (canonical source)
+├── CLAUDE.md                       # Reference to AGENTS.md for Claude Code
 ├── openspec/
-│   └── specs/                      # Comportamiento requerido por capacidad (fuente de verdad)
-└── docs/                           # Documentación de referencia (este directorio)
-    ├── ARCHITECTURE.md             # Este archivo
-    ├── DATABASE.md                 # Modelos y esquema
-    ├── TECHNOLOGIES.md             # Stack tecnológico detallado
-    └── DEPLOYMENT.md               # Despliegue local y producción
+│   └── specs/                      # Required behavior per capability (source of truth)
+└── docs/                           # Reference documentation (this directory)
+    ├── ARCHITECTURE.md             # This file
+    ├── DATABASE.md                 # Models and schema
+    ├── TECHNOLOGIES.md             # Detailed technology stack
+    └── DEPLOYMENT.md               # Local and production deployment
 ```
 
-## Flujo de Datos
+## Data Flow
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -131,9 +131,9 @@ creacion-horarios/
 │                                                                   │
 │  SubjectSearch (GET /courses/search/subjects?query=)             │
 │        ↓                                                          │
-│  ScheduleGenerator (selecciona materias, profesores, freetime)   │
+│  ScheduleGenerator (selects subjects, teachers, freetime)        │
 │        ↓                                                          │
-│  POST /generate-schedules {preferencias, freetime}              │
+│  POST /generate-schedules {preferences, freetime}                │
 │        ↓                ↑                                         │
 │  ScheduleDisplay        └─ JSON: [ScheduleResponse...]          │
 │        └→ exportToExcel()  (12×6 matrix, courses, labels)       │
@@ -154,7 +154,7 @@ creacion-horarios/
 │  /auth          ← signup, login, profile CRUD                   │
 │  /courses       ← CRUD, search/subjects, search/codes, search/  │
 │  /comments      ← CRUD                                          │
-│  /generate-schedules ← Algoritmo numpy (conflict-free combos)  │
+│  /generate-schedules ← NumPy algorithm (conflict-free combos)   │
 │  /health        ← Health check                                  │
 │                                                                   │
 │  Routers (Business Logic)                                       │
@@ -166,130 +166,130 @@ creacion-horarios/
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-## Responsabilidades por Capa
+## Layer Responsibilities
 
 ### Frontend (Next.js)
 
-| Capa | Archivo(s) | Responsabilidad |
-|------|-----------|-----------------|
-| **Routing** | `src/app/layout.tsx`, `page.tsx`, `[slug]/` | Definir rutas, layouts, páginas |
-| **Pages** | `src/app/{courses,profile,settings}/page.tsx` | Componentes de página (entry points) |
-| **Features** | `src/components/schedule-*.tsx`, `course-form.tsx` | Lógica de negocio UI (generación, CRUD) |
-| **UI Primitives** | `src/components/ui/` | Componentes base reutilizables (shadcn) |
-| **Navigation** | `src/components/navbar.tsx` | Navegación, links de rutas |
-| **Auth** | `src/app/auth-context.tsx`, `protected-route.tsx` | Autenticación, protección de rutas |
-| **Settings** | `src/app/settings-context.tsx`, `src/app/globals.css` | Tema, colores, accesibilidad (CSS vars) |
-| **HTTP Client** | `src/lib/api-client.ts` | Centralización de URLs y peticiones API |
-| **Utils** | `src/lib/utils.ts`, `src/types/` | Helpers, tipos |
+| Layer | File(s) | Responsibility |
+|---|---|---|
+| **Routing** | `src/app/layout.tsx`, `page.tsx`, `[slug]/` | Define routes, layouts, pages |
+| **Pages** | `src/app/{courses,profile,settings}/page.tsx` | Page components (entry points) |
+| **Features** | `src/components/schedule-*.tsx`, `course-form.tsx` | UI business logic (generation, CRUD) |
+| **UI Primitives** | `src/components/ui/` | Reusable base components (shadcn) |
+| **Navigation** | `src/components/navbar.tsx` | Navigation, route links |
+| **Auth** | `src/app/auth-context.tsx`, `protected-route.tsx` | Authentication, route protection |
+| **Settings** | `src/app/settings-context.tsx`, `src/app/globals.css` | Theme, colors, accessibility (CSS vars) |
+| **HTTP Client** | `src/lib/api-client.ts` | Centralization of URLs and API requests |
+| **Utils** | `src/lib/utils.ts`, `src/types/` | Helpers, types |
 
 ### Backend (FastAPI)
 
-| Capa | Archivo(s) | Responsabilidad |
-|------|-----------|-----------------|
-| **Routes** | `app/routers/{auth,courses,comments,schedule}.py` | Endpoints HTTP, validación request |
-| **Business Logic** | `routers/*.py` | Implementación de flujos (CRUD, algoritmo) |
-| **Data Models** | `app/models/*.py` | SQLAlchemy ORM, definición de tablas |
-| **Schemas** | `app/schemas/*.py` | Pydantic validación y serialización |
-| **Auth** | `app/auth.py` | JWT (crear, verificar), dependencias FastAPI |
+| Layer | File(s) | Responsibility |
+|---|---|---|
+| **Routes** | `app/routers/{auth,courses,comments,schedule}.py` | HTTP endpoints, request validation |
+| **Business Logic** | `routers/*.py` | Workflow implementation (CRUD, algorithm) |
+| **Data Models** | `app/models/*.py` | SQLAlchemy ORM, table definitions |
+| **Schemas** | `app/schemas/*.py` | Pydantic validation and serialization |
+| **Auth** | `app/auth.py` | JWT (create, verify), FastAPI dependencies |
 | **Database** | `app/database.py` | Engine selection, SessionLocal, `get_db()` |
-| **Config** | `app/config.py` | Variables de entorno, Settings |
+| **Config** | `app/config.py` | Environment variables, Settings |
 | **Main** | `app/main.py` | FastAPI app initialization, CORS, lifespan |
 
-## Patrones Clave
+## Key Patterns
 
 ### Frontend
 
-1. **Client Components Only** — Todo es `"use client"`. No hay Server Components con data fetching.
-2. **Context API** — `AuthContext` y `SettingsContext` persisten en localStorage.
-3. **Centralized API Client** — `getApiUrl(endpoint)` construye URLs con `NEXT_PUBLIC_API_URL` inyectada en build.
-4. **Protected Routes** — `<ProtectedRoute>` HOC redirige a `/login` si no hay token.
-5. **Manual JWT Headers** — Cada fetch adjunta `Authorization: Bearer <token>` manualmente (no hay interceptor).
+1. **Client Components Only** — Everything is `"use client"`. There are no Server Components with data fetching.
+2. **Context API** — `AuthContext` and `SettingsContext` persist in localStorage.
+3. **Centralized API Client** — `getApiUrl(endpoint)` constructs URLs with `NEXT_PUBLIC_API_URL` injected at build time.
+4. **Protected Routes** — `<ProtectedRoute>` HOC redirects to `/login` if there is no token.
+5. **Manual JWT Headers** — Every fetch manually attaches `Authorization: Bearer <token>` (no interceptor).
 
 ### Backend
 
-1. **Dependency Injection** — FastAPI `Depends()` para auth (`get_current_user`, `get_current_creator`), BD (`get_db`).
-2. **ORM + Schemas** — Separación entre SQLAlchemy models (BD) y Pydantic schemas (API contracts).
-3. **Router-Based Organization** — Cada recurso en su router, importados en `main.py`.
-4. **Eager Loading** — Relaciones se cargan con `selectinload()` en queries para evitar N+1.
-5. **Validation in Schemas** — Pydantic `Field()` y validadores personalizados, no en modelos.
+1. **Dependency Injection** — FastAPI `Depends()` for auth (`get_current_user`, `get_current_creator`), DB (`get_db`).
+2. **ORM + Schemas** — Separation between SQLAlchemy models (DB) and Pydantic schemas (API contracts).
+3. **Router-Based Organization** — Each resource in its own router, imported in `main.py`.
+4. **Eager Loading** — Relationships are loaded with `selectinload()` in queries to avoid N+1 issues.
+5. **Validation in Schemas** — Pydantic `Field()` and custom validators, not in models.
 
-## Decisiones Arquitectónicas Clave
+## Key Architectural Decisions
 
-### 1. Separación Frontend-Backend
-**Por qué**: Permite desarrollo independiente, escalado horizontal, cambios de UI sin tocar lógica de negocio.
+### 1. Frontend-Backend Separation
+**Why**: Allows independent development, horizontal scaling, UI changes without touching business logic.
 
 ### 2. Monorepo vs. Multi-Repo
-**Por qué monorepo**: Facilita compartir tipos (aunque actualmente no sucede), coordinar cambios API, testing integrado. Se simplifica con Docker Compose.
+**Why monorepo**: Makes it easier to share types (even if not currently done), coordinate API changes, integrated testing. Simplified with Docker Compose.
 
-### 3. JWT en localStorage (Frontend)
-**Por qué**: Simplicidad, sin backend de sesiones. Requiere cuidado con XSS (httpOnly no aplica en SPA puro).
+### 3. JWT in localStorage (Frontend)
+**Why**: Simplicity, no session backend. Requires care with XSS (httpOnly does not apply to a pure SPA).
 
-### 4. SQLite para Desarrollo
-**Por qué**: Cero dependencias externas, fast iteration, transacciones inline. MySQL para producción garantiza escala.
+### 4. SQLite for Development
+**Why**: Zero external dependencies, fast iteration, inline transactions. MySQL for production ensures scale.
 
-### 5. Matriz NumPy para Horarios
-**Por qué**: Cálculo rápido de conflictos, representación lineal clara (12 horas × 6 días).
+### 5. NumPy Matrix for Schedules
+**Why**: Fast conflict computation, clear linear representation (12 hours × 6 days).
 
-### 6. Roles en Profile (creator|viewer)
-**Por qué**: Control simple de permisos; creators escriben catálogo, viewers consumen.
+### 6. Roles in Profile (creator|viewer)
+**Why**: Simple permission control; creators write the catalog, viewers consume it.
 
-## Integración Frontend-Backend
+## Frontend-Backend Integration
 
-### Flujo Típico: Generar Horarios
+### Typical Flow: Generate Schedules
 
 ```
-1. Usuario en Home busca materias
-   Frontend: GET /courses/search/subjects?query=Cál
-   Backend: SELECT DISTINCT subject FROM courses WHERE subject ILIKE '%Cál%' → Retorna {subject, count}
+1. User searches for subjects on Home
+   Frontend: GET /courses/search/subjects?query=Calc
+   Backend: SELECT DISTINCT subject FROM courses WHERE subject ILIKE '%Calc%' → Returns {subject, count}
 
-2. Usuario selecciona: Cálculo I + freetime (lunch 12-14)
-   Frontend: POST /generate-schedules con JSON {preferencias: {...}, freetime: {...}}
+2. User selects: Calculus I + freetime (lunch 12-14)
+   Frontend: POST /generate-schedules with JSON {preferences: {...}, freetime: {...}}
    
-3. Backend recibe:
-   a) Parsea preferencias → Filtra cursos por profesor/código (UNION logic)
-   b) Genera todas las combinaciones de cursos
-   c) Para cada combo, crea matrices NumPy y chequea conflictos
-   d) Retorna lista de ScheduleResponse (válidas solo)
+3. Backend receives:
+   a) Parses preferences → Filters courses by teacher/code (UNION logic)
+   b) Generates all course combinations
+   c) For each combo, creates NumPy matrices and checks conflicts
+   d) Returns list of ScheduleResponse (valid only)
 
-4. Frontend renderiza ScheduleDisplay con matrices visuales, permite paginar y exportar Excel
+4. Frontend renders ScheduleDisplay with visual matrices, allows pagination and Excel export
 ```
 
-### Autenticación: Flujo JWT
+### Authentication: JWT Flow
 
 ```
 1. POST /auth/signup {name, email, password, role}
-   Backend valida → Crea Profile → Retorna perfil (NO token)
+   Backend validates → Creates Profile → Returns profile (NO token)
    
 2. POST /auth/login {username (email), password}  [OAuth2 password flow]
-   Backend valida → Retorna {access_token, token_type: "bearer"}
-   Frontend guarda en localStorage["authToken"]
+   Backend validates → Returns {access_token, token_type: "bearer"}
+   Frontend stores in localStorage["authToken"]
    
-3. Petición protegida: GET /auth/profile
-   Frontend adjunta: Authorization: Bearer <token>
-   Backend verifica JWT (HS256, SECRET_KEY) → Retorna perfil con auditoría
+3. Protected request: GET /auth/profile
+   Frontend attaches: Authorization: Bearer <token>
+   Backend verifies JWT (HS256, SECRET_KEY) → Returns profile with audit fields
    
-4. Si token inválido/expirado:
-   Backend retorna 401
-   Frontend limpia localStorage, redirige a /login
+4. If token is invalid/expired:
+   Backend returns 401
+   Frontend clears localStorage, redirects to /login
 ```
 
-## Cómo los Cambios Impactan Ambos Lados
+## How Changes Impact Both Sides
 
-| Cambio | Impacto Frontend | Impacto Backend |
-|--------|------------------|-----------------|
-| Nuevo endpoint `/courses/{id}/reviews` | `api-client.ts`: agregar petición | Nuevo router + schema |
-| Nuevo campo en Course (difficulty) | Actualizar tipos/schemas | Migración BD, validación Pydantic |
-| Cambio de algoritmo de conflictos | Potencialmente cambio en `schedule_matrix` format | Actualizar generador NumPy |
-| Nuevo rol (moderator) | UI condicional basada en rol | Nueva dependencia en routers |
+| Change | Frontend Impact | Backend Impact |
+|---|---|---|
+| New endpoint `/courses/{id}/reviews` | `api-client.ts`: add request | New router + schema |
+| New field in Course (difficulty) | Update types/schemas | DB migration, Pydantic validation |
+| Change to conflict algorithm | Potentially format change in `schedule_matrix` | Update NumPy generator |
+| New role (moderator) | Conditional UI based on role | New dependency in routers |
 
 ## Testing
 
 ### Frontend
-- No hay tests configurados actualmente.
-- Componentes son funcionales (sin lógica compleja), focus en manuales.
+- No tests currently configured.
+- Components are functional (without complex logic), focus on manual testing.
 
 ### Backend
-- `tests/` con fixtures en `conftest.py`
-- `test_database.py` debe importarse primero → setea `ENV=test` e inyecta SQLite in-memory
-- Todos los fixtures usan `TestingSessionLocal` de ese módulo
-- Correr: `pytest -vv --cov=app`
+- `tests/` with fixtures in `conftest.py`
+- `test_database.py` must be imported first → sets `ENV=test` and injects SQLite in-memory
+- All fixtures use `TestingSessionLocal` from that module
+- Run: `pytest -vv --cov=app`

@@ -17,11 +17,11 @@ The system SHALL expose `POST /shared-schedules`, accepting `recipient_email`, `
 
 #### Scenario: Recipient email not registered
 - **WHEN** `recipient_email` does not match any profile
-- **THEN** the response is `404 Not Found` ("No se encontró ningún usuario con ese correo electrónico")
+- **THEN** the response is `404 Not Found` ("No user was found with that email address")
 
 #### Scenario: Sharing with oneself
 - **WHEN** `recipient_email` resolves to the authenticated user's own profile
-- **THEN** the response is `400 Bad Request` ("No puedes compartir un horario contigo mismo")
+- **THEN** the response is `400 Bad Request` ("You cannot share a schedule with yourself")
 
 #### Scenario: Valid share
 - **WHEN** `recipient_email` matches a different, existing profile
@@ -43,4 +43,4 @@ The system SHALL expose `DELETE /shared-schedules/{schedule_id}`, deleting the r
 
 #### Scenario: Sender or unrelated user attempts deletion
 - **WHEN** the authenticated user is the sender (not recipient) of `schedule_id`, or `schedule_id` does not exist
-- **THEN** the response is `404 Not Found` ("Horario no encontrado")
+- **THEN** the response is `404 Not Found` ("Schedule not found")

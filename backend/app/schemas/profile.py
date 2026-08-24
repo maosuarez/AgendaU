@@ -3,7 +3,7 @@ from typing import List, Optional, Annotated
 from app.schemas.comment import Comment
 
 # -----------------------------
-# MODELOS BASE
+# BASE MODELS
 # -----------------------------
 class ProfileBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
@@ -11,27 +11,26 @@ class ProfileBase(BaseModel):
     email: Optional[EmailStr] = None
 
 # -----------------------------
-# MODELOS PARA CREAR
+# MODELS FOR CREATION
 # -----------------------------
 class ProfileCreate(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=100)]
     bio: Annotated[Optional[str], Field(max_length=255)] = None
     email: EmailStr
-    # El rol NO se acepta en el signup; siempre lo asigna el backend.
-    # El primer usuario registrado recibe "creator"; los demás, "viewer".
-    # Un creator puede cambiar roles vía PATCH /auth/users/{id}/role.
+    # Role is NOT accepted during signup; it is always assigned by the backend.
+    # The first registered user receives "creator"; subsequent users receive "viewer".
+    # A creator can change roles via PATCH /auth/users/{id}/role.
     password: Annotated[str, Field(min_length=6, max_length=128)]
 
-    model_config = {"extra": "ignore"}  # campo `role` enviado por el cliente se descarta
+    model_config = {"extra": "ignore"}  # `role` field sent by client is discarded
 
     @field_validator('name', mode="before")
     def validate_name_words(cls, v: str):
-        # Regla: ninguna palabra del nombre puede exceder 20 caracteres
-        # (ejemplo: "Test Nombredemasiadolargo" falla por la segunda palabra)
+        # Rule: no single word in name can exceed 20 characters
         words = v.strip().split()
         for w in words:
             if len(w) >= 20:
-                raise ValueError("Cada palabra del nombre debe tener como máximo 20 caracteres")
+                raise ValueError("Each word in the name must have at most 20 characters")
         return v
 
     @model_validator(mode="before")
@@ -39,20 +38,20 @@ class ProfileCreate(BaseModel):
         pwd = values.get("password")
         if pwd:
             if not any(c.isupper() for c in pwd):
-                raise ValueError("La contraseña debe contener al menos una letra mayúscula")
+                raise ValueError("Password must contain at least one uppercase letter")
             if not any(c.isdigit() for c in pwd):
-                raise ValueError("La contraseña debe contener al menos un número")
+                raise ValueError("Password must contain at least one number")
         return values
 
 
 # -----------------------------
-# ASIGNACIÓN DE ROL (solo creators)
+# ROLE ASSIGNMENT (creators only)
 # -----------------------------
 class RoleAssignment(BaseModel):
     role: Annotated[str, Field(pattern="^(creator|viewer)$")]
 
 # -----------------------------
-# MODELOS PARA ACTUALIZAR
+# MODELS FOR UPDATE
 # -----------------------------
 class ProfileUpdate(BaseModel):
     name: Optional[Annotated[str, Field(min_length=1, max_length=100)]] = None
@@ -68,13 +67,13 @@ class PasswordUpdate(BaseModel):
         pwd = values.get("new_password")
         if pwd:
             if not any(c.isupper() for c in pwd):
-                raise ValueError("La contraseña debe contener al menos una letra mayúscula")
+                raise ValueError("Password must contain at least one uppercase letter")
             if not any(c.isdigit() for c in pwd):
-                raise ValueError("La contraseña debe contener al menos un número")
+                raise ValueError("Password must contain at least one number")
         return values
 
 # -----------------------------
-# MODELOS DE RESPUESTA
+# RESPONSE MODELS
 # -----------------------------
 class ProfileResponse(BaseModel):
     id: int
@@ -85,7 +84,7 @@ class ProfileResponse(BaseModel):
 
     model_config = {
         "from_attributes": True,
-        # Extrae .value de los enums SQLAlchemy (UserRole → "creator" / "viewer")
+        # Extracts .value from SQLAlchemy enums (UserRole -> "creator" / "viewer")
         "use_enum_values": True,
     }
 

@@ -1,49 +1,34 @@
-# AGENTS.md — creacion-horarios (monorepo)
+# AGENTS.md — schedule-maker (monorepo)
 
-Generador de horarios universitarios. Monorepo con dos servicios:
-- `frontend/` → Next.js (App Router, TS, shadcn/ui, Tailwind, Radix). Puerto 3000.
-- `backend/`  → FastAPI (Python 3.11, SQLAlchemy, Pydantic, numpy). Puerto 8000.
+University schedule generator. Monorepo with two services:
+- `frontend/` → Next.js (App Router, TS, shadcn/ui, Tailwind, Radix). Port 3000.
+- `backend/`  → FastAPI (Python 3.11, SQLAlchemy, Pydantic, numpy). Port 8000.
 
-## Qué es y para quién
+## What it is and for whom
 
-Plataforma web que permite a estudiantes universitarios generar y visualizar
-todas las combinaciones posibles de horarios sin conflictos, a partir de sus
-materias deseadas y disponibilidad de tiempo. Automatiza un problema de
-optimización combinatoria (secciones × profesores × horarios) que a mano es
-tedioso y propenso a errores.
+A web platform that allows university students to generate and visualize
+all possible conflict-free schedule combinations, based on their
+desired courses and time availability. It automates a combinatorial optimization problem (sections × professors × schedules) that is tedious and error-prone when done manually.
 
-- **Viewers** (estudiantes): buscan materias, generan y guardan combinaciones
-  de horarios, comentan, descargan en Excel.
-- **Creators** (administradores de cursos): cargan y mantienen el catálogo de
-  materias/profesores/secciones/horarios (individualmente o en bulk), y
-  administran usuarios.
+- **Viewers** (students): search for courses, generate and save schedule combinations, comment, download in Excel.
+- **Creators** (course administrators): load and maintain the catalog of courses/professors/sections/schedules (individually or in bulk), and manage users.
 
-## Fuente de verdad: OpenSpec
+## Source of Truth: OpenSpec
 
-Este proyecto usa [OpenSpec](https://github.com/Fission-AI/OpenSpec) como fuente de
-verdad estructurada sobre qué hace el sistema y cómo se propone/aprueba cambio.
+This project uses [OpenSpec](https://github.com/Fission-AI/OpenSpec) as the structured source of truth about what the system does and how changes are proposed/approved.
 
-- `openspec/specs/` — especificaciones por capacidad (auth, cursos, generación de
-  horarios, horarios guardados/compartidos, comentarios). Léelas antes de tocar esa
-  capacidad; describen el comportamiento requerido en formato Requirement/Scenario.
-- `openspec/changes/` — propuestas de cambio en curso (proposal/design/tasks/delta
-  specs). Antes de implementar una funcionalidad nueva o modificar una existente,
-  crea o revisa un change aquí (`/opsx:propose`, `/opsx:apply`, `/opsx:archive`).
-- `openspec/config.yaml` — contexto de proyecto (stack, convenciones) que se
-  inyecta automáticamente al crear artefactos OpenSpec.
-- `docs/` — documentación de referencia no-conductual: `ARCHITECTURE.md`
-  (estructura, patrones), `DATABASE.md` (esquema/ER), `TECHNOLOGIES.md` (stack,
-  rationale), `DEPLOYMENT.md` (runbook). No hay `API.md`/`CONTEXT.md`: ese
-  contenido vive ahora en `openspec/specs/` (comportamiento) y este archivo
-  (contexto de negocio, convenciones). Los specs mandan si hay conflicto.
+- `openspec/specs/` — capabilities specifications (auth, courses, schedule generation, saved/shared schedules, comments). Read them before touching that capability; they describe the required behavior in Requirement/Scenario format.
+- `openspec/changes/` — proposed changes in progress (proposal/design/tasks/delta specs). Before implementing a new feature or modifying an existing one, create or review a change here (`/opsx:propose`, `/opsx:apply`, `/opsx:archive`).
+- `openspec/config.yaml` — project context (stack, conventions) that is automatically injected when creating OpenSpec artifacts.
+- `docs/` — non-behavioral reference documentation: `ARCHITECTURE.md` (structure, patterns), `DATABASE.md` (schema/ER), `TECHNOLOGIES.md` (stack, rationale), `DEPLOYMENT.md` (runbook). There is no `API.md`/`CONTEXT.md`: that content now lives in `openspec/specs/` (behavior) and this file (business context, conventions). The specs rule if there is a conflict.
 
-## Arrancar el proyecto (Docker)
+## Starting the project (Docker)
 
 ```bash
-# Desarrollo — hot-reload + SQLite (recomendado para empezar)
+# Development — hot-reload + SQLite (recommended for getting started)
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 
-# Producción / stack completo con MySQL
+# Production / full stack with MySQL
 docker compose up --build
 ```
 
@@ -59,23 +44,16 @@ npm run build  # production build
 npm run lint   # ESLint
 ```
 
-### Arquitectura frontend
+### Frontend Architecture
 
-- App Router bajo `src/app/`, componentes en `src/components/`, utilidades en `src/lib/`.
-- **Providers** (`src/app/providers.tsx`): `AuthProvider` envuelve `SettingsProvider`.
-  Ambos usan React Context y guardan estado en `localStorage`.
-- **API**: todo fetch pasa por `src/lib/api-client.ts::getApiUrl` que antepone
-  `NEXT_PUBLIC_API_URL`. El token JWT se adjunta manualmente como header `Bearer`.
-- **CLAVE**: `NEXT_PUBLIC_API_URL` se inlinea en build-time y corre en el NAVEGADOR
-  del cliente. NUNCA usar un nombre de servicio Docker (`backend:8000`) — el
-  navegador no puede resolverlo. Usar `http://localhost:8000` en local.
-- **Auth** (`src/app/auth-context.tsx`): JWT en localStorage, roles `creator`|`viewer`.
-  `ProtectedRoute` redirige a usuarios no autenticados.
-- **Flujo principal**: `ScheduleGenerator` → `POST /courses/generate` → `ScheduleDisplay`
-  (matriz de horarios, paginación, export Excel).
-- **Settings** (`src/app/settings-context.tsx`): tema, colores, fuente, densidad,
-  accesibilidad — aplicados via CSS custom properties en `<html>`.
-- **UI** (`src/components/ui/`): primitivos shadcn/ui. No editar directamente; componer.
+- App Router under `src/app/`, components in `src/components/`, utilities in `src/lib/`.
+- **Providers** (`src/app/providers.tsx`): `AuthProvider` wraps `SettingsProvider`. Both use React Context and save state in `localStorage`.
+- **API**: all fetch requests go through `src/lib/api-client.ts::getApiUrl` which prepends `NEXT_PUBLIC_API_URL`. The JWT token is manually attached as a `Bearer` header.
+- **KEY**: `NEXT_PUBLIC_API_URL` is inlined at build-time and runs in the client's BROWSER. NEVER use a Docker service name (`backend:8000`) — the browser cannot resolve it. Use `http://localhost:8000` locally.
+- **Auth** (`src/app/auth-context.tsx`): JWT in localStorage, roles `creator`|`viewer`. `ProtectedRoute` redirects unauthenticated users.
+- **Main Flow**: `ScheduleGenerator` → `POST /courses/generate` → `ScheduleDisplay` (schedule matrix, pagination, Excel export).
+- **Settings** (`src/app/settings-context.tsx`): theme, colors, font, density, accessibility — applied via CSS custom properties on `<html>`.
+- **UI** (`src/components/ui/`): shadcn/ui primitives. Do not edit directly; compose them.
 
 ## backend/ — FastAPI
 
@@ -83,64 +61,58 @@ npm run lint   # ESLint
 cd backend
 pip install -r requirements.txt
 uvicorn app.main:app --reload     # dev :8000
-pytest -vv --cov=app              # tests con cobertura
-pytest tests/test_schedule.py -vv # un solo archivo
+pytest -vv --cov=app              # tests with coverage
+pytest tests/test_schedule.py -vv # a single file
 ```
 
-### Arquitectura backend
+### Backend Architecture
 
-| Capa | Ubicación | Rol |
+| Layer | Location | Role |
 |---|---|---|
-| Models | `app/models/` | SQLAlchemy ORM — definición de tablas |
-| Schemas | `app/schemas/` | Pydantic — formas de request/response |
-| Routers | `app/routers/` | Handlers FastAPI (lógica de negocio aquí también) |
-| Auth | `app/auth.py` | Creación/verificación JWT + dependencias FastAPI |
-| Database | `app/database.py` | Selección de engine + provider `get_db` |
+| Models | `app/models/` | SQLAlchemy ORM — table definitions |
+| Schemas | `app/schemas/` | Pydantic — request/response shapes |
+| Routers | `app/routers/` | FastAPI Handlers (business logic here too) |
+| Auth | `app/auth.py` | JWT creation/verification + FastAPI dependencies |
+| Database | `app/database.py` | Engine selection + `get_db` provider |
 
-### Selección de engine (`app/database.py`, en import-time)
+### Engine selection (`app/database.py`, at import-time)
 
-- `ENV=test` → SQLite in-memory (siempre, sin importar `DB_ENGINE`)
-- `DB_ENGINE=sqlite` → SQLite file en `SQLITE_PATH` (default `./data/dev.db`)
-- resto → MySQL vía PyMySQL usando `DB_USER/DB_PASS/DB_HOST/DB_PORT/DB_NAME`
+- `ENV=test` → SQLite in-memory (always, regardless of `DB_ENGINE`)
+- `DB_ENGINE=sqlite` → SQLite file at `SQLITE_PATH` (default `./data/dev.db`)
+- rest → MySQL via PyMySQL using `DB_USER/DB_PASS/DB_HOST/DB_PORT/DB_NAME`
 
-**Nota SSL**: SSL es opt-in vía `DB_SSL_CA`. Si la variable está vacía o el archivo
-no existe, MySQL conecta sin SSL (funciona en Docker local sin cert). Para
-proveedores que requieren cert, definir `DB_SSL_CA=/ruta/al/cert.pem`.
+**SSL Note**: SSL is opt-in via `DB_SSL_CA`. If the variable is empty or the file does not exist, MySQL connects without SSL (works in local Docker without cert). For providers requiring a cert, define `DB_SSL_CA=/path/to/cert.pem`.
 
 ### Auth
 
-Roles en `Profile.role`: `creator` (escritura) y `viewer` (solo lectura).
-- Rutas protegidas: dependen de `get_current_user`
-- Rutas solo creator: dependen de `get_current_creator`
-(Ambas en `app/auth.py`)
+Roles in `Profile.role`: `creator` (write) and `viewer` (read-only).
+- Protected routes: depend on `get_current_user`
+- Creator-only routes: depend on `get_current_creator`
+(Both in `app/auth.py`)
 
-### Algoritmo de generación (`app/routers/schedule.py`)
+### Generation Algorithm (`app/routers/schedule.py`)
 
-Clase `ScheduleGenerator`. Representa horarios como matrices numpy 12×6
-(filas = horas 7–18, cols = Lun–Sáb). Código de curso = valor de celda; 0 = libre.
-Conflicto = cualquier celda no-cero en ambas matrices. Freetime fuerza celdas a 0.
+`ScheduleGenerator` class. Represents schedules as 12×6 numpy matrices (rows = hours 7–18, cols = Mon–Sat). Course code = cell value; 0 = free. Conflict = any non-zero cell in both matrices. Freetime forces cells to 0.
 
 ### Tests
 
-`tests/test_database.py` **debe importarse antes** de `app.main` en cualquier test —
-fija `ENV=test` y hace override de `get_db` con StaticPool SQLite.
-Todos los fixtures deben usar `TestingSessionLocal` de ese módulo.
+`tests/test_database.py` **must be imported before** `app.main` in any test — it sets `ENV=test` and overrides `get_db` with SQLite StaticPool.
+All fixtures must use `TestingSessionLocal` from that module.
 
-### Variables de entorno clave
+### Key Environment Variables
 
-| Var | Default | Notas |
+| Var | Default | Notes |
 |---|---|---|
-| `ENV` | `local` | Controla engine DB + CORS + auto-create de tablas |
-| `DB_ENGINE` | `mysql` | `sqlite` para dev local |
-| `SECRET_KEY` | — | Requerido en producción para firmar JWT |
-| `ALGORITHM` | `HS256` | Algoritmo JWT |
-| `FRONTEND_URL` | `http://localhost:3000` | Origen CORS en entornos no-local |
-| `DB_SSL_CA` | `` (vacío) | Ruta al cert SSL MySQL; vacío = sin SSL |
+| `ENV` | `local` | Controls DB engine + CORS + auto-create tables |
+| `DB_ENGINE` | `mysql` | `sqlite` for local dev |
+| `SECRET_KEY` | — | Required in production to sign JWTs |
+| `ALGORITHM` | `HS256` | JWT algorithm |
+| `FRONTEND_URL` | `http://localhost:3000` | CORS origin in non-local environments |
+| `DB_SSL_CA` | `` (empty) | Path to MySQL SSL cert; empty = no SSL |
 
-## Principios de trabajo
+## Working Principles
 
-- Cambios pequeños, verificables y reversibles.
-- Simplicidad sobre inteligencia. Trade-offs explícitos.
-- Documentar decisiones de arquitectura en `docs/`.
-- Cambios de comportamiento pasan por un OpenSpec change (`openspec/changes/`)
-  antes de implementarse; los specs en `openspec/specs/` se actualizan al archivar.
+- Small, verifiable, and reversible changes.
+- Simplicity over cleverness. Explicit trade-offs.
+- Document architectural decisions in `docs/`.
+- Behavior changes go through an OpenSpec change (`openspec/changes/`) before being implemented; the specs in `openspec/specs/` are updated upon archiving.

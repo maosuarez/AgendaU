@@ -81,10 +81,10 @@ export function CommentSection({ courseId }: CommentSectionProps) {
         const data: CommentListResponse = await response.json()
         setCommentsData(data)
       } else {
-        setError("Error al cargar comentarios")
+        setError("Error loading comments")
       }
     } catch (err) {
-      setError("Error de conexión al cargar comentarios")
+      setError("Connection error while loading comments")
       console.error("Failed to fetch comments:", err)
     } finally {
       setLoading(false)
@@ -94,7 +94,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
   const handleAddComment = async () => {
     if (!newComment.trim()) return
     if (newComment.length > 500) {
-      setError("El comentario no puede exceder 500 caracteres")
+      setError("Comment cannot exceed 500 characters")
       return
     }
 
@@ -104,7 +104,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
       
       const token = localStorage.getItem("authToken")
       if (!token) {
-        setError("Debes iniciar sesión para comentar")
+        setError("You must be logged in to comment")
         return
       }
 
@@ -122,15 +122,15 @@ export function CommentSection({ courseId }: CommentSectionProps) {
 
       if (response.ok) {
         setNewComment("")
-        // Recargar primera página para ver el nuevo comentario
+        // Reload first page to view new comment
         setCurrentPage(1)
         await fetchComments(1)
       } else {
         const errorData = await response.json()
-        setError(errorData.detail || "Error al crear comentario")
+        setError(errorData.detail || "Error creating comment")
       }
     } catch (err) {
-      setError("Error de conexión al crear comentario")
+      setError("Connection error while creating comment")
       console.error("Failed to add comment:", err)
     } finally {
       setSubmitting(false)
@@ -138,12 +138,12 @@ export function CommentSection({ courseId }: CommentSectionProps) {
   }
 
   const handleDeleteComment = async (commentId: number) => {
-    if (!confirm("¿Eliminar este comentario?")) return
+    if (!confirm("Delete this comment?")) return
 
     try {
       const token = localStorage.getItem("authToken")
       if (!token) {
-        setError("Debes iniciar sesión para eliminar comentarios")
+        setError("You must be logged in to delete comments")
         return
       }
 
@@ -155,22 +155,22 @@ export function CommentSection({ courseId }: CommentSectionProps) {
       })
       
       if (response.ok) {
-        // Recargar la página actual
+        // Reload current page
         await fetchComments(currentPage)
       } else if (response.status === 403) {
-        setError("No tienes permiso para eliminar este comentario")
+        setError("You do not have permission to delete this comment")
       } else {
-        setError("Error al eliminar comentario")
+        setError("Error deleting comment")
       }
     } catch (err) {
-      setError("Error de conexión al eliminar comentario")
+      setError("Connection error while deleting comment")
       console.error("Failed to delete comment:", err)
     }
   }
 
   const handleEditComment = async (commentId: number) => {
     if (editContent.length > 500) {
-      setEditError("El comentario no puede exceder 500 caracteres")
+      setEditError("Comment cannot exceed 500 characters")
       return
     }
     if (!editContent.trim()) return
@@ -181,7 +181,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
 
       const token = localStorage.getItem("authToken")
       if (!token) {
-        setEditError("Debes iniciar sesión para editar comentarios")
+        setEditError("You must be logged in to edit comments")
         return
       }
 
@@ -206,12 +206,12 @@ export function CommentSection({ courseId }: CommentSectionProps) {
         setEditingId(null)
         setEditContent("")
       } else if (response.status === 403) {
-        setEditError("No tienes permiso para editar este comentario")
+        setEditError("You do not have permission to edit this comment")
       } else {
-        setEditError("Error al editar comentario")
+        setEditError("Error editing comment")
       }
     } catch (err) {
-      setEditError("Error de conexión al editar comentario")
+      setEditError("Connection error while editing comment")
       console.error("Failed to edit comment:", err)
     } finally {
       setEditSubmitting(false)
@@ -219,12 +219,12 @@ export function CommentSection({ courseId }: CommentSectionProps) {
   }
 
   const handleDeleteAllMyComments = async () => {
-    if (!confirm("¿Eliminar todos tus comentarios en todos los cursos? Esta acción no se puede deshacer.")) return
+    if (!confirm("Delete all your comments across all courses? This action cannot be undone.")) return
 
     try {
       const token = localStorage.getItem("authToken")
       if (!token) {
-        setError("Debes iniciar sesión para eliminar comentarios")
+        setError("You must be logged in to delete comments")
         return
       }
 
@@ -239,10 +239,10 @@ export function CommentSection({ courseId }: CommentSectionProps) {
         setCurrentPage(1)
         await fetchComments(1)
       } else {
-        setError("Error al eliminar los comentarios")
+        setError("Error deleting comments")
       }
     } catch (err) {
-      setError("Error de conexión al eliminar comentarios")
+      setError("Connection error while deleting comments")
       console.error("Failed to delete all comments:", err)
     }
   }
@@ -261,19 +261,19 @@ export function CommentSection({ courseId }: CommentSectionProps) {
       <div className="flex items-center justify-between">
         <h3 className="text-xl font-bold text-foreground flex items-center gap-2">
           <MessageSquare size={20} />
-          Comentarios
+          Comments
         </h3>
         <div className="flex items-center gap-3">
           {commentsData && (
             <span className="text-sm text-foreground/60">
-              {commentsData.total} {commentsData.total === 1 ? "comentario" : "comentarios"}
+              {commentsData.total} {commentsData.total === 1 ? "comment" : "comments"}
             </span>
           )}
           {currentUserId !== null && (
             <button
               onClick={handleDeleteAllMyComments}
-              title="Borrar todos mis comentarios"
-              aria-label="Borrar todos mis comentarios"
+              title="Delete all my comments"
+              aria-label="Delete all my comments"
               className="p-1.5 rounded-md text-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors"
             >
               <Eraser size={16} />
@@ -291,7 +291,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
       {/* Add Comment */}
       <div className="space-y-2">
         <Textarea
-          placeholder="Escribe un comentario... (máximo 500 caracteres)"
+          placeholder="Write a comment... (maximum 500 characters)"
           value={newComment}
           onChange={(e) => setNewComment(e.target.value)}
           maxLength={500}
@@ -299,7 +299,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
         />
         <div className="flex justify-between items-center">
           <span className="text-xs text-foreground/50">
-            {newComment.length}/500 caracteres
+            {newComment.length}/500 characters
           </span>
           <Button
             onClick={handleAddComment}
@@ -310,12 +310,12 @@ export function CommentSection({ courseId }: CommentSectionProps) {
             {submitting ? (
               <>
                 <Loader size={14} className="animate-spin" />
-                Enviando...
+                Sending...
               </>
             ) : (
               <>
                 <Send size={14} />
-                Comentar
+                Comment
               </>
             )}
           </Button>
@@ -330,8 +330,8 @@ export function CommentSection({ courseId }: CommentSectionProps) {
           </div>
         ) : comments.length === 0 ? (
           <div className="text-center text-foreground/60 text-sm py-8 px-4 bg-background/30 rounded-lg border border-dashed border-primary/20 space-y-1">
-            <p>No hay comentarios aún.</p>
-            <p>¡Sé el primero en comentar!</p>
+            <p>No comments yet.</p>
+            <p>Be the first to comment!</p>
           </div>
         ) : (
           comments.map((comment) => (
@@ -343,7 +343,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-primary text-sm">
-                      {comment.author_name || "Usuario"}
+                      {comment.author_name || "User"}
                     </span>
                     {comment.author_email && (
                       <span className="text-xs text-foreground/40">
@@ -352,7 +352,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
                     )}
                   </div>
                   <span className="text-foreground/40 text-xs">
-                    {new Date(comment.created_at).toLocaleString("es-ES", {
+                    {new Date(comment.created_at).toLocaleString("en-US", {
                       year: "numeric",
                       month: "long",
                       day: "numeric",
@@ -370,14 +370,14 @@ export function CommentSection({ courseId }: CommentSectionProps) {
                         setEditError("")
                       }}
                       className="text-primary/60 hover:bg-primary/10 p-1.5 rounded transition-colors"
-                      title="Editar comentario"
+                      title="Edit comment"
                     >
                       <Pencil size={14} />
                     </button>
                     <button
                       onClick={() => handleDeleteComment(comment.id)}
                       className="text-destructive hover:bg-destructive/10 p-1.5 rounded transition-colors"
-                      title="Eliminar comentario"
+                      title="Delete comment"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -397,7 +397,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
                   />
                   <div className="flex justify-between items-center">
                     <span className="text-xs text-foreground/50">
-                      {editContent.length}/500 caracteres
+                      {editContent.length}/500 characters
                     </span>
                     <div className="flex gap-2">
                       <Button
@@ -410,7 +410,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
                         variant="outline"
                         disabled={editSubmitting}
                       >
-                        Cancelar
+                        Cancel
                       </Button>
                       <Button
                         onClick={() => handleEditComment(comment.id)}
@@ -421,7 +421,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
                         {editSubmitting ? (
                           <Loader size={14} className="animate-spin" />
                         ) : (
-                          "Guardar"
+                          "Save"
                         )}
                       </Button>
                     </div>
@@ -441,7 +441,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
       {commentsData && totalPages > 1 && (
         <div className="flex items-center justify-between pt-3 border-t border-primary/20">
           <span className="text-xs text-foreground/60">
-            Página {currentPage} de {totalPages}
+            Page {currentPage} of {totalPages}
           </span>
           <div className="flex gap-2">
             <Button
@@ -452,7 +452,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
               className="gap-1"
             >
               <ChevronLeft size={14} />
-              Anterior
+              Previous
             </Button>
             <Button
               onClick={() => handlePageChange(currentPage + 1)}
@@ -461,7 +461,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
               variant="outline"
               className="gap-1"
             >
-              Siguiente
+              Next
               <ChevronRight size={14} />
             </Button>
           </div>

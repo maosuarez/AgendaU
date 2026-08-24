@@ -3,20 +3,20 @@ from typing import List, Optional, NamedTuple, Annotated
 
 from app.schemas.course_schedule import CourseScheduleCreate
 
-# Objeto unico para las actualizaciones
+# Constraints
 SUBJECT_MAX = 100
 TEACHER_MAX = 100
 SCHEDULES_MAX = 10
 
 
-# Objeto base de los cursos
+# Base course schema
 class CourseBase(BaseModel):
     subject: Annotated[str, Field(min_length=1, max_length=SUBJECT_MAX)]
     code: Annotated[int, Field(strict=True, gt=0)]
-    # Si quieres limitar el máximo del código (por ejemplo 6 dígitos), añade:
+    # To limit maximum code (for example 6 digits), add:
     # code: Annotated[int, Field(strict=True, gt=0, le=999999)]
 
-# Este es el objeto que recibe la solicitud de crear cursos
+# Schema for course creation requests
 class CourseCreate(CourseBase):
     teacher_name: Annotated[str, Field(min_length=1, max_length=TEACHER_MAX)]
     schedules: Annotated[
@@ -43,7 +43,7 @@ class CourseUpdate(BaseModel):
             self.teacher_name is None and
             self.schedules is None
         ):
-            raise ValueError("Debe enviar al menos un campo para actualizar.")
+            raise ValueError("At least one field must be provided for update.")
 
         return self
 
@@ -71,25 +71,25 @@ class ConfigDict(CourseBase):
         orm_mode = True
 
 class SubjectOption(BaseModel):
-    """Opción de materia para el selector"""
+    """Subject option for selector"""
     subject: str
-    count: int  # Cantidad de cursos disponibles
+    count: int  # Number of available courses
 
 class CodeOption(BaseModel):
-    """Opción de código filtrada por materia"""
+    """Code option filtered by subject"""
     code: int
     course_id: int
 
 class TeacherOption(BaseModel):
-    """Opción de profesor filtrado por materia"""
+    """Teacher option filtered by subject"""
     id: int
     full_name: str
 
 class TeacherNameSuggestion(BaseModel):
-    """Sugerencia de nombre de profesor para autocompletado"""
+    """Teacher name suggestion for autocomplete"""
     full_name: str
 
 class LocationSuggestion(BaseModel):
-    """Sugerencia de ubicación/salón para autocompletado"""
+    """Location/classroom suggestion for autocomplete"""
     location: str
 

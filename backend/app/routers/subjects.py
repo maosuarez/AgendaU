@@ -8,20 +8,20 @@ from app.schemas.course import CourseRowSubject
 from app.database import get_db
 
 
-# Prefijo de la ruta
+# Route prefix
 router = APIRouter(prefix="/subjects", tags=["Subjects"])
 
 # ------------------------------
-# Rutas
+# Routes
 # ------------------------------
 
-# Obtener todos los nombres de cursos
+# Get all subject names
 @router.get("")
 def get_all_subjects(db: Session = Depends(get_db)):
     subjects = db.query(Course.subject).distinct().all()
     return [s[0] for s in subjects]
 
-# Dado el nombre de una materia obtener los codigos y profesores asociados
+# Given a subject name, get associated codes and teachers
 @router.get("/{subject}/details")
 def get_subject_details(subject: str, db: Session = Depends(get_db)):
     try:    
@@ -38,7 +38,7 @@ def get_subject_details(subject: str, db: Session = Depends(get_db)):
         )
 
         if not rows:
-            raise HTTPException(404, "Materia no encontrada")
+            raise HTTPException(404, "Subject not found")
 
         codes = sorted({row.code for row in rows})
 
@@ -55,5 +55,5 @@ def get_subject_details(subject: str, db: Session = Depends(get_db)):
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(500, "Error interno del servidor")
+        raise HTTPException(500, "Internal server error")
 

@@ -55,7 +55,7 @@ export function CourseForm({ course, onSave, onCancel }: CourseFormProps) {
       if (!response.ok) throw new Error("Error saving course")
       onSave()
     } catch (err) {
-      setError("Error al guardar curso")
+      setError("Error saving course")
       console.error(err)
     } finally {
       setLoading(false)
@@ -72,10 +72,10 @@ export function CourseForm({ course, onSave, onCancel }: CourseFormProps) {
       )}
 
       <div>
-        <label className="text-sm font-medium text-foreground">Materia</label>
+        <label className="text-sm font-medium text-foreground">Course</label>
         <Input
           type="text"
-          placeholder="Ej: Cálculo I"
+          placeholder="e.g. Calculus I"
           value={formData.subject}
           onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
           className="bg-background border-primary/30 mt-1"
@@ -84,10 +84,10 @@ export function CourseForm({ course, onSave, onCancel }: CourseFormProps) {
       </div>
 
       <div>
-        <label className="text-sm font-medium text-foreground">Código</label>
+        <label className="text-sm font-medium text-foreground">Code</label>
         <Input
           type="text"
-          placeholder="Ej: MAT101"
+          placeholder="e.g. MAT101"
           value={formData.code}
           onChange={(e) => setFormData({ ...formData, code: e.target.value })}
           className="bg-background border-primary/30 mt-1"
@@ -96,10 +96,10 @@ export function CourseForm({ course, onSave, onCancel }: CourseFormProps) {
       </div>
 
       <div>
-        <label className="text-sm font-medium text-foreground">Profesor</label>
+        <label className="text-sm font-medium text-foreground">Professor</label>
         <Input
           type="text"
-          placeholder="Ej: Dr. Juan Pérez"
+          placeholder="e.g. Dr. John Doe"
           value={formData.teacher_name}
           onChange={(e) => setFormData({ ...formData, teacher_name: e.target.value })}
           className="bg-background border-primary/30 mt-1"
@@ -116,14 +116,14 @@ export function CourseForm({ course, onSave, onCancel }: CourseFormProps) {
           {loading ? (
             <>
               <Loader size={16} className="animate-spin mr-2" />
-              Guardando...
+              Saving...
             </>
           ) : (
-            "Guardar"
+            "Save"
           )}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel} className="flex-1 bg-transparent">
-          Cancelar
+          Cancel
         </Button>
       </div>
     </form>

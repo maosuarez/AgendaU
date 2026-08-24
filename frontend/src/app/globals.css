@@ -6,41 +6,41 @@
 /* ============================================================
    LIGHT THEME (DEFAULT)
 
-   Principios:
-   - Superficies cálidas, no papel blanco puro (reduce fatiga ocular)
-   - Texto oscuro sobre fondo claro: mínimo 4.5:1 WCAG AA
-   - Índigo como color primario: profesional, académico, legible
+   Principles:
+   - Warm surfaces, not pure paper white (reduces eye strain)
+   - Dark text on light background: minimum 4.5:1 WCAG AA
+   - Indigo as primary color: professional, academic, readable
    ============================================================ */
 :root {
-  /* Superficies */
+  /* Surfaces */
   --background:             #FAFAFA;   /* warm off-white */
-  --foreground:             #111827;   /* gray-900 — 16.1:1 sobre bg ✓ */
+  --foreground:             #111827;   /* gray-900 — 16.1:1 on bg ✓ */
   --card:                   #FFFFFF;
   --card-foreground:        #111827;
   --popover:                #FFFFFF;
   --popover-foreground:     #111827;
 
-  /* Marca — Índigo (profesional, académico) */
-  --primary:                #4F46E5;   /* indigo-600 — 7.0:1 sobre blanco ✓ */
+  /* Brand — Indigo (professional, academic) */
+  --primary:                #4F46E5;   /* indigo-600 — 7.0:1 on white ✓ */
   --primary-foreground:     #FFFFFF;
 
-  /* Secundario — superficie tonal suave */
+  /* Secondary — soft tonal surface */
   --secondary:              #EEF2FF;   /* indigo-50 */
-  --secondary-foreground:   #312E81;   /* indigo-900 — 11:1 sobre indigo-50 ✓ */
+  --secondary-foreground:   #312E81;   /* indigo-900 — 11:1 on indigo-50 ✓ */
 
-  /* Apagado */
+  /* Muted */
   --muted:                  #F3F4F6;   /* gray-100 */
-  --muted-foreground:       #6B7280;   /* gray-500 — 4.6:1 sobre blanco ✓ */
+  --muted-foreground:       #6B7280;   /* gray-500 — 4.6:1 on white ✓ */
 
-  /* Acento — Esmeralda (afirmativo, éxito) */
+  /* Accent — Emerald (affirmative, success) */
   --accent:                 #F0FDF4;   /* emerald-50 */
-  --accent-foreground:      #14532D;   /* emerald-900 — 12:1 sobre emerald-50 ✓ */
+  --accent-foreground:      #14532D;   /* emerald-900 — 12:1 on emerald-50 ✓ */
 
-  /* Destructivo */
-  --destructive:            #DC2626;   /* red-600 — 5.9:1 sobre blanco ✓ */
+  /* Destructive */
+  --destructive:            #DC2626;   /* red-600 — 5.9:1 on white ✓ */
   --destructive-foreground: #FFFFFF;
 
-  /* Estructural */
+  /* Structural */
   --border:                 #E5E7EB;   /* gray-200 */
   --input:                  #FFFFFF;
   --ring:                   #4F46E5;
@@ -52,7 +52,7 @@
   --chart-4:                #D97706;
   --chart-5:                #DC2626;
 
-  /* Forma y ritmo */
+  /* Shape and rhythm */
   --radius:                 0.5rem;
   --spacing-unit:           1rem;
   --base-font-size:         16px;
@@ -72,32 +72,32 @@
 /* ============================================================
    DARK THEME
 
-   Principios:
-   - Superficies Slate (no negro puro ni azul marino eléctrico)
-   - Índigo claro como primario — accesible sobre fondos oscuros
-   - Nunca texto con opacidad < 70% en modo oscuro
+   Principles:
+   - Slate surfaces (not pure black or electric navy)
+   - Light indigo as primary — accessible on dark backgrounds
+   - Never text with opacity < 70% in dark mode
    ============================================================ */
 .dark {
   --background:             #0F172A;   /* slate-900 */
-  --foreground:             #F1F5F9;   /* slate-100 — 15:1 sobre bg ✓ */
+  --foreground:             #F1F5F9;   /* slate-100 — 15:1 on bg ✓ */
   --card:                   #1E293B;   /* slate-800 */
   --card-foreground:        #F1F5F9;
   --popover:                #1E293B;
   --popover-foreground:     #F1F5F9;
 
-  --primary:                #818CF8;   /* indigo-400 — 6.4:1 sobre slate-900 ✓ */
+  --primary:                #818CF8;   /* indigo-400 — 6.4:1 on slate-900 ✓ */
   --primary-foreground:     #1E1B4B;
 
   --secondary:              #1E293B;
-  --secondary-foreground:   #CBD5E1;   /* slate-300 — 8.4:1 sobre slate-800 ✓ */
+  --secondary-foreground:   #CBD5E1;   /* slate-300 — 8.4:1 on slate-800 ✓ */
 
   --muted:                  #1E293B;
-  --muted-foreground:       #94A3B8;   /* slate-400 — 4.7:1 sobre slate-900 ✓ */
+  --muted-foreground:       #94A3B8;   /* slate-400 — 4.7:1 on slate-900 ✓ */
 
   --accent:                 #1E293B;
-  --accent-foreground:      #34D399;   /* emerald-400 — 8.8:1 sobre slate-800 ✓ */
+  --accent-foreground:      #34D399;   /* emerald-400 — 8.8:1 on slate-800 ✓ */
 
-  --destructive:            #F87171;   /* red-400 — 5.3:1 sobre slate-900 ✓ */
+  --destructive:            #F87171;   /* red-400 — 5.3:1 on slate-900 ✓ */
   --destructive-foreground: #450A0A;
 
   --border:                 #334155;   /* slate-700 */
@@ -121,7 +121,7 @@
 }
 
 /* ============================================================
-   ALTO CONTRASTE — tema real, no solo filter
+   HIGH CONTRAST — real theme, not just a filter
    ============================================================ */
 .high-contrast {
   --background:             #000000;
@@ -131,7 +131,7 @@
   --popover:                #0A0A0A;
   --popover-foreground:     #FFFFFF;
 
-  --primary:                #FFFF00;   /* Amarillo — máximo contraste sobre negro */
+  --primary:                #FFFF00;   /* Yellow — maximum contrast on black */
   --primary-foreground:     #000000;
 
   --secondary:              #1A1A1A;
@@ -219,7 +219,7 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Focus visible — siempre visible, nunca outline: none */
+  /* Focus visible — always visible, never outline: none */
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -235,7 +235,7 @@
 }
 
 /* ============================================================
-   MOTION — respeta preferencias del sistema SIEMPRE
+   MOTION — ALWAYS respects system preferences
    ============================================================ */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -247,10 +247,10 @@
 }
 
 /* ============================================================
-   UTILIDADES — con propósito, no decorativas
+   UTILITIES — purposeful, not decorative
    ============================================================ */
 
-/* Elevación semántica: sombra sutil en luz, borde en oscuro */
+/* Semantic elevation: subtle shadow in light, border in dark */
 .surface-elevated {
   box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.06);
 }
@@ -259,7 +259,7 @@
   border-color: var(--border);
 }
 
-/* Skeleton loader — para estados de carga */
+/* Skeleton loader — for loading states */
 .skeleton {
   background: linear-gradient(
     90deg,
