@@ -102,10 +102,8 @@ const DAY_DISPLAY_MAP: Record<string, string> = {
   Monday: "Monday",
   Tuesday: "Tuesday",
   Wednesday: "Wednesday",
-  Wednesday: "Wednesday",
   Thursday: "Thursday",
   Friday: "Friday",
-  Saturday: "Saturday",
   Saturday: "Saturday",
 }
 

@@ -33,16 +33,16 @@ export function Navbar() {
           <Link
             href={user ? "/dashboard" : "/"}
             className="flex items-center gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
-            aria-label="ScheduleMaster — go to home"
+            aria-label="AgendaU — go to home"
           >
             <div
               className="w-8 h-8 bg-primary rounded-md flex items-center justify-center text-primary-foreground font-bold text-sm select-none"
               aria-hidden="true"
             >
-              S
+              A
             </div>
             <span className="font-semibold text-base text-foreground group-hover:text-primary transition-colors">
-              ScheduleMaster
+              AgendaU
             </span>
           </Link>
 

@@ -328,7 +328,7 @@ export function ScheduleGenerator() {
 
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Schedule Generator</h1>
+        <h1 className="text-2xl font-semibold text-foreground">AgendaU</h1>
         <p className="text-muted-foreground mt-1">
           Add your courses and block the hours when you don&apos;t want to have class.
         </p>

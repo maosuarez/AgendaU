@@ -8,7 +8,7 @@ const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "Schedule Master - Schedule Generator",
+  title: "AgendaU",
   description: "Generate your perfectly optimized schedule",
   generator: "v0.app",
   icons: {
