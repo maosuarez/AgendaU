@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useSettings } from '@/app/settings-context'
+import type { ColorScheme } from '@/types/settings'
 import { COLOR_SCHEMES } from '@/config/color-schemes'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -88,7 +89,7 @@ export default function SettingsPage() {
                   key={key}
                   role="radio"
                   aria-checked={isSelected}
-                  onClick={() => updateSettings({ colorScheme: key as any })}
+                  onClick={() => updateSettings({ colorScheme: key as ColorScheme })}
                   className={`
                     relative p-4 rounded-lg border-2 text-left transition-all
                     ${isSelected

@@ -6,7 +6,7 @@ import { AlertCircle, Plus, X, Loader, Edit2, Check } from "lucide-react"
 import { MultiSelect } from "@/components/multi-select"
 import { SubjectSearch } from "@/components/subject-search"
 import { getApiUrl } from "@/lib/api-client"
-import { ScheduleDisplay } from "@/components/schedule-display"
+import { ScheduleDisplay, type ScheduleResponse } from "@/components/schedule-display"
 
 interface CoursePreference {
   id: string
@@ -21,6 +21,46 @@ interface FreeTime {
   [key: string]: number[]
 }
 
+interface SelectionDraft {
+  courses: CoursePreference[]
+  freeTime: FreeTime
+}
+
+// Request shape of /generate-schedules: subject -> chosen professors and codes
+type PreferencesPayload = Record<string, { profesores: string[]; codes: number[] }>
+
+// Restore the selection draft (courses + free hours) saved by a previous session.
+// Safe to read localStorage here: this component only renders client-side, behind ProtectedRoute.
+function loadSelectionDraft(): SelectionDraft {
+  try {
+    const draft = localStorage.getItem("scheduleDraft_v2")
+    if (draft) {
+      const parsed = JSON.parse(draft)
+      if (parsed && Array.isArray(parsed.courses) && parsed.courses.length > 0) {
+        const freeTime = parsed.freeTime && typeof parsed.freeTime === "object" ? parsed.freeTime : {}
+        return { courses: parsed.courses, freeTime }
+      }
+    }
+  } catch {
+    localStorage.removeItem("scheduleDraft_v2")
+  }
+  return { courses: [{ id: Date.now().toString(), subject: "", teachers: [], codes: [] }], freeTime: {} }
+}
+
+// Restore the schedules generated in the previous session, if any (shown as a banner)
+function loadSavedSchedulesBanner(): ScheduleResponse[] | null {
+  try {
+    const saved = localStorage.getItem("lastGeneratedSchedules_v2")
+    if (saved) {
+      const parsed = JSON.parse(saved)
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+    }
+  } catch {
+    localStorage.removeItem("lastGeneratedSchedules_v2")
+  }
+  return null
+}
+
 const DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 const DAY_LABELS: { [key: string]: string } = {
   monday: "Monday",
@@ -32,34 +72,17 @@ const DAY_LABELS: { [key: string]: string } = {
 }
 
 export function ScheduleGenerator() {
-  const [courses, setCourses] = useState<CoursePreference[]>([])
-  const [freeTime, setFreeTime] = useState<FreeTime>({})
+  const [initialDraft] = useState(loadSelectionDraft)
+  const [courses, setCourses] = useState<CoursePreference[]>(initialDraft.courses)
+  const [freeTime, setFreeTime] = useState<FreeTime>(initialDraft.freeTime)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
-  const [generatedSchedules, setGeneratedSchedules] = useState<any[]>([])
+  const [generatedSchedules, setGeneratedSchedules] = useState<ScheduleResponse[]>([])
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null)
   const [showingScheduleDisplay, setShowingScheduleDisplay] = useState(false)
-  const [savedSchedulesBanner, setSavedSchedulesBanner] = useState<any[] | null>(null)
-
-  // Restore selection draft (courses + free hours) from previous session.
-  useEffect(() => {
-    try {
-      const draft = localStorage.getItem("scheduleDraft_v2")
-      if (draft) {
-        const parsed = JSON.parse(draft)
-        if (parsed && Array.isArray(parsed.courses) && parsed.courses.length > 0) {
-          setCourses(parsed.courses)
-          if (parsed.freeTime && typeof parsed.freeTime === "object") {
-            setFreeTime(parsed.freeTime)
-          }
-          return
-        }
-      }
-    } catch {
-      localStorage.removeItem("scheduleDraft_v2")
-    }
-    setCourses([{ id: Date.now().toString(), subject: "", teachers: [], codes: [] }])
-  }, [])
+  const [savedSchedulesBanner, setSavedSchedulesBanner] = useState<ScheduleResponse[] | null>(
+    loadSavedSchedulesBanner
+  )
 
   // Persist selection draft whenever it changes.
   useEffect(() => {
@@ -71,22 +94,6 @@ export function ScheduleGenerator() {
       // Silently ignore write errors (e.g. private mode / quota exceeded)
     }
   }, [courses, freeTime])
-
-  useEffect(() => {
-    if (!showingScheduleDisplay) {
-      try {
-        const saved = localStorage.getItem("lastGeneratedSchedules_v2")
-        if (saved) {
-          const parsed = JSON.parse(saved)
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setSavedSchedulesBanner(parsed)
-          }
-        }
-      } catch {
-        localStorage.removeItem("lastGeneratedSchedules_v2")
-      }
-    }
-  }, [])
 
   useEffect(() => {
     if (generatedSchedules.length > 0) {
@@ -165,7 +172,7 @@ export function ScheduleGenerator() {
     if (editingCourseId === id) setEditingCourseId(null)
   }
 
-  const updateCourse = (id: string, field: string, value: any) => {
+  const updateCourse = (id: string, field: string, value: string | (string | number)[]) => {
     setCourses(courses.map((c) => c.id === id ? { ...c, [field]: value } : c))
   }
 
@@ -192,7 +199,7 @@ export function ScheduleGenerator() {
             }
           }
           return acc
-        }, {} as Record<string, any>),
+        }, {} as PreferencesPayload),
         freetime: freeTime,
       }
 
@@ -241,7 +248,7 @@ export function ScheduleGenerator() {
             }
           }
           return acc
-        }, {} as Record<string, any>),
+        }, {} as PreferencesPayload),
         freetime: freeTime,
       }
 

@@ -29,16 +29,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  useEffect(() => {
-    const token = localStorage.getItem("authToken")
-    if (token) {
-      checkAuth()
-    } else {
-      setIsLoading(false)
-    }
-  }, [])
-
   const checkAuth = async () => {
+    if (!localStorage.getItem("authToken")) {
+      setIsLoading(false)
+      return
+    }
     try {
       const response = await fetch(getApiUrl("/auth/profile"), {
         headers: {
@@ -59,6 +54,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
   
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- session check on mount; also ends loading immediately when there is no token (nothing external to wait for)
+    checkAuth()
+  }, [])
+
   const login = async (email: string, password: string) => {
     const response = await fetch(getApiUrl("/auth/login"), {
       method: "POST",

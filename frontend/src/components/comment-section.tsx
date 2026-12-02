@@ -41,14 +41,6 @@ export function CommentSection({ courseId }: CommentSectionProps) {
   const [editSubmitting, setEditSubmitting] = useState(false)
   const pageSize = 10
 
-  useEffect(() => {
-    fetchComments(currentPage)
-  }, [courseId, currentPage])
-
-  useEffect(() => {
-    fetchCurrentUser()
-  }, [])
-
   const fetchCurrentUser = async () => {
     try {
       const token = localStorage.getItem("authToken")
@@ -68,15 +60,14 @@ export function CommentSection({ courseId }: CommentSectionProps) {
     }
   }
 
-  const fetchComments = async (page: number) => {
+  // Fetch without setting loading/error synchronously, so it is safe to call from an effect
+  // (loading starts as true; page changes set it in handlePageChange).
+  const loadComments = async (page: number) => {
     try {
-      setLoading(true)
-      setError("")
-      
       const response = await fetch(
         getApiUrl(`/comments/?course_id=${courseId}&page=${page}&page_size=${pageSize}`)
       )
-      
+
       if (response.ok) {
         const data: CommentListResponse = await response.json()
         setCommentsData(data)
@@ -90,6 +81,25 @@ export function CommentSection({ courseId }: CommentSectionProps) {
       setLoading(false)
     }
   }
+
+  // Reload with spinner and cleared error (after post/delete)
+  const fetchComments = async (page: number) => {
+    setLoading(true)
+    setError("")
+    await loadComments(page)
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch for the current course/page; setState only runs after the awaited request
+    loadComments(currentPage)
+    // loadComments is recreated every render; re-fetch only when the course or page changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId, currentPage])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- profile fetch on mount; setState only runs after the awaited request
+    fetchCurrentUser()
+  }, [])
 
   const handleAddComment = async () => {
     if (!newComment.trim()) return
@@ -249,6 +259,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
 
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && commentsData && newPage <= Math.ceil(commentsData.total / pageSize)) {
+      setLoading(true)
       setCurrentPage(newPage)
     }
   }

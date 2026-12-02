@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/app/auth-context"
-import { getApiUrl } from "@/lib/api-client"
+import { getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { Navbar } from "@/components/navbar"
 import { ProtectedRoute } from "@/components/protected-route"
 import { Button } from "@/components/ui/button"
@@ -31,28 +31,36 @@ export default function AdminUsersPage() {
     }
   }, [user, router])
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true)
-    setError("")
+  // Fetch without touching loading/error state synchronously, so it is safe to call from an effect
+  // (loading starts as true and error as "" on mount).
+  const loadUsers = useCallback(async () => {
     try {
       const response = await fetch(getApiUrl("/auth/users"), {
         headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
       })
       if (!response.ok) throw new Error("Error loading users")
-      const data = await response.json()
+      const data: UserItem[] = await response.json()
       setUsers(data)
-    } catch (err: any) {
-      setError(err.message || "Error loading users")
+    } catch (err) {
+      setError(getErrorMessage(err, "Error loading users"))
     } finally {
       setLoading(false)
     }
   }, [])
 
+  // Refresh after a mutation: show the spinner and clear previous errors first
+  const fetchUsers = async () => {
+    setLoading(true)
+    setError("")
+    await loadUsers()
+  }
+
   useEffect(() => {
     if (user?.role === "creator") {
-      fetchUsers()
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data fetch; setState only runs after the awaited request
+      loadUsers()
     }
-  }, [user, fetchUsers])
+  }, [user, loadUsers])
 
   const handleToggleRole = async (targetUser: UserItem) => {
     const newRole = targetUser.role === "viewer" ? "creator" : "viewer"
@@ -72,8 +80,8 @@ export default function AdminUsersPage() {
         throw new Error(err.detail || "Error changing role")
       }
       await fetchUsers()
-    } catch (err: any) {
-      setError(err.message || "Error changing role")
+    } catch (err) {
+      setError(getErrorMessage(err, "Error changing role"))
     } finally {
       setActionLoading(null)
     }
@@ -93,8 +101,8 @@ export default function AdminUsersPage() {
         throw new Error(err.detail || "Error deleting user")
       }
       await fetchUsers()
-    } catch (err: any) {
-      setError(err.message || "Error deleting user")
+    } catch (err) {
+      setError(getErrorMessage(err, "Error deleting user"))
     } finally {
       setActionLoading(null)
     }

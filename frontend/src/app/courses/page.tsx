@@ -67,6 +67,38 @@ export default function CoursesPage() {
   } | null>(null)
   const [bulkParseError, setBulkParseError] = useState("")
 
+  // Fetch without setting loading/error synchronously, so it is safe to call from an effect
+  // (loading starts as true and error as "" on mount).
+  const loadCourses = async () => {
+    try {
+      const response = await fetch(getApiUrl("/courses/all"))
+      if (response.ok) {
+        const data = await response.json()
+        setCourses(data)
+      } else {
+        setError("Error loading courses")
+      }
+    } catch (err) {
+      setError("Connection error while loading courses")
+      console.error(err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Reload with spinner and cleared error (after create/edit/delete/import)
+  const fetchCourses = async () => {
+    setLoading(true)
+    setError("")
+    await loadCourses()
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data fetch; setState only runs after the awaited request
+    loadCourses()
+    // loadCourses is recreated every render; fetch only once on mount
+  }, [])
+
   const handleBulkImport = async () => {
     setBulkParseError("")
     setBulkResult(null)
@@ -107,29 +139,6 @@ export default function CoursesPage() {
       setBulkParseError("Connection error while importing courses.")
     } finally {
       setBulkLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    fetchCourses()
-  }, [])
-
-  const fetchCourses = async () => {
-    try {
-      setLoading(true)
-      setError("")
-      const response = await fetch(getApiUrl("/courses/all"))
-      if (response.ok) {
-        const data = await response.json()
-        setCourses(data)
-      } else {
-        setError("Error loading courses")
-      }
-    } catch (err) {
-      setError("Connection error while loading courses")
-      console.error(err)
-    } finally {
-      setLoading(false)
     }
   }
 
