@@ -68,8 +68,9 @@ This document details all technologies, libraries, and tools used across the pro
 | Library | Usage |
 |---|---|
 | **SQLAlchemy** | SQL ORM (maps models to tables, type-safe queries) |
-| **PyMySQL** | Pure Python MySQL driver (mysqlclient alternative) |
-| **sqlite3** | SQLite driver (included in Python stdlib) |
+| **psycopg 3** (`psycopg[binary]`) | PostgreSQL driver (Supabase in production, Postgres container in local Docker) |
+| **sqlite3** | SQLite driver (included in Python stdlib; tests and `uvicorn` without Docker) |
+| **Alembic** | Schema migrations for the Supabase production database |
 
 ### Validation
 
@@ -116,22 +117,21 @@ This document details all technologies, libraries, and tools used across the pro
 | Tool | Version | Usage |
 |---|---|---|
 | **Docker** | 20+ | Containerization (service isolation) |
-| **Docker Compose** | 2+ | Service orchestration (frontend + backend + DB) |
+| **Docker Compose** | 2+ | Local stack: frontend + backend + `postgres:17-alpine`, zero-config (no `.env`) |
 
 ### Production
 
 | Service | Usage |
 |---|---|
-| **Azure App Service** | Application hosting (frontend + backend) |
-| **Azure Database for MySQL** | Fully managed MySQL database |
-| **SSL/TLS** | Baltimore Cyber Trust certificate (Azure CA) |
+| **Vercel** | Hosting: frontend and backend as two services (`vercel.json`); the backend runs as a serverless FastAPI function under `/backend` |
+| **Supabase** | Managed PostgreSQL, reached through the Supavisor transaction pooler (port 6543); SSL by default, no custom CA |
 
 ### Versioning
 
 | Tool | Usage |
 |---|---|
 | **Git** | Distributed version control |
-| **GitHub** | Remote repository and CI/CD (when configured) |
+| **GitHub** | Remote repository; GitHub Actions (`.github/workflows/tests.yml`) runs backend tests and frontend lint |
 
 ---
 
@@ -158,14 +158,14 @@ backend/
 │   ├── schemas/            # Pydantic schemas
 │   ├── routers/            # FastAPI endpoints
 │   ├── auth.py             # JWT, auth dependencies
-│   ├── database.py         # DB configuration (SQLite/MySQL)
+│   ├── database.py         # Engine selection (SQLite / Postgres)
 │   ├── config.py           # Settings, environment variables
-│   ├── main.py             # FastAPI application
-│   └── exceptions.py       # Custom exceptions
+│   └── main.py             # FastAPI application, auth-mode guard, local seeding
+├── alembic/                # Migrations for the Supabase production schema
+├── scripts/                # One-off scripts (legacy MySQL -> Supabase ETL)
 ├── tests/                  # Test suite
-├── requirements.txt        # pip dependencies
-├── pytest.ini              # pytest configuration
-└── .env.example            # Environment variables template
+├── entrypoint.sh           # Docker entrypoint (create_all, then uvicorn)
+└── requirements.txt        # pip dependencies
 ```
 
 ---
@@ -175,7 +175,7 @@ backend/
 ### Frontend (build-time)
 
 ```bash
-NEXT_PUBLIC_API_URL=http://localhost:8000  # Backend URL (inlined into JS)
+NEXT_PUBLIC_API_URL=                       # Empty = use the /backend proxy (Docker and Vercel)
 ```
 
 **Note**: `NEXT_PUBLIC_*` is compiled into the JavaScript bundle. The client browser uses it directly. Do not use Docker service names.
@@ -184,13 +184,11 @@ NEXT_PUBLIC_API_URL=http://localhost:8000  # Backend URL (inlined into JS)
 
 ```bash
 ENV=local                              # local | test | production
-DB_ENGINE=sqlite                       # sqlite | mysql
+DB_ENGINE=sqlite                       # sqlite (default) | postgres
 SQLITE_PATH=./data/dev.db              # Path to SQLite file
-DB_USER=root                           # MySQL credential
-DB_PASS=password                       # MySQL credential
-DB_HOST=localhost                      # MySQL host
-DB_PORT=3306                           # MySQL port
-DB_NAME=schedule_db                    # MySQL DB
+DATABASE_URL=                          # Postgres URL when DB_ENGINE=postgres (Supabase pooler in prod)
+MIGRATION_DATABASE_URL=                # Direct/session Postgres URL, only for Alembic
+AUTH_DISABLED=                         # "true" only for local Docker no-auth mode; never in prod
 SECRET_KEY=your-secret-key-here        # JWT signing (required in prod)
 ALGORITHM=HS256                        # JWT algorithm
 FRONTEND_URL=http://localhost:3000     # CORS origin
@@ -217,7 +215,7 @@ FRONTEND_URL=http://localhost:3000     # CORS origin
 ### Why SQLAlchemy
 
 - **Type-safe ORM**: Compile-time query validation (with mypy)
-- **Multi-DB**: Same code supports SQLite, MySQL, PostgreSQL
+- **Multi-DB**: Same models run on SQLite (tests, bare `uvicorn`) and PostgreSQL (local Docker, Supabase)
 - **Automatic Relationships**: Eager loading, controlled lazy loading
 
 ### Why NumPy for Schedules
@@ -257,7 +255,7 @@ FRONTEND_URL=http://localhost:3000     # CORS origin
 
 | Alternative | Why Not |
 |---|---|
-| **PostgreSQL** | Overkill; MySQL or SQLite are sufficient |
+| **MySQL** | Used in production until 2026 (Azure). Replaced by Supabase Postgres because Vercel's serverless functions need a database with a serverless-friendly pooler |
 | **MongoDB** | Complex relationships; SQL is a better fit |
 | **Prisma ORM** | TypeScript/Node; backend is Python |
 
@@ -268,12 +266,10 @@ FRONTEND_URL=http://localhost:3000     # CORS origin
 ### Future Improvements
 
 1. **Frontend Testing**: Add Jest + React Testing Library
-2. **DB Migrations**: Implement Alembic for schema versioning
-3. **Rate Limiting**: Add middleware in FastAPI
-4. **Caching**: Redis for frequent searches
-5. **CI/CD**: GitHub Actions for automated tests
-6. **Monitoring**: Sentry for production errors
-7. **Centralized Logging**: ELK stack or Azure Monitor
+2. **Rate Limiting**: Add middleware in FastAPI
+3. **Caching**: Redis for frequent searches
+4. **Monitoring**: Sentry for production errors
+5. **Centralized Logging**: Vercel log drains or a hosted log service
 
 ### Pending Decisions
 

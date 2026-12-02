@@ -90,7 +90,7 @@ creacion-horarios/
 │   │   │   └── health.py           # /health, /health-db
 │   │   │
 │   │   ├── auth.py                 # JWT (create, verify), dependencies
-│   │   ├── database.py             # Engine selection (SQLite/MySQL), SessionLocal, get_db
+│   │   ├── database.py             # Engine selection (SQLite/Postgres), SessionLocal, get_db
 │   │   ├── config.py               # Environment variables + Settings
 │   │   ├── main.py                 # FastAPI app, CORS, lifespan (create tables)
 │   │   └── exceptions.py           # Custom exceptions
@@ -107,8 +107,9 @@ creacion-horarios/
 │   ├── pytest.ini                  # pytest configuration
 │   └── .env.example                # Environment variables (template)
 │
-├── docker-compose.yml              # Production: frontend + backend + MySQL
-├── docker-compose.dev.yml          # Dev override: SQLite, hot-reload
+├── docker-compose.yml              # Local stack: frontend + backend + Postgres (no .env, no-auth by default)
+├── docker-compose.dev.yml          # Dev override: hot-reload on the same Postgres stack
+├── vercel.json                     # Production: frontend + backend services on Vercel (DB on Supabase)
 ├── Dockerfile (frontend)           # Next.js build
 ├── Dockerfile (backend)            # FastAPI build
 ├── AGENTS.md                       # Project instructions (canonical source)
@@ -161,7 +162,7 @@ creacion-horarios/
 │        ↓                                                          │
 │  SQLAlchemy ORM ← Models (Profile, Course, Teacher, etc.)      │
 │        ↓                                                          │
-│  Database (SQLite dev / MySQL prod)                            │
+│  Database (SQLite tests / Postgres: Docker local, Supabase prod)│
 │                                                                   │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -224,8 +225,11 @@ creacion-horarios/
 ### 3. JWT in localStorage (Frontend)
 **Why**: Simplicity, no session backend. Requires care with XSS (httpOnly does not apply to a pure SPA).
 
-### 4. SQLite for Development
-**Why**: Zero external dependencies, fast iteration, inline transactions. MySQL for production ensures scale.
+### 4. SQLite for Tests, Postgres Everywhere Else
+**Why**: Tests use in-memory SQLite for speed and isolation. Local Docker runs the same Postgres engine as production (Supabase), so behavior such as `ILIKE` and enums matches. Production moved from Azure MySQL to Supabase because Vercel's serverless functions need a pooler-friendly managed database (`NullPool` in the app, Supavisor transaction pooler underneath).
+
+### 4b. Two Run Modes (Local Docker vs Hosted)
+**Why**: Trying the schedule generator locally should need no configuration. `docker compose up --build` starts with `AUTH_DISABLED=true`, where every request acts as one local creator. With `AUTH_DISABLED=false` and `ENV=local`, an empty DB gets `admin` / `admin` with a forced password change on first login. A startup guard refuses no-auth mode outside `ENV=local` or against Supabase, so the hosted deployment cannot run without auth.
 
 ### 5. NumPy Matrix for Schedules
 **Why**: Fast conflict computation, clear linear representation (12 hours × 6 days).

@@ -25,8 +25,7 @@ context: |
   in frontend localStorage, manually attached as Bearer header — no cookies,
   no session library.
 
-  Conventions: code comments and documentation in English; schedule data (days)
-  in Spanish without accents (Lunes, Miercoles) in the database; small,
+  Conventions: code comments and documentation in English; schedule days stored in English (Monday...Saturday) in the database; small,
   reversible commits and PRs; simplicity over cleverness with explicit
   trade-offs; behavioral changes go through an OpenSpec change before
   implementation.

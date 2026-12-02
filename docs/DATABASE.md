@@ -86,7 +86,7 @@ Table `course_schedules`. Represents schedule time blocks for a course.
 |---|---|---|---|---|---|
 | id | Integer | PRIMARY KEY | No | Auto | Unique block ID |
 | course_id | Integer | FOREIGN KEY | Yes | NULL | Reference to the course |
-| day | String(20) | — | No | — | Day of the week (Spanish without accents: Lunes, Martes, Miercoles, Jueves, Viernes, Sabado) |
+| day | String(20) | — | No | — | Day of the week in English: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday |
 | start_time | Time | — | No | — | Start time (HH:MM, range 07:00–19:00) |
 | end_time | Time | — | No | — | End time (HH:MM, range 08:00–19:00) |
 
@@ -95,7 +95,7 @@ Table `course_schedules`. Represents schedule time blocks for a course.
 - `end_time` > `start_time`
 - `start_time` in range [07:00, 18:00]
 - `end_time` in range [08:00, 19:00]
-- `day` in valid list (`Lunes`, `Martes`, `Miercoles`, `Jueves`, `Viernes`, `Sabado`)
+- `day` in valid list (`Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`)
 
 **Special Validation**: When creating or updating a course, it validates that the teacher does not have overlapping schedules across their other courses (e.g., Dr. García cannot have two classes at 8:00 AM).
 
@@ -124,14 +124,15 @@ Table `comments`. User feedback on courses/teachers.
 
 ### Schedule Language
 
-**Days in Database**: Spanish without accents
-- Valid: `Lunes`, `Martes`, `Miercoles`, `Jueves`, `Viernes`, `Sabado`
-- NOT valid: `lunes`, `miércoles`, `Lun`, etc.
+**Days in Database**: English, capitalized
+- Valid: `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`
+- Course create/update (`/courses`, bulk import) rejects any other value
 
-**Days in API (schedule generation)**: Accepts both English and Spanish
-- English: `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`
-- Spanish: `lunes`, `martes`, `miercoles`, `jueves`, `viernes`, `sabado`, `domingo`
-- Internally normalized to Spanish for DB storage
+**Days in schedule generation**: the generator's day-to-column mapping
+(`day_to_index` in `app/routers/schedule.py`) is case-insensitive and also
+accepts the legacy Spanish names (`lunes`, `miercoles`/`miércoles`, `sabado`/`sábado`, ...),
+so older rows still generate correctly. The production data was rewritten to
+English on 2026-12-02.
 
 ### Schedule Matrix
 
@@ -144,7 +145,7 @@ Internal representation (NumPy) during generation:
 
 Representation in API response:
 - **Format**: Array of strings (codes are converted to string)
-- **Labels**: `hour_labels` (e.g., "7-8", "8-9") and `day_labels` (e.g., "Lunes", "Martes")
+- **Labels**: `hour_labels` (e.g., "7-8", "8-9") and `day_labels` (e.g., "Monday", "Tuesday")
 
 ### Timestamps
 
@@ -157,13 +158,21 @@ All tables with `created_at` use:
 
 ## Database Selection
 
-The backend supports multiple configurable engines in `app/database.py` (evaluated at import-time):
+The backend supports two engines in `app/database.py` (evaluated at import-time).
+Any other `DB_ENGINE` value fails at startup.
+
+| Context | Engine | How |
+|---|---|---|
+| Tests | SQLite in-memory | `ENV=test` (always, ignores `DB_ENGINE`) |
+| `uvicorn` without Docker | SQLite file | `DB_ENGINE=sqlite` (the default) |
+| Local Docker | Postgres 17 container | `DB_ENGINE=postgres`, `DATABASE_URL=postgresql://agendau@db:5432/agendau` (set by `docker-compose.yml`) |
+| Production (Vercel) | Supabase Postgres | `DB_ENGINE=postgres`, `DATABASE_URL` = transaction pooler (port 6543) |
 
 ### SQLite (Development and Testing)
 
 **Activation**:
 - `ENV=test` → Always SQLite in-memory (ignores `DB_ENGINE`)
-- `DB_ENGINE=sqlite` → SQLite file at `SQLITE_PATH` (default: `./data/dev.db`)
+- `DB_ENGINE=sqlite` (default when unset) → SQLite file at `SQLITE_PATH` (default: `./data/dev.db`)
 
 **Advantages**:
 - No external dependencies
@@ -172,39 +181,16 @@ The backend supports multiple configurable engines in `app/database.py` (evaluat
 
 **Limitations**:
 - Limited concurrency (file-level lock)
-- Does not support all PostgreSQL/MySQL features (e.g., ILIKE is simulated)
+- Does not support all PostgreSQL features (e.g., ILIKE is simulated)
 
 ---
 
-### MySQL (Production)
+### PostgreSQL (Local Docker and Supabase production)
 
 **Activation**:
-- `DB_ENGINE=mysql` + `DB_USER`, `DB_PASS`, `DB_HOST`, `DB_PORT`, `DB_NAME`
-
-**Configuration**:
-```python
-# Connection URL (example)
-mysql+pymysql://user:pass@host:3306/db_name
-```
-
-**SSL (Production in Azure)**:
-- Connect with certificate: `/app/certs/BaltimoreCyberTrustRoot.crt.pem`
-- URL forces `ssl_ca=/app/certs/...`
-- The backend in Docker includes the certificate
-
-**Advantages**:
-- Scalability
-- Optimized concurrency
-- Advanced features (FULL TEXT SEARCH, etc.)
-
-**Note**: For local development without MySQL in Docker, use SQLite (dev override).
-
----
-
-### PostgreSQL / Supabase (Production, new)
-
-**Activation**:
-- `DB_ENGINE=postgres` + `DATABASE_URL` (Supabase connection pooler, port 6543, transaction mode)
+- `DB_ENGINE=postgres` + `DATABASE_URL`
+- Production: Supabase connection pooler, port 6543, transaction mode
+- Local Docker: the Compose `db` service (`postgres:17-alpine`, trust auth, port not published to the host)
 
 **Configuration**:
 ```python
@@ -225,7 +211,11 @@ pooler, since DDL and long-lived migration sessions don't work reliably in
 transaction-mode pooling.
 
 **SSL**: Supabase connections use `sslmode=require` by default; no custom CA
-bundle is needed (unlike the Azure MySQL `DB_SSL_CA` cert handling above).
+bundle is needed. The local Docker Postgres has no SSL (internal network only).
+
+**Local Docker trade-off**: the same `NullPool` engine is used against the
+local container, so each request opens a fresh connection (about a millisecond
+on the Docker network). Acceptable for a single local user.
 
 **Type mapping**: every column in `app/models/` uses generic SQLAlchemy
 types (`Integer`, `String(n)`, `Time`, `DateTime`, `Enum`, `JSON`) — all map
@@ -233,10 +223,11 @@ directly to native Postgres equivalents (Postgres additionally gets a real
 `CREATE TYPE ... AS ENUM` for `Profile.role`, backed by the `userrole` enum
 type). No column type had to change for this engine.
 
-**Note**: the `mysql` branch is kept temporarily alongside `postgres` for
-rollback during the migration window — see
-`openspec/changes/migrate-mysql-to-supabase/`. It will be removed in a later
-cleanup step.
+**History**: production ran on Azure Database for MySQL until 2026. The MySQL
+engine, `PyMySQL`, and the `DB_SSL_CA` certificate logic were removed in the
+`migrate-mysql-to-supabase` cleanup (see
+`openspec/changes/archive/2026-12-02-migrate-mysql-to-supabase/`). Supabase
+production started from an empty database; no MySQL data was carried over.
 
 ---
 
@@ -275,8 +266,8 @@ POST /courses/
   "code": 1001,
   "teacher_name": "Dr. Juan Pérez",
   "schedules": [
-    {"day": "Lunes", "start_time": "08:00", "end_time": "10:00"},
-    {"day": "Miercoles", "start_time": "08:00", "end_time": "10:00"}
+    {"day": "Monday", "start_time": "08:00", "end_time": "10:00"},
+    {"day": "Wednesday", "start_time": "08:00", "end_time": "10:00"}
   ]
 }
 ```
@@ -314,6 +305,8 @@ To change the schema in production:
 4. `alembic upgrade head` against the target database
 5. Update `requirements.txt` if there are new dependencies
 
-SQLite (`ENV=test` / `DB_ENGINE=sqlite`) keeps using `Base.metadata.create_all`
-in `app/main.py` for dev/test convenience — Alembic targets the Postgres/MySQL
-paths.
+SQLite (`ENV=test` / `DB_ENGINE=sqlite`) and the local Docker Postgres
+(`ENV=local`) keep using `Base.metadata.create_all` in `app/main.py` /
+`entrypoint.sh` for convenience. Alembic targets the Supabase production
+database. Before the first `alembic upgrade` there, run `alembic stamp head`
+once (see `docs/DEPLOYMENT.md`, "Production schema and Alembic").

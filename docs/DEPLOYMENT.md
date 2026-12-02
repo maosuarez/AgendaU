@@ -148,14 +148,18 @@ The app is deployed on Vercel (frontend and backend as two services, see `vercel
 
 ### Production schema and Alembic
 
-Alembic manages the Supabase schema (`MIGRATION_DATABASE_URL` = direct connection, port 5432; DDL is not reliable through the transaction pooler).
+Alembic manages the Supabase schema. Run it **from your own machine**, inside `backend/`, with the backend's Python dependencies installed (`pip install -r requirements.txt`). It is never run on Vercel or in Docker.
+
+`MIGRATION_DATABASE_URL` must **not** be the transaction pooler (port 6543), because DDL is not reliable there. Copy one of these from Supabase → **Connect**:
+- **Session pooler** (pooler host, port **5432**): `postgresql://postgres.<project-ref>:<password>@aws-….pooler.supabase.com:5432/postgres`. Works over IPv4, so it is the easiest choice from WSL or most home networks.
+- **Direct connection** (`db.<project-ref>.supabase.co:5432`): IPv6-only unless the IPv4 add-on is enabled, so it often fails from WSL with "Network is unreachable".
 
 **Before the first `alembic upgrade` against production**: Supabase's `alembic_version` table exists but is **empty**, because the schema was created outside Alembic. Run `alembic stamp head` once so Alembic knows the database is already at the current revision. Skipping this makes `upgrade` try to recreate existing tables.
 
 ```bash
 cd backend
-MIGRATION_DATABASE_URL=<direct-connection-url> alembic stamp head    # once
-MIGRATION_DATABASE_URL=<direct-connection-url> alembic upgrade head  # future migrations
+MIGRATION_DATABASE_URL=<session-pooler-url> alembic stamp head    # once
+MIGRATION_DATABASE_URL=<session-pooler-url> alembic upgrade head  # future migrations
 ```
 
 ### Self-hosting with Docker

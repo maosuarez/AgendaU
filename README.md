@@ -43,19 +43,27 @@ schedule combinations** — ready to compare and export to Excel.
 
 ## Quick start
 
-With Docker (recommended — no need to install Node or Python):
+With Docker (recommended — no need to install Node or Python, and no `.env` to fill in):
 
 ```bash
 git clone https://github.com/maosuarez/AgendaU.git
 cd AgendaU
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+docker compose up --build
 ```
 
-| Service | URL |
-|---|---|
-| App (frontend) | http://localhost:3000 |
-| API (backend) | http://localhost:8000 |
-| Interactive API documentation | http://localhost:8000/docs |
+Open http://localhost:3000. Docker creates and manages its own Postgres
+database, and the app opens straight to the dashboard with **no signup or
+login** (local no-auth mode), so you can load courses and generate schedules
+right away.
+
+Want to try the real login flow locally? Run
+`AUTH_DISABLED=false docker compose up --build` and sign in with
+**`admin` / `admin`**. You will be asked to choose a new password on the first
+login.
+
+Only port 3000 is published: the browser reaches the API through the
+frontend's `/backend` proxy. For the interactive API docs, run the backend
+without Docker (`uvicorn`, see below) and open http://localhost:8000/docs.
 
 Prefer running services without Docker, or deploying to production? See
 [AGENTS.md](./AGENTS.md) and [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
@@ -66,8 +74,8 @@ Prefer running services without Docker, or deploying to production? See
 |---|---|
 | **Frontend** | Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS · shadcn/ui |
 | **Backend** | FastAPI · Python 3.11 · SQLAlchemy · Pydantic · NumPy (schedule generation engine) |
-| **Database** | SQLite (development) · MySQL (production) |
-| **Infrastructure** | Docker + Docker Compose |
+| **Database** | PostgreSQL: Supabase (production) · Docker container (local) · SQLite in-memory (tests) |
+| **Infrastructure** | Vercel (production) · Docker Compose (local, zero-config) |
 
 Full details and stack decisions in [docs/TECHNOLOGIES.md](./docs/TECHNOLOGIES.md).
 
