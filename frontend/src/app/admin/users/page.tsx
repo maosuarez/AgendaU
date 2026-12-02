@@ -17,19 +17,20 @@ interface UserItem {
 }
 
 export default function AdminUsersPage() {
-  const { user } = useAuth()
+  const { user, authDisabled } = useAuth()
   const router = useRouter()
   const [users, setUsers] = useState<UserItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [actionLoading, setActionLoading] = useState<number | null>(null)
 
-  // Redirect viewers away from this page
+  // Redirect viewers away from this page. In no-auth mode there is a single
+  // local profile, so user management has no purpose there either.
   useEffect(() => {
-    if (user && user.role !== "creator") {
+    if (authDisabled || (user && user.role !== "creator")) {
       router.push("/dashboard")
     }
-  }, [user, router])
+  }, [user, authDisabled, router])
 
   // Fetch without touching loading/error state synchronously, so it is safe to call from an effect
   // (loading starts as true and error as "" on mount).
@@ -56,11 +57,11 @@ export default function AdminUsersPage() {
   }
 
   useEffect(() => {
-    if (user?.role === "creator") {
+    if (user?.role === "creator" && !authDisabled) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data fetch; setState only runs after the awaited request
       loadUsers()
     }
-  }, [user, loadUsers])
+  }, [user, authDisabled, loadUsers])
 
   const handleToggleRole = async (targetUser: UserItem) => {
     const newRole = targetUser.role === "viewer" ? "creator" : "viewer"

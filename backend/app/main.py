@@ -5,8 +5,8 @@ from sqlalchemy import text
 
 from app.routers import comment, courses, schedule, auth
 from app.routers import saved_schedules, shared_schedules
-from app.auth import assert_auth_mode_is_safe, auth_disabled
-from app.database import Base, engine
+from app.auth import assert_auth_mode_is_safe, auth_disabled, seed_default_admin
+from app.database import Base, engine, SessionLocal
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import get_db
 from sqlalchemy.orm import Session
@@ -32,6 +32,14 @@ if auth_disabled():
 ENV_MODE = os.getenv("ENV", "local").lower()
 if ENV_MODE in ("local", "test"):
     Base.metadata.create_all(bind=engine)
+
+# Local auth mode: seed admin / admin on an empty database (no-op elsewhere).
+if ENV_MODE == "local":
+    with SessionLocal() as _db:
+        if seed_default_admin(_db):
+            logging.getLogger("app").warning(
+                "Seeded default local admin (admin / admin). The first login forces a password change."
+            )
 
 app = FastAPI(
     title="Schedule Maker API",

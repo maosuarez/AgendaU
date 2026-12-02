@@ -24,7 +24,12 @@ from app.schemas.token_data import Token, ProfileResponseWithDates
 from app.auth import (
     create_access_token,
     get_current_user,
+    get_current_user_allow_pending_password,
     get_current_creator,
+    is_local_env,
+    DEFAULT_ADMIN_ALIAS,
+    DEFAULT_ADMIN_EMAIL,
+    DEFAULT_ADMIN_PASSWORD,
     auth_disabled,
     ACCESS_TOKEN_EXPIRE_MINUTES,
 )
@@ -112,7 +117,12 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     """
     try:
         # Find user by email
-        user = db.query(Profile).filter(Profile.email == form_data.username).first()
+        username = form_data.username
+        # Local-only convenience: "admin" logs in as the seeded default admin.
+        if is_local_env() and username.strip().lower() == DEFAULT_ADMIN_ALIAS:
+            username = DEFAULT_ADMIN_EMAIL
+
+        user = db.query(Profile).filter(Profile.email == username).first()
         
         if not user or not user.check_password(form_data.password):
             raise HTTPException(
@@ -123,12 +133,25 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         
         # Create JWT token
         access_token_expires = timedelta(minutes=int(ACCESS_TOKEN_EXPIRE_MINUTES))
+        # The password was just verified, so comparing the submitted value is
+        # enough to know the seeded admin still uses the default password.
+        must_change = (
+            user.email == DEFAULT_ADMIN_EMAIL
+            and form_data.password == DEFAULT_ADMIN_PASSWORD
+        )
+        claims = {"sub": user.email, "user_id": user.id}
+        if must_change:
+            claims["pwd_change_required"] = True
         access_token = create_access_token(
-            data={"sub": user.email, "user_id": user.id},
+            data=claims,
             expires_delta=access_token_expires
         )
-        
-        return {"access_token": access_token, "token_type": "bearer"}
+
+        return {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "must_change_password": must_change,
+        }
 
     except HTTPException:
         raise
@@ -141,7 +164,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 # Get current profile (requires authentication)
 # -------------------------
 @router.get("/profile", response_model=ProfileResponseWithDates)
-def get_profile(current_user: Profile = Depends(get_current_user)):
+def get_profile(current_user: Profile = Depends(get_current_user_allow_pending_password)):
     """
     Gets the authenticated user's profile with audit timestamps.
     
@@ -213,7 +236,7 @@ def update_profile(
 @router.put("/profile/password", status_code=status.HTTP_200_OK)
 def change_password(
     password_data: PasswordUpdate,
-    current_user: Profile = Depends(get_current_user),
+    current_user: Profile = Depends(get_current_user_allow_pending_password),
     db: Session = Depends(get_db)
 ):
     """

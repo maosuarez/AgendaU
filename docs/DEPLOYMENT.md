@@ -35,8 +35,10 @@ docker compose up --build
 - Postgres 17 container. Data persists in the `pg_data` volume. The port is never published to the host.
 - No-auth mode (`AUTH_DISABLED=true`): the dashboard opens with no login, every request acts as the auto-provisioned creator `local@agendau.local`, the navbar shows a "Local mode" badge, and password change / account deletion are refused with `400`. Use it on a personal machine only.
 
+With `AUTH_DISABLED=false` (and `ENV=local`), an empty database is seeded with a default admin: username **`admin`**, password **`admin`** (stored as `admin@agendau.local`, role `creator`). The first login with that password locks the account to a forced "Set your own password" screen until it is changed. The new password must contain an uppercase letter and a digit, so the default can never be set again. The seed never runs outside `ENV=local`.
+
 ```bash
-# Try the real signup/login flow locally
+# Try the real signup/login flow locally (log in as admin / admin)
 AUTH_DISABLED=false docker compose up --build
 
 # Hot-reload for both services (same Postgres stack)
@@ -158,7 +160,7 @@ MIGRATION_DATABASE_URL=<direct-connection-url> alembic upgrade head  # future mi
 
 ### Self-hosting with Docker
 
-`docker compose up --build` is the local stack and is no-auth by default. To self-host with real auth, set `AUTH_DISABLED=false` and a real `SECRET_KEY`, and put it behind HTTPS. For a managed database use `DB_ENGINE=postgres` with your own `DATABASE_URL`.
+`docker compose up --build` is the local stack and is no-auth by default. To self-host with real auth, set `ENV=production` (so no default `admin` / `admin` is seeded and CORS uses `FRONTEND_URL`), `AUTH_DISABLED=false`, and a real `SECRET_KEY`, and put it behind HTTPS. For a managed database use `DB_ENGINE=postgres` with your own `DATABASE_URL`.
 
 ---
 

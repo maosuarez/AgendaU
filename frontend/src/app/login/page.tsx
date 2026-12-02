@@ -23,7 +23,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     // In no-auth mode there is nothing to log into: go straight to the dashboard
-    if (user || authDisabled) {
+    if (user?.must_change_password) {
+      router.push("/change-password")
+    } else if (user || authDisabled) {
       router.push("/dashboard")
     }
   }, [user, authDisabled, router])
@@ -34,8 +36,8 @@ export default function LoginPage() {
     setLoading(true)
 
     try {
+      // The effect above routes to /dashboard (or /change-password) once the user loads
       await login(email, password)
-      router.push("/dashboard")
     } catch (err) {
       setError("Invalid email or password")
       console.error(err)
@@ -71,8 +73,9 @@ export default function LoginPage() {
           <Label htmlFor="login-email">Email</Label>
           <Input
             id="login-email"
-            type="email"
-            autoComplete="email"
+            type="text"
+            inputMode="email"
+            autoComplete="username"
             placeholder="you@university.edu"
             value={email}
             onChange={(e) => setEmail(e.target.value)}

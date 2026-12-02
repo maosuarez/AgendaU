@@ -10,6 +10,8 @@ interface User {
   name: string
   role: "creator" | "viewer"
   bio?: string
+  /** True right after logging in with the seeded local admin's default password */
+  must_change_password?: boolean
 }
 
 interface AuthContextType {
@@ -112,9 +114,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const data = await response.json();
     localStorage.setItem("authToken", data.access_token); // FastAPI usually returns 'access_token'
-    setUser(data.user); // If your backend returns user info
 
-    // Key call: forces real update of global state
+    // Load the profile (it also reports must_change_password for the default local admin)
     await checkAuth()
   };
 
@@ -160,9 +161,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${localStorage.getItem("authToken")}`,
       },
-      body: JSON.stringify({ oldPassword, newPassword }),
+      body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
     })
-    if (!response.ok) throw new Error("Password change failed")
+    if (!response.ok) {
+      const data = await response.json().catch(() => null)
+      throw new Error(typeof data?.detail === "string" ? data.detail : "Password change failed")
+    }
   }
 
   const deleteAccount = async () => {

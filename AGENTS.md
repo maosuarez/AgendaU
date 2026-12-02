@@ -32,7 +32,8 @@ docker compose up --build
 # Same stack with hot-reload for frontend and backend
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 
-# Try the real signup/login flow locally
+# Try the real signup/login flow locally. An empty DB gets admin / admin
+# (forced password change on first login; seeded only with ENV=local).
 AUTH_DISABLED=false docker compose up --build
 ```
 

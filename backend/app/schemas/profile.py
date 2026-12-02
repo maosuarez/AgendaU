@@ -78,7 +78,10 @@ class PasswordUpdate(BaseModel):
 class ProfileResponse(BaseModel):
     id: int
     name: str
-    email: EmailStr
+    # Plain str on output: input is validated with EmailStr, but the seeded
+    # local profiles (admin@agendau.local, local@agendau.local) use the reserved
+    # .local TLD, which EmailStr rejects and would turn responses into 500s.
+    email: str
     bio: Optional[str]
     role: str
 

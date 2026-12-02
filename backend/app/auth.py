@@ -71,6 +71,42 @@ def get_or_create_local_user(db: Session) -> Profile:
     return user
 
 # -------------------------
+# Default local admin (ENV=local with auth enabled only)
+# -------------------------
+DEFAULT_ADMIN_EMAIL = "admin@agendau.local"
+DEFAULT_ADMIN_PASSWORD = "admin"
+DEFAULT_ADMIN_ALIAS = "admin"
+PASSWORD_CHANGE_REQUIRED = "Password change required"
+
+
+def is_local_env() -> bool:
+    return os.getenv("ENV", "local").strip().lower() == "local"
+
+
+def seed_default_admin(db: Session) -> bool:
+    """Creates admin@agendau.local / admin as creator on an empty local database.
+
+    Only runs with ENV=local and auth enabled, and only when no profile exists.
+    The default password deliberately skips the signup strength rule; the first
+    login with it forces a change (see the pwd_change_required JWT claim).
+    Returns True if the admin was created.
+    """
+    if not is_local_env() or auth_disabled():
+        return False
+    if db.query(Profile).count() > 0:
+        return False
+    admin = Profile(name="Admin", email=DEFAULT_ADMIN_EMAIL, role=UserRole.creator)
+    admin.set_password(DEFAULT_ADMIN_PASSWORD)
+    db.add(admin)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another worker seeded it first.
+        db.rollback()
+        return False
+    return True
+
+# -------------------------
 # Functions to create and verify tokens
 # -------------------------
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
@@ -95,7 +131,11 @@ def verify_token(token: str, credentials_exception):
         if email is None or user_id is None:
             raise credentials_exception
         
-        token_data = TokenData(email=email, user_id=user_id)
+        token_data = TokenData(
+            email=email,
+            user_id=user_id,
+            pwd_change_required=bool(payload.get("pwd_change_required", False)),
+        )
         return token_data
     except JWTError:
         raise credentials_exception
@@ -103,20 +143,14 @@ def verify_token(token: str, credentials_exception):
 # -------------------------
 # Dependencies to protect routes
 # -------------------------
-async def get_current_user(
-    token: Optional[str] = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-) -> Profile:
-    """
-    Gets the current user from the JWT token.
-    This dependency is used to protect routes.
-    """
+def _resolve_user(token: Optional[str], db: Session, allow_pending_password: bool) -> Profile:
+    """Shared resolver for the auth dependencies below."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    
+
     if auth_disabled():
         return get_or_create_local_user(db)
 
@@ -124,12 +158,42 @@ async def get_current_user(
         raise credentials_exception
 
     token_data = verify_token(token, credentials_exception)
-    
+
     user = db.query(Profile).filter(Profile.id == token_data.user_id).first()
     if user is None:
         raise credentials_exception
-    
+
+    if token_data.pwd_change_required and not allow_pending_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=PASSWORD_CHANGE_REQUIRED,
+        )
+    # Transient (non-column) flag, serialized by GET /auth/profile.
+    user.must_change_password = token_data.pwd_change_required
     return user
+
+
+async def get_current_user(
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+) -> Profile:
+    """
+    Gets the current user from the JWT token.
+    This dependency is used to protect routes. Tokens issued after a
+    default-credential login (pwd_change_required claim) are rejected with 403.
+    """
+    return _resolve_user(token, db, allow_pending_password=False)
+
+
+async def get_current_user_allow_pending_password(
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+) -> Profile:
+    """
+    Like get_current_user, but also accepts tokens that still require a password
+    change. Only for GET /auth/profile and PUT /auth/profile/password.
+    """
+    return _resolve_user(token, db, allow_pending_password=True)
 
 async def get_current_creator(
     current_user: Profile = Depends(get_current_user)
