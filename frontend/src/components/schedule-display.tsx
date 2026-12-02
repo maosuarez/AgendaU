@@ -1,7 +1,7 @@
 "use client"
 
-import React, { useState } from "react"
-import { ChevronLeft, ChevronRight, FileSpreadsheet, Clock, ArrowLeft, Save, Share2, List, RefreshCw } from "lucide-react"
+import React, { useEffect, useMemo, useState } from "react"
+import { ChevronLeft, ChevronRight, FileSpreadsheet, Clock, ArrowLeft, Save, Share2, RefreshCw, Loader, MapPin, CalendarDays, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -14,14 +14,12 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog"
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet"
+import { Eyebrow } from "@/components/app/page-header"
+import { Notice, Panel } from "@/components/app/panel"
+import { MiniWeek } from "@/components/app/mini-week"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
+import { abbreviate, blockStyle, columnRuns, courseColor, dayIndex, fmtTime, hourOf, matchCourse, subjectColorIndex, tint } from "@/lib/schedule"
+import { cn } from "@/lib/utils"
 
 interface CourseSchedule {
   day: string
@@ -49,55 +47,18 @@ interface ScheduleDisplayProps {
   schedules: ScheduleResponse[]
   onBack: () => void
   onGenerateMore?: () => void
+  /** A "generate more" request is running. */
+  generatingMore?: boolean
+  /** Error from the parent (e.g. generate more failed). */
+  error?: string
+  /** Eyebrow text, e.g. the saved schedule's name or who shared it. */
+  context?: React.ReactNode
+  /** Extra line under the title (e.g. the share message). */
+  note?: React.ReactNode
+  backLabel?: string
 }
 
-/**
- * Color palette for courses.
- *
- * Uses color-mix() with the theme's chart variables → automatically adapts
- * to light and dark modes. Text always uses --foreground (maximum contrast).
- *
- * Indices 0-4 map to --chart-1…5, then cycle.
- */
-function subjectCellStyle(subjectIndex: number): React.CSSProperties {
-  const slot = (subjectIndex % 5) + 1
-  return {
-    borderLeftWidth: '3px',
-    borderLeftStyle: 'solid',
-    borderLeftColor: `var(--chart-${slot})`,
-    backgroundColor: `color-mix(in srgb, var(--chart-${slot}) 12%, var(--card))`,
-  }
-}
-
-function subjectLegendStyle(subjectIndex: number): React.CSSProperties {
-  const slot = (subjectIndex % 5) + 1
-  return {
-    borderLeftWidth: '4px',
-    borderLeftStyle: 'solid',
-    borderLeftColor: `var(--chart-${slot})`,
-    backgroundColor: `color-mix(in srgb, var(--chart-${slot}) 8%, var(--card))`,
-  }
-}
-
-function subjectBadgeStyle(subjectIndex: number): React.CSSProperties {
-  const slot = (subjectIndex % 5) + 1
-  return {
-    backgroundColor: `color-mix(in srgb, var(--chart-${slot}) 20%, var(--card))`,
-    color: `var(--chart-${slot})`,
-  }
-}
-
-// Map of column index (0-5) → Spanish day names (as received from backend)
-const COL_TO_DAY_ES: Record<number, string[]> = {
-  0: ["Monday", "Monday"],
-  1: ["Tuesday", "Tuesday"],
-  2: ["Wednesday", "Wednesday", "Wednesday"],
-  3: ["Thursday", "Thursday"],
-  4: ["Friday", "Friday"],
-  5: ["Saturday", "Saturday", "Saturday"],
-}
-
-// Map of day strings to English display names
+// Day names as the backend sends them → English display names (kept for the Excel export)
 const DAY_DISPLAY_MAP: Record<string, string> = {
   Monday: "Monday",
   Tuesday: "Tuesday",
@@ -107,9 +68,18 @@ const DAY_DISPLAY_MAP: Record<string, string> = {
   Saturday: "Saturday",
 }
 
-export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleDisplayProps) {
+export function ScheduleDisplay({
+  schedules,
+  onBack,
+  onGenerateMore,
+  generatingMore = false,
+  error,
+  context,
+  note,
+  backLabel = "Back",
+}: ScheduleDisplayProps) {
   const [currentScheduleIndex, setCurrentScheduleIndex] = useState(0)
-  const [expandedCell, setExpandedCell] = useState<string | null>(null)
+  const [selectedSubject, setSelectedSubject] = useState<string | null>(null)
 
   // ── State: save schedule ───────────────────────────────────────────────
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
@@ -126,12 +96,36 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
   const [shareError, setShareError] = useState("")
   const [shareSuccess, setShareSuccess] = useState(false)
 
-  // ── State: courses drawer ────────────────────────────────────────────
-  const [subjectSheetOpen, setSubjectSheetOpen] = useState(false)
+  // Stable colors across options: "Calculus" keeps its color while paging
+  const colorIndex = useMemo(() => subjectColorIndex(schedules), [schedules])
+  const colorOfSubject = (subject: string) => courseColor(colorIndex.get(subject) ?? 0)
 
-  if (schedules.length === 0) return null
+  const total = schedules.length
+  const goTo = (index: number) => {
+    setCurrentScheduleIndex(((index % total) + total) % total)
+    setSelectedSubject(null)
+  }
 
-  const currentSchedule = schedules[currentScheduleIndex]
+  // ←/→ page through options (not while typing or with a dialog open)
+  useEffect(() => {
+    if (total < 2) return
+    const onKey = (e: KeyboardEvent) => {
+      if (saveDialogOpen || shareDialogOpen || e.altKey || e.ctrlKey || e.metaKey) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return
+      if (e.key === "ArrowRight") setCurrentScheduleIndex((i) => (i + 1) % total)
+      else if (e.key === "ArrowLeft") setCurrentScheduleIndex((i) => (i - 1 + total) % total)
+      else return
+      setSelectedSubject(null)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [total, saveDialogOpen, shareDialogOpen])
+
+  if (total === 0) return null
+
+  // Clamp: the list can shrink (e.g. parent replaces it)
+  const currentSchedule = schedules[Math.min(currentScheduleIndex, total - 1)]
   const { schedule_matrix, hour_labels, day_labels, courses } = currentSchedule
 
   const invalidShape =
@@ -142,34 +136,20 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
 
   if (invalidShape) {
     return (
-      <div role="alert" className="p-6 text-center text-destructive text-sm">
-        Error: invalid schedule structure. Please go back and try again.
-      </div>
+      <Notice>
+        <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+        This schedule has an invalid structure. Go back and try again.
+      </Notice>
     )
   }
 
-  // Map: course name → index (for consistent color)
+  // Map: course name → index (Excel colors)
   const subjectIndexMap = new Map<string, number>()
   courses.forEach((course, idx) => {
     subjectIndexMap.set(course.subject, idx)
   })
 
-  const getCourseInfo = (cellContent: string): CourseInfo | null => {
-    if (!cellContent) return null
-    return courses.find((c) =>
-      cellContent.includes(c.subject) || cellContent.includes(c.code.toString())
-    ) ?? null
-  }
-
-  const goToPreviousSchedule = () => {
-    setCurrentScheduleIndex((prev) => (prev === 0 ? schedules.length - 1 : prev - 1))
-    setExpandedCell(null)
-  }
-
-  const goToNextSchedule = () => {
-    setCurrentScheduleIndex((prev) => (prev === schedules.length - 1 ? 0 : prev + 1))
-    setExpandedCell(null)
-  }
+  const getCourseInfo = (cellContent: string): CourseInfo | null => matchCourse(cellContent, courses)
 
   // ── Export to Excel ──────────────────────────────────────────────────────
   const getSubjectHexColor = (subject: string): string => {
@@ -329,258 +309,287 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
     }
   }
 
-  // ── Grid cell ────────────────────────────────────────────────────────
-  const renderCell = (cellContent: string, rowIdx: number, colIdx: number) => {
-    const cellKey    = `${rowIdx}-${colIdx}`
-    const courseInfo = getCourseInfo(cellContent)
-    const isExpanded = expandedCell === cellKey
-    const subjectIdx = courseInfo ? (subjectIndexMap.get(courseInfo.subject) ?? 0) : -1
-    const isEmpty    = !cellContent || cellContent === ""
+  // ── Summary ──────────────────────────────────────────────────────────
+  const allSlots = courses.flatMap((c) => c.schedules)
+  const uniqueDays = new Set(allSlots.map((s) => s.day.toLowerCase())).size
+  const allTimes = allSlots.flatMap((s) => [fmtTime(s.start_time), fmtTime(s.end_time)])
+  const earliestTime = allTimes.length > 0 ? allTimes.reduce((a, b) => (a < b ? a : b)) : null
+  const latestTime = allTimes.length > 0 ? allTimes.reduce((a, b) => (a > b ? a : b)) : null
 
-    // Find location for the schedule that matches this day and hour
-    let locationForCell: string | undefined
-    if (courseInfo) {
-      const dayNames = COL_TO_DAY_ES[colIdx] || []
-      const hourLabel = hour_labels[rowIdx] // e.g. "7:00"
-      const hourPrefix = hourLabel?.split(":")[0] // e.g. "7"
-      const matchingSchedule = courseInfo.schedules.find((s) => {
-        if (!dayNames.includes(s.day)) return false
-        // start_time comes as "07:00" or "7:00" — compare only the hour
-        const startHour = s.start_time?.split(":")[0]?.replace(/^0/, "")
-        return startHour === hourPrefix
-      })
-      locationForCell = matchingSchedule?.location ?? courseInfo.schedules[0]?.location
-    }
+  const runs = columnRuns(schedule_matrix)
+  const busyCols = new Set(runs.map((r) => r.col))
+  const optionNumber = Math.min(currentScheduleIndex, total - 1) + 1
 
-    return (
-      <div
-        key={cellKey}
-        onClick={() => !isEmpty && setExpandedCell(isExpanded ? null : cellKey)}
-        role={isEmpty ? undefined : "button"}
-        tabIndex={isEmpty ? undefined : 0}
-        onKeyDown={(e) => {
-          if (!isEmpty && (e.key === "Enter" || e.key === " ")) {
-            e.preventDefault()
-            setExpandedCell(isExpanded ? null : cellKey)
-          }
-        }}
-        aria-expanded={isEmpty ? undefined : isExpanded}
-        aria-label={courseInfo ? `${courseInfo.subject}, code ${courseInfo.code}` : undefined}
-        className={`
-          h-full p-2 rounded-md transition-colors
-          ${isEmpty
-            ? "bg-muted/40"
-            : "cursor-pointer hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          }
-          ${isExpanded ? "ring-2 ring-primary" : ""}
-        `}
-        style={courseInfo ? subjectCellStyle(subjectIdx) : undefined}
-      >
-        {courseInfo && (
-          <div className="space-y-0.5">
-            {/* Course name — always visible */}
-            <p className="text-xs font-semibold text-foreground leading-snug line-clamp-2">
-              {cellContent}
-            </p>
-
-            {/* Room/location — always visible when present, small text */}
-            {locationForCell && (
-              <p className="text-[10px] text-muted-foreground truncate leading-tight">
-                {locationForCell}
-              </p>
-            )}
-
-            {/* Additional details — only when expanded */}
-            {isExpanded && (
-              <div className="text-xs text-muted-foreground space-y-0.5 mt-2 pt-2 border-t border-border">
-                <p>Code: {courseInfo.code}</p>
-                <p className="truncate">Prof: {courseInfo.teacher_name}</p>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // ── Summary chips ──────────────────────────────────────────────────────
-  const allSlots      = currentSchedule.courses.flatMap((c) => c.schedules)
-  const uniqueDays    = new Set(allSlots.map((s) => s.day)).size
-  const allTimes      = allSlots.flatMap((s) => [s.start_time, s.end_time])
-  const earliestTime  = allTimes.length > 0 ? allTimes.reduce((a, b) => (a < b ? a : b)) : null
-  const latestTime    = allTimes.length > 0 ? allTimes.reduce((a, b) => (a > b ? a : b)) : null
+  const openSave = () => { setSaveDialogOpen(true); setSaveName(""); setSaveError(""); setSaveSuccess(false) }
+  const openShare = () => { setShareDialogOpen(true); setShareEmail(""); setShareMessage(""); setShareError(""); setShareSuccess(false) }
+  const toggleSubject = (subject: string) => setSelectedSubject((s) => (s === subject ? null : subject))
 
   return (
-    <div className="bg-card border border-border rounded-xl p-5 space-y-5 surface-elevated">
+    <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+      {/* ── Toolbar ── */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2 gap-1.5 text-muted-foreground hover:text-foreground">
+          <ArrowLeft size={15} aria-hidden="true" />
+          {backLabel}
+        </Button>
 
-      {/* ── Header ── */}
-      <div className="flex flex-wrap justify-between items-start gap-3">
-        <div className="space-y-1.5">
-          <h2 className="text-lg font-semibold text-foreground">Generated schedules</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted-foreground">
-              Option {currentScheduleIndex + 1} of {schedules.length}
-            </span>
-
-            {/* Summary chips */}
-            <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-secondary text-secondary-foreground rounded-full"
-              aria-label={`${uniqueDays} class days`}
-            >
-              {uniqueDays} {uniqueDays === 1 ? "day" : "days"}
-            </span>
-            {earliestTime && latestTime && (
-              <span
-                className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-secondary text-secondary-foreground rounded-full"
-                aria-label={`Schedule from ${earliestTime} to ${latestTime}`}
-              >
-                <Clock size={11} aria-hidden="true" />
-                {earliestTime} – {latestTime}
-              </span>
-            )}
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0">
+            <Eyebrow className="max-w-[60vw] truncate sm:max-w-md">{context ?? "Generated schedules"}</Eyebrow>
+            <h1 className="flex items-baseline gap-2 text-2xl font-extrabold tracking-tight text-foreground">
+              Option {optionNumber}
+              {total > 1 && <span className="font-mono text-sm font-medium text-muted-foreground">of {total}</span>}
+            </h1>
           </div>
+          {total > 1 && (
+            <div className="flex items-center gap-1" role="group" aria-label="Browse options">
+              <Button variant="outline" size="icon" onClick={() => goTo(currentScheduleIndex - 1)} aria-label="Previous option" title="Previous (←)">
+                <ChevronLeft size={16} aria-hidden="true" />
+              </Button>
+              <Button variant="outline" size="icon" onClick={() => goTo(currentScheduleIndex + 1)} aria-label="Next option" title="Next (→)">
+                <ChevronRight size={16} aria-hidden="true" />
+              </Button>
+            </div>
+          )}
         </div>
 
-        {/* Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* ← Back — always first and visible */}
-          <Button
-            onClick={onBack}
-            size="sm"
-            className="gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
-          >
-            <ArrowLeft size={15} aria-hidden="true" />
-            Back
-          </Button>
-
-          {schedules.length > 1 && (
-            <>
-              <Button
-                onClick={goToPreviousSchedule}
-                variant="outline"
-                size="sm"
-                className="gap-1 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-                aria-label="Previous option"
-              >
-                <ChevronLeft size={15} aria-hidden="true" />
-                Previous
-              </Button>
-              <Button
-                onClick={goToNextSchedule}
-                variant="outline"
-                size="sm"
-                className="gap-1 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-                aria-label="Next option"
-              >
-                Next
-                <ChevronRight size={15} aria-hidden="true" />
-              </Button>
-            </>
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1">
+            <CalendarDays size={12} aria-hidden="true" />
+            {uniqueDays} {uniqueDays === 1 ? "day" : "days"}
+          </span>
+          {earliestTime && latestTime && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1">
+              <Clock size={12} aria-hidden="true" />
+              {earliestTime}–{latestTime}
+            </span>
           )}
+        </div>
 
-          {/* View courses in drawer */}
-          <Button
-            onClick={() => setSubjectSheetOpen(true)}
-            variant="outline"
-            size="sm"
-            className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-            aria-label="View courses in this schedule"
-          >
-            <List size={15} aria-hidden="true" />
-            View courses
+        <div className="ml-auto flex items-center gap-1.5">
+          {onGenerateMore && (
+            <Button variant="ghost" size="sm" onClick={onGenerateMore} disabled={generatingMore} className="gap-1.5" title="Generate more options">
+              {generatingMore ? <Loader size={15} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}
+              <span className="hidden xl:inline">More options</span>
+              <span className="sr-only xl:hidden">Generate more options</span>
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={exportToExcel} className="gap-1.5" title="Export to Excel">
+            <FileSpreadsheet size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Excel</span>
+            <span className="sr-only sm:hidden">Export to Excel</span>
           </Button>
-
-          {/* Save schedule */}
-          <Button
-            onClick={() => { setSaveDialogOpen(true); setSaveName(""); setSaveError(""); setSaveSuccess(false) }}
-            variant="outline"
-            size="sm"
-            className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-          >
+          <Button variant="outline" size="sm" onClick={openShare} className="gap-1.5" title="Share with another user">
+            <Share2 size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Share</span>
+            <span className="sr-only sm:hidden">Share</span>
+          </Button>
+          <Button size="sm" onClick={openSave} className="gap-1.5 px-4 font-semibold">
             <Save size={15} aria-hidden="true" />
             Save
           </Button>
-
-          {/* Share schedule */}
-          <Button
-            onClick={() => { setShareDialogOpen(true); setShareEmail(""); setShareMessage(""); setShareError(""); setShareSuccess(false) }}
-            variant="outline"
-            size="sm"
-            className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-          >
-            <Share2 size={15} aria-hidden="true" />
-            Share
-          </Button>
-
-          <Button
-            onClick={exportToExcel}
-            variant="outline"
-            size="sm"
-            className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-          >
-            <FileSpreadsheet size={15} aria-hidden="true" />
-            Export Excel
-          </Button>
-
-          {/* Generate more options */}
-          {onGenerateMore && (
-            <Button
-              onClick={onGenerateMore}
-              variant="outline"
-              size="sm"
-              className="gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-            >
-              <RefreshCw size={15} aria-hidden="true" />
-              Generate more
-            </Button>
-          )}
         </div>
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        Click any class to see code and professor.
-      </p>
+      {note && <p className="-mt-2 text-sm text-muted-foreground">{note}</p>}
 
-      {/* ── Schedule grid ── */}
-      <div className="overflow-x-auto overflow-y-visible" role="region" aria-label="Schedule table">
-        <div className="inline-block min-w-full">
+      {error && (
+        <Notice>
+          <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {error}
+        </Notice>
+      )}
+
+      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
+        {/* ── Week ── */}
+        <Panel bodyClassName="flex flex-col p-2 sm:p-4 lg:overflow-auto">
           <div
-            className="grid gap-1"
+            role="group"
+            aria-label={`Week view of option ${optionNumber}`}
+            className="grid flex-1 gap-x-1"
             style={{
-              gridTemplateColumns: `72px repeat(${day_labels.length}, minmax(110px, 1fr))`,
+              gridTemplateColumns: `2.25rem repeat(${day_labels.length}, minmax(0, 1fr))`,
+              gridTemplateRows: `auto repeat(${hour_labels.length}, minmax(2.75rem, 1fr))`,
             }}
           >
-            {/* Day headers */}
-            <div /> {/* empty corner */}
-            {day_labels.map((day, idx) => (
-              <div
-                key={idx}
-                className="py-1.5 px-2 bg-muted rounded-md text-center text-xs font-semibold text-foreground"
+            <span aria-hidden="true" />
+            {day_labels.map((day, c) => (
+              <span
+                key={day}
+                className={cn(
+                  "pb-2 text-center font-mono text-[11px] sm:text-xs",
+                  busyCols.has(c) ? "font-semibold text-foreground" : "text-muted-foreground",
+                )}
               >
-                {DAY_DISPLAY_MAP[day] ?? day}
-              </div>
+                <span className="sm:hidden">{(DAY_DISPLAY_MAP[day] ?? day).slice(0, 3)}</span>
+                <span className="hidden sm:inline">{DAY_DISPLAY_MAP[day] ?? day}</span>
+              </span>
             ))}
 
-            {/* Rows — each row wrapped in React.Fragment with key to avoid warning */}
-            {schedule_matrix.map((row, rowIdx) => (
-              <React.Fragment key={`row-${rowIdx}`}>
-                {/* Hour label */}
-                <div
-                  className="py-1.5 px-2 bg-muted rounded-md text-center text-xs font-medium text-muted-foreground flex items-center justify-center"
+            {/* Hour labels and grid lines */}
+            {hour_labels.map((label, r) => (
+              <React.Fragment key={`h-${r}`}>
+                <span
+                  aria-hidden="true"
+                  className="-translate-y-1.5 pr-1 text-right font-mono text-[10px] leading-none text-muted-foreground sm:text-[11px]"
+                  style={{ gridRow: r + 2, gridColumn: 1 }}
                 >
-                  {hour_labels[rowIdx]}
-                </div>
-
-                {/* Cells */}
-                {row.map((cell, colIdx) => (
-                  <div key={`cell-${rowIdx}-${colIdx}`} className="min-h-[64px]">
-                    {renderCell(cell, rowIdx, colIdx)}
-                  </div>
+                  {label}
+                </span>
+                {day_labels.map((_, c) => (
+                  <span
+                    key={`l-${r}-${c}`}
+                    aria-hidden="true"
+                    className="border-t border-border/50"
+                    style={{ gridRow: r + 2, gridColumn: c + 2 }}
+                  />
                 ))}
               </React.Fragment>
             ))}
+
+            {/* Class blocks: one per run of consecutive hours */}
+            {runs.map((run) => {
+              const course = getCourseInfo(run.cell)
+              const subject = course?.subject ?? run.cell
+              const color = colorOfSubject(subject)
+              const startHour = hourOf(hour_labels[run.start] ?? "") || 7 + run.start
+              const endHour = startHour + run.length
+              const slot = course?.schedules.find(
+                (s) => dayIndex(s.day) === run.col && hourOf(fmtTime(s.start_time)) === startHour,
+              )
+              const location = slot?.location ?? course?.schedules[0]?.location
+              const selected = selectedSubject === subject
+              const dimmed = selectedSubject !== null && !selected
+              return (
+                <button
+                  key={`${run.col}-${run.start}`}
+                  type="button"
+                  onClick={() => toggleSubject(subject)}
+                  aria-pressed={selected}
+                  aria-label={`${subject}, ${DAY_DISPLAY_MAP[day_labels[run.col]] ?? day_labels[run.col]} ${startHour}:00 to ${endHour}:00${location ? `, ${location}` : ""}`}
+                  title={[subject, course ? `Code ${course.code} · ${course.teacher_name}` : null, location].filter(Boolean).join("\n")}
+                  className={cn(
+                    "relative z-10 m-[2px] flex min-w-0 flex-col items-start overflow-hidden rounded-md p-1.5 text-left shadow-sm transition-[opacity,box-shadow] sm:p-2",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    selected && "ring-2 ring-primary",
+                    dimmed && "opacity-40",
+                  )}
+                  style={{ ...blockStyle(color, selected ? 34 : 24), gridRow: `${run.start + 2} / span ${run.length}`, gridColumn: run.col + 2 }}
+                >
+                  <span aria-hidden="true" className="font-mono text-[11px] font-bold leading-tight text-foreground sm:hidden">
+                    {abbreviate(subject)}
+                  </span>
+                  <span className="hidden text-[13px] font-semibold leading-tight text-foreground sm:line-clamp-2">
+                    {subject}
+                  </span>
+                  <span className="mt-0.5 hidden font-mono text-[10px] text-muted-foreground sm:block">
+                    {startHour}:00–{endHour}:00
+                  </span>
+                  {location && run.length > 1 && (
+                    <span className="mt-auto hidden max-w-full truncate text-[11px] text-muted-foreground md:block">{location}</span>
+                  )}
+                </button>
+              )
+            })}
           </div>
-        </div>
+        </Panel>
+
+        {/* ── Side: legend + all options ── */}
+        <aside className="flex flex-col gap-4 lg:min-h-0">
+          <Panel
+            title="Courses"
+            meta={courses.length}
+            description="Tap a course or a class to highlight it."
+            className="lg:min-h-0 lg:flex-1"
+            bodyClassName="flex flex-col gap-1.5 p-2 lg:overflow-y-auto"
+          >
+            {courses.map((course) => {
+              const color = colorOfSubject(course.subject)
+              const selected = selectedSubject === course.subject
+              return (
+                <button
+                  key={`${course.subject}-${course.code}`}
+                  type="button"
+                  onClick={() => toggleSubject(course.subject)}
+                  aria-pressed={selected}
+                  className={cn(
+                    "flex flex-col gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    selected ? "border-primary/60" : "border-transparent hover:border-border",
+                  )}
+                  style={{ background: tint(color, selected ? 18 : 9), borderLeft: `3px solid ${color}` }}
+                >
+                  <span className="flex items-baseline gap-2 text-sm font-semibold leading-snug text-foreground">
+                    <span aria-hidden="true" className="font-mono text-[11px] font-bold sm:hidden" style={{ color }}>
+                      {abbreviate(course.subject)}
+                    </span>
+                    {course.subject}
+                  </span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold" style={{ background: tint(color, 30), color: "var(--foreground)" }}>
+                      {course.code}
+                    </span>
+                    <span className="truncate">{course.teacher_name}</span>
+                  </span>
+                  <span className="flex flex-col gap-0.5 font-mono text-[11px] text-muted-foreground">
+                    {course.schedules.map((s, i) => (
+                      <span key={i} className="flex min-w-0 items-center gap-1">
+                        <span className="shrink-0">{(DAY_DISPLAY_MAP[s.day] ?? s.day).slice(0, 3)} {fmtTime(s.start_time)}–{fmtTime(s.end_time)}</span>
+                        {s.location && (
+                          <span className="flex min-w-0 items-center gap-0.5 font-sans">
+                            <MapPin size={10} aria-hidden="true" className="shrink-0" />
+                            <span className="truncate">{s.location}</span>
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              )
+            })}
+          </Panel>
+
+          {total > 1 && (
+            <Panel
+              title="All options"
+              meta={total}
+              className="lg:max-h-[42%]"
+              bodyClassName="p-2.5 lg:overflow-y-auto"
+            >
+              <ol className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-4">
+                {schedules.map((option, k) => {
+                  const current = k === optionNumber - 1
+                  const optCourses = Array.isArray(option.courses) ? option.courses : []
+                  return (
+                    <li key={k}>
+                      <button
+                        type="button"
+                        onClick={() => goTo(k)}
+                        aria-label={`Option ${k + 1}`}
+                        aria-current={current ? "true" : undefined}
+                        className={cn(
+                          "flex w-full flex-col gap-1 rounded-lg border p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          current ? "border-primary bg-primary/10" : "border-border hover:border-primary/50",
+                        )}
+                      >
+                        <MiniWeek
+                          matrix={Array.isArray(option.schedule_matrix) ? option.schedule_matrix : []}
+                          colorOf={(cell) => {
+                            const c = matchCourse(cell, optCourses)
+                            return colorOfSubject(c?.subject ?? cell)
+                          }}
+                          className="p-0.5"
+                        />
+                        <span className={cn("font-mono text-[10px]", current ? "font-semibold text-primary" : "text-muted-foreground")}>
+                          #{k + 1}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+            </Panel>
+          )}
+        </aside>
       </div>
 
       {/* ── Dialog: Save schedule ── */}
@@ -671,46 +680,6 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* ── Sheet: Courses in this option ── */}
-      <Sheet open={subjectSheetOpen} onOpenChange={setSubjectSheetOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Courses in this option</SheetTitle>
-            <SheetDescription>
-              Option {currentScheduleIndex + 1} — {courses.length} {courses.length === 1 ? "course" : "courses"}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="space-y-3 mt-2">
-            {courses.map((course, idx) => (
-              <div
-                key={idx}
-                className="px-3 py-2.5 rounded-lg border border-border space-y-0.5"
-                style={subjectLegendStyle(idx)}
-              >
-                <p className="text-sm font-semibold text-foreground leading-snug">
-                  {course.subject}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  <span
-                    className="inline-block px-1.5 py-0.5 rounded text-xs font-mono font-bold mr-1.5"
-                    style={subjectBadgeStyle(idx)}
-                  >
-                    {course.code}
-                  </span>
-                  {course.teacher_name}
-                </p>
-                {course.schedules.map((s, si) => (
-                  <p key={si} className="text-xs text-muted-foreground">
-                    {DAY_DISPLAY_MAP[s.day] ?? s.day} {s.start_time}–{s.end_time}
-                    {s.location && <span className="ml-1 text-foreground/70">· {s.location}</span>}
-                  </p>
-                ))}
-              </div>
-            ))}
-          </div>
-        </SheetContent>
-      </Sheet>
 
     </div>
   )

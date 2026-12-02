@@ -1,12 +1,17 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Navbar } from "@/components/navbar"
-import { ProtectedRoute } from "@/components/protected-route"
+import { useState, useEffect, useRef } from "react"
+import { AppShell } from "@/components/app/app-shell"
+import { PageHeader } from "@/components/app/page-header"
+import { Notice, Panel } from "@/components/app/panel"
+import { EmptyState } from "@/components/app/empty-state"
+import { MiniWeek } from "@/components/app/mini-week"
+import { blockStyle, dayIndex, FIRST_HOUR, hourOf } from "@/lib/schedule"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AlertCircle, Plus, Trash2, Edit2, Search, X, Calendar, Clock, Upload } from "lucide-react"
+import { AlertCircle, Plus, Trash2, Pencil, Search, X, Clock, Upload, MapPin } from "lucide-react"
 import { CommentSection } from "@/components/comment-section"
 import { AutocompleteInput } from "@/components/autocomplete-input"
 import { Textarea } from "@/components/ui/textarea"
@@ -50,6 +55,19 @@ const DAY_LABELS: Record<string, string> = {
   Saturday: "Saturday",
 }
 
+/** 12×6 matrix (7–18 × Mon–Sat) with the course's slots marked, for the detail mini week. */
+function courseMatrix(course: Course): string[][] {
+  const m = Array.from({ length: 12 }, () => Array<string>(6).fill(""))
+  for (const s of course.schedules) {
+    const col = dayIndex(s.day)
+    if (col < 0) continue
+    const start = hourOf(s.start_time) - FIRST_HOUR
+    const end = hourOf(s.end_time) - FIRST_HOUR
+    for (let r = Math.max(0, start); r < Math.min(12, end); r++) m[r][col] = "x"
+  }
+  return m
+}
+
 export default function CoursesPage() {
   const [courses, setCourses] = useState<Course[]>([])
   const [loading, setLoading] = useState(true)
@@ -67,6 +85,13 @@ export default function CoursesPage() {
     errors: { index: number; code: number | null; detail: string }[]
   } | null>(null)
   const [bulkParseError, setBulkParseError] = useState("")
+  const detailRef = useRef<HTMLDivElement>(null)
+
+  // Below lg the detail panel is not beside the list: bring it into view
+  const revealDetail = () => {
+    if (window.matchMedia("(min-width: 1024px)").matches) return
+    requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
+  }
 
   // Fetch without setting loading/error synchronously, so it is safe to call from an effect
   // (loading starts as true and error as "" on mount).
@@ -171,214 +196,257 @@ export default function CoursesPage() {
       includesFolded(course.teacher_full_name ?? "", searchTerm),
   )
 
-  if (loading) {
-    return (
-      <ProtectedRoute>
-        <Navbar />
-        <div className="min-h-screen flex items-center justify-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-primary border-r-2 border-accent"></div>
-        </div>
-      </ProtectedRoute>
-    )
+  const selectCourse = (course: Course) => {
+    setSelectedCourse(course)
+    setShowForm(false)
+    revealDetail()
+  }
+
+  const openForm = (course: Course | null) => {
+    setEditingCourse(course)
+    setShowForm(true)
+    revealDetail()
+  }
+
+  const closeForm = () => {
+    setShowForm(false)
+    setEditingCourse(null)
   }
 
   return (
-    <ProtectedRoute>
-      <Navbar />
-      <main className="min-h-screen bg-background">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-foreground mb-1">
-              Course Management
-            </h1>
-            <p className="text-muted-foreground">Create and manage your available courses</p>
-          </div>
+    <AppShell fit>
+      <PageHeader
+        eyebrow="Catalog"
+        title="Course"
+        accent="management."
+        description="Every section students can drop into their week."
+        actions={
+          <>
+            <Button
+              onClick={() => {
+                setBulkResult(null)
+                setBulkParseError("")
+                setShowBulk(true)
+              }}
+              variant="outline"
+              className="gap-2"
+            >
+              <Upload size={16} aria-hidden="true" />
+              Import
+            </Button>
+            <Button onClick={() => openForm(null)} className="gap-2 font-semibold">
+              <Plus size={16} aria-hidden="true" />
+              New course
+            </Button>
+          </>
+        }
+      />
 
-          {error && (
-            <div className="flex items-center gap-3 p-4 mb-6 bg-destructive/10 border border-destructive/30 rounded-lg text-destructive">
-              <AlertCircle size={20} />
-              {error}
+      {error && (
+        <Notice>
+          <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {error}
+        </Notice>
+      )}
+
+      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.8fr)]">
+        {/* ── List ── */}
+        <Panel
+          title="Sections"
+          meta={loading ? undefined : searchTerm ? `${filteredCourses.length} of ${courses.length}` : courses.length}
+          actions={
+            <div className="relative w-full sm:w-72">
+              <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Course, code or professor…"
+                aria-label="Search courses"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="h-9 bg-background pl-9"
+              />
             </div>
+          }
+          bodyClassName="lg:overflow-y-auto"
+        >
+          {loading ? (
+            <ul aria-hidden="true" className="divide-y divide-border">
+              {Array.from({ length: 6 }, (_, i) => (
+                <li key={i} className="flex flex-col gap-2 px-4 py-3">
+                  <span className="skeleton h-4 w-1/3 rounded" />
+                  <span className="skeleton h-3 w-1/4 rounded" />
+                </li>
+              ))}
+            </ul>
+          ) : filteredCourses.length === 0 ? (
+            <EmptyState
+              title={searchTerm ? "No course matches that search" : "No courses yet"}
+              description={searchTerm ? "Try the course name, its code or the professor." : "Create one or import many at once."}
+              action={
+                !searchTerm && (
+                  <Button onClick={() => openForm(null)} className="gap-2">
+                    <Plus size={16} aria-hidden="true" />
+                    New course
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-border">
+              {filteredCourses.map((course) => {
+                const selected = selectedCourse?.id === course.id && !showForm
+                return (
+                  <li
+                    key={course.id}
+                    className={cn("flex items-center gap-2 px-3 py-2.5 transition-colors sm:px-4", selected ? "bg-primary/10" : "hover:bg-muted/50")}
+                    style={selected ? { boxShadow: "inset 3px 0 0 var(--primary)" } : undefined}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => selectCourse(course)}
+                      aria-current={selected ? "true" : undefined}
+                      className="flex min-w-0 flex-1 flex-col gap-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-foreground">{course.subject}</span>
+                        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                          {course.code}
+                        </span>
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">{course.teacher_full_name}</span>
+                      <span className="flex flex-wrap gap-1">
+                        {course.schedules.slice(0, 4).map((schedule, idx) => (
+                          <span key={idx} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground/80">
+                            {(DAY_LABELS[schedule.day] ?? schedule.day).slice(0, 3)} {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
+                          </span>
+                        ))}
+                        {course.schedules.length > 4 && (
+                          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground/80">
+                            +{course.schedules.length - 4}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => openForm(course)}
+                        aria-label={`Edit ${course.subject} ${course.code}`}
+                        title="Edit"
+                        className="text-muted-foreground hover:text-primary"
+                      >
+                        <Pencil size={15} aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleDelete(course.id)}
+                        aria-label={`Delete ${course.subject} ${course.code}`}
+                        title="Delete"
+                        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
           )}
+        </Panel>
 
-          <div className="grid lg:grid-cols-3 gap-6 items-start">
-            {/* Courses List */}
-            <div className="lg:col-span-2">
-              <div className="bg-card border border-border rounded-2xl p-6">
-                  <div className="flex gap-3 mb-6">
-                    <div className="flex-1 relative">
-                      <Search size={18} className="absolute left-3 top-3 text-foreground/40" />
-                      <Input
-                        placeholder="Search by course, code, or professor..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="bg-background border-primary/30 pl-10"
-                      />
-                    </div>
-                    <Button
-                      onClick={() => {
-                        setBulkResult(null)
-                        setBulkParseError("")
-                        setShowBulk(true)
-                      }}
-                      variant="outline"
-                      className="gap-2"
-                    >
-                      <Upload size={18} />
-                      Import
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        setEditingCourse(null)
-                        setShowForm(true)
-                      }}
-                      className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
-                    >
-                      <Plus size={18} />
-                      New Course
-                    </Button>
-                  </div>
+        {/* ── Detail / form ── */}
+        <div ref={detailRef} className={cn("flex scroll-mt-20 flex-col lg:min-h-0", showForm && "order-first lg:order-none")}>
+          {showForm ? (
+            <Panel
+              title={editingCourse ? "Edit course" : "New course"}
+              meta={editingCourse ? editingCourse.code : undefined}
+              actions={
+                <Button variant="ghost" size="icon" onClick={closeForm} aria-label="Close form" title="Close">
+                  <X size={16} aria-hidden="true" />
+                </Button>
+              }
+              className="lg:flex-1"
+              bodyClassName="p-4 sm:p-5 lg:overflow-y-auto"
+            >
+              <CourseFormComponent
+                key={editingCourse?.id ?? "new"}
+                course={editingCourse}
+                onSave={() => {
+                  closeForm()
+                  fetchCourses()
+                }}
+                onCancel={closeForm}
+                onError={setError}
+              />
+            </Panel>
+          ) : selectedCourse ? (
+            <Panel
+              title={selectedCourse.subject}
+              meta={selectedCourse.code}
+              actions={
+                <Button variant="outline" size="sm" onClick={() => openForm(selectedCourse)} className="gap-1.5">
+                  <Pencil size={14} aria-hidden="true" />
+                  Edit
+                </Button>
+              }
+              className="lg:flex-1"
+              bodyClassName="flex flex-col gap-5 p-4 sm:p-5 lg:overflow-y-auto"
+            >
+              <p className="text-sm text-muted-foreground">{selectedCourse.teacher_full_name}</p>
 
-                  {showForm && (
-                    <CourseFormComponent
-                      course={editingCourse}
-                      onSave={() => {
-                        setShowForm(false)
-                        setEditingCourse(null)
-                        fetchCourses()
-                      }}
-                      onCancel={() => {
-                        setShowForm(false)
-                        setEditingCourse(null)
-                      }}
-                      onError={setError}
-                    />
-                  )}
-
-                  {!showForm && (
-                    <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
-                      {filteredCourses.length === 0 ? (
-                        <div className="text-center py-8 text-foreground/60">
-                          {searchTerm ? "No courses found" : "No courses available"}
-                        </div>
-                      ) : (
-                        filteredCourses.map((course) => (
-                          <div
-                            key={course.id}
-                            onClick={() => setSelectedCourse(course)}
-                            className={`p-4 border rounded-lg cursor-pointer transition-all ${
-                              selectedCourse?.id === course.id
-                                ? "bg-primary/10 border-primary shadow-lg"
-                                : "bg-background/50 border-primary/20 hover:border-primary hover:shadow-md"
-                            }`}
-                          >
-                            <div className="flex justify-between items-start mb-3">
-                              <div className="flex-1">
-                                <h3 className="font-bold text-lg text-foreground">{course.subject}</h3>
-                                <p className="text-sm text-foreground/60 mt-1">{course.teacher_full_name}</p>
-                              </div>
-                              <span className="bg-primary/15 text-primary px-3 py-1 rounded-full text-sm font-semibold font-mono">
-                                {course.code}
-                              </span>
-                            </div>
-
-                            {/* Schedules preview */}
-                            <div className="mb-3 flex flex-wrap gap-1">
-                              {course.schedules.slice(0, 3).map((schedule, idx) => (
-                                <span
-                                  key={idx}
-                                  className="text-xs bg-muted text-foreground/75 px-2 py-1 rounded"
-                                >
-                                  {DAY_LABELS[schedule.day] ?? schedule.day}{" "}
-                                  {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
-                                </span>
-                              ))}
-                              {course.schedules.length > 3 && (
-                                <span className="text-xs bg-muted text-foreground/75 px-2 py-1 rounded">
-                                  +{course.schedules.length - 3} more
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex gap-2">
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setEditingCourse(course)
-                                  setShowForm(true)
-                                }}
-                                className="flex-1 px-3 py-2 bg-muted text-foreground hover:bg-primary/10 hover:text-primary rounded text-sm font-medium transition-colors flex items-center justify-center gap-1"
-                              >
-                                <Edit2 size={14} />
-                                Edit
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleDelete(course.id)
-                                }}
-                                className="flex-1 px-3 py-2 bg-destructive/10 text-destructive hover:bg-destructive/20 rounded text-sm font-medium transition-colors flex items-center justify-center gap-1"
-                              >
-                                <Trash2 size={14} />
-                                Delete
-                              </button>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-              </div>
-            </div>
-
-            {/* Course Details & Comments — sticky to stay visible on scroll */}
-            {selectedCourse && !showForm && (
-              <div className="sticky top-8 self-start">
-                <div className="bg-card border border-border rounded-2xl p-6">
-                  <div className="mb-6">
-                    <h2 className="text-xl font-bold text-foreground mb-1">{selectedCourse.subject}</h2>
-                    <p className="text-sm text-foreground/60">{selectedCourse.teacher_full_name}</p>
-                    <span className="inline-block mt-2 bg-primary/15 text-primary px-3 py-1 rounded-full text-sm font-semibold font-mono">
-                      Code: {selectedCourse.code}
-                    </span>
-                  </div>
-
-                  <div className="mb-6">
-                    <h3 className="font-semibold text-foreground mb-3 flex items-center gap-2">
-                      <Calendar size={16} />
-                      Schedules
-                    </h3>
-                    <div className="space-y-2">
-                      {selectedCourse.schedules.map((schedule, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center gap-2 p-3 bg-muted/50 border border-border rounded-lg"
-                        >
-                          <div className="flex-1">
-                            <p className="font-medium text-sm text-foreground">
-                              {DAY_LABELS[schedule.day] ?? schedule.day}
-                            </p>
-                            <p className="text-xs text-foreground/60 flex items-center gap-1 mt-1">
-                              <Clock size={12} />
-                              {fmtTime(schedule.start_time)} – {fmtTime(schedule.end_time)}
-                            </p>
-                            {schedule.location && (
-                              <p className="text-xs text-foreground/50 mt-1">📍 {schedule.location}</p>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <CommentSection courseId={selectedCourse.id.toString()} />
+              <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
+                <div>
+                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Week</p>
+                  <MiniWeek
+                    matrix={courseMatrix(selectedCourse)}
+                    colorOf={() => "var(--primary)"}
+                    cellClassName="h-2.5"
+                    className="border border-border"
+                  />
+                </div>
+                <div>
+                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Schedule</p>
+                  <ul className="flex flex-col gap-1.5">
+                    {selectedCourse.schedules.map((schedule, idx) => (
+                      <li
+                        key={idx}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-2.5 py-1.5 text-sm"
+                        style={blockStyle("var(--primary)", 10)}
+                      >
+                        <span className="font-medium text-foreground">{DAY_LABELS[schedule.day] ?? schedule.day}</span>
+                        <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                          <Clock size={12} aria-hidden="true" />
+                          {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
+                        </span>
+                        {schedule.location && (
+                          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <MapPin size={12} aria-hidden="true" />
+                            {schedule.location}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
-            )}
-          </div>
-        </div>
 
-        {/* ── Modal: Bulk import ── */}
+              <div className="border-t border-border pt-4">
+                <CommentSection courseId={selectedCourse.id.toString()} />
+              </div>
+            </Panel>
+          ) : (
+            <Panel className="lg:flex-1" bodyClassName="flex items-center justify-center">
+              <EmptyState
+                title="Pick a section"
+                description="Its weekly slots and the students' comments show up here."
+              />
+            </Panel>
+          )}
+        </div>
+      </div>
+
+      {/* ── Modal: Bulk import ── */}
         <Dialog open={showBulk} onOpenChange={setShowBulk}>
           <DialogContent className="max-w-2xl">
             <DialogHeader>
@@ -440,8 +508,7 @@ export default function CoursesPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </main>
-    </ProtectedRoute>
+    </AppShell>
   )
 }
 
@@ -652,15 +719,7 @@ function CourseFormComponent({
   }
 
   return (
-    <div className="space-y-6 bg-background/50 p-6 rounded-lg border border-primary/20">
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-bold text-foreground">
-          {course ? "Edit Course" : "New Course"}
-        </h3>
-        <button onClick={onCancel} className="text-foreground/60 hover:text-foreground">
-          <X size={20} />
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
 
       <div className="grid md:grid-cols-2 gap-4">
         <div>
@@ -705,7 +764,9 @@ function CourseFormComponent({
 
       <div>
         <div className="flex items-center justify-between mb-3">
-          <Label>Schedules * (minimum 1, maximum 10)</Label>
+          <Label>
+            Schedule <span className="font-mono text-xs font-normal text-muted-foreground">{schedules.length}/10</span>
+          </Label>
           <Button
             onClick={addSchedule}
             disabled={schedules.length >= 10}
@@ -720,7 +781,7 @@ function CourseFormComponent({
 
         <div className="space-y-3">
           {schedules.map((schedule, index) => (
-            <div key={index} className="p-3 bg-card border border-primary/10 rounded-lg space-y-2">
+            <div key={index} className="space-y-2 rounded-lg p-3" style={blockStyle("var(--primary)", 8)}>
               {/* Main row: day, start time, end time, delete */}
               <div className="flex gap-2">
                 <div className="flex-1">
@@ -728,7 +789,7 @@ function CourseFormComponent({
                   <select
                     value={schedule.day}
                     onChange={(e) => updateSchedule(index, "day", e.target.value)}
-                    className="w-full p-2 text-sm bg-background border border-primary/20 rounded mt-1"
+                    className="mt-1 h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
                   >
                     <option value="Monday">Monday</option>
                     <option value="Tuesday">Tuesday</option>
@@ -766,8 +827,10 @@ function CourseFormComponent({
                     size="sm"
                     variant="ghost"
                     className="text-destructive hover:bg-destructive/10"
+                    aria-label={`Remove slot ${index + 1}`}
+                    title="Remove slot"
                   >
-                    <Trash2 size={16} />
+                    <Trash2 size={16} aria-hidden="true" />
                   </Button>
                 </div>
               </div>
@@ -789,12 +852,12 @@ function CourseFormComponent({
         </div>
       </div>
 
-      <div className="flex gap-3">
-        <Button onClick={handleSubmit} disabled={saving} className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground">
-          {saving ? "Saving..." : course ? "Update" : "Create Course"}
-        </Button>
+      <div className="flex gap-3 border-t border-border pt-4">
         <Button onClick={onCancel} variant="outline" className="flex-1">
           Cancel
+        </Button>
+        <Button onClick={handleSubmit} disabled={saving} className="flex-1 font-semibold">
+          {saving ? "Saving…" : course ? "Save changes" : "Create course"}
         </Button>
       </div>
     </div>

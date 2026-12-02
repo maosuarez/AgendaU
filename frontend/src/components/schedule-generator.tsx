@@ -2,11 +2,15 @@
 
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { AlertCircle, Plus, X, Loader, Edit2, Check } from "lucide-react"
+import { AlertCircle, Plus, X, Loader, Pencil, Check, ArrowRight, History } from "lucide-react"
 import { MultiSelect } from "@/components/multi-select"
 import { SubjectSearch } from "@/components/subject-search"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { ScheduleDisplay, type ScheduleResponse } from "@/components/schedule-display"
+import { FreeTimeGrid, type FreeTime } from "@/components/free-time-grid"
+import { PageHeader } from "@/components/app/page-header"
+import { Notice, Panel } from "@/components/app/panel"
+import { courseColor, HOURS } from "@/lib/schedule"
 
 interface CoursePreference {
   id: string
@@ -15,10 +19,6 @@ interface CoursePreference {
   codes: string[]
   availableTeachers?: string[]
   availableCodes?: string[]
-}
-
-interface FreeTime {
-  [key: string]: number[]
 }
 
 interface SelectionDraft {
@@ -59,16 +59,6 @@ function loadSavedSchedulesBanner(): ScheduleResponse[] | null {
     localStorage.removeItem("lastGeneratedSchedules_v2")
   }
   return null
-}
-
-const DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
-const DAY_LABELS: { [key: string]: string } = {
-  monday: "Monday",
-  tuesday: "Tuesday",
-  wednesday: "Wednesday",
-  thursday: "Thursday",
-  friday: "Friday",
-  saturday: "Saturday",
 }
 
 export function ScheduleGenerator() {
@@ -173,15 +163,6 @@ export function ScheduleGenerator() {
     setCourses(courses.map((c) => c.id === id ? { ...c, [field]: value } : c))
   }
 
-  const toggleFreeTime = (day: string, hour: number) => {
-    setFreeTime((prev) => {
-      const dayFreeTime = prev[day] || []
-      return dayFreeTime.includes(hour)
-        ? { ...prev, [day]: dayFreeTime.filter((h) => h !== hour) }
-        : { ...prev, [day]: [...dayFreeTime, hour].sort((a, b) => a - b) }
-    })
-  }
-
   const handleGenerateSchedule = async () => {
     setError("")
     setLoading(true)
@@ -270,6 +251,14 @@ export function ScheduleGenerator() {
     }
   }
 
+
+  const chosenCourses = courses.filter((c) => c.subject)
+  const blockedHours = Object.values(freeTime).reduce(
+    (n, hours) => n + hours.filter((h) => HOURS.includes(h)).length,
+    0,
+  )
+  const canGenerate = chosenCourses.length > 0 && !loading
+
   if (showingScheduleDisplay && generatedSchedules.length > 0) {
     return (
       <ScheduleDisplay
@@ -281,223 +270,188 @@ export function ScheduleGenerator() {
           setSavedSchedulesBanner(null)
         }}
         onGenerateMore={handleGenerateMore}
+        generatingMore={loading}
+        error={error}
       />
     )
   }
 
+  // Summary + the one primary action. Rendered in the courses panel footer (lg+)
+  // and in a sticky bottom bar (mobile), so it is always on screen.
+  const generateBar = (
+    <div className="flex items-center gap-3">
+      <p className="min-w-0 flex-1 font-mono text-xs text-muted-foreground">
+        {chosenCourses.length === 0 ? (
+          "Add at least one course"
+        ) : (
+          <>
+            {chosenCourses.length} {chosenCourses.length === 1 ? "course" : "courses"}
+            <span aria-hidden="true"> · </span>
+            {blockedHours} h free
+          </>
+        )}
+      </p>
+      <Button onClick={handleGenerateSchedule} disabled={!canGenerate} size="lg" className="h-11 gap-2 px-5 font-semibold">
+        {loading ? (
+          <>
+            <Loader size={16} className="animate-spin" aria-hidden="true" />
+            Generating…
+          </>
+        ) : (
+          <>
+            Generate schedules
+            <ArrowRight size={16} aria-hidden="true" />
+          </>
+        )}
+      </Button>
+    </div>
+  )
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-
-      {/* Previous session banner */}
-      {savedSchedulesBanner && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-secondary border border-border rounded-lg"
-        >
-          <p className="text-sm text-secondary-foreground font-medium">
-            You have a saved schedule from your previous session
-          </p>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              onClick={() => {
-                setGeneratedSchedules(savedSchedulesBanner)
-                setShowingScheduleDisplay(true)
-                setSavedSchedulesBanner(null)
-              }}
-            >
-              View schedule
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                localStorage.removeItem("lastGeneratedSchedules_v2")
-                setSavedSchedulesBanner(null)
-              }}
-            >
-              Discard
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-semibold text-foreground">AgendaU</h1>
-        <p className="text-muted-foreground mt-1">
-          Add your courses and block the hours when you don&apos;t want to have class.
-        </p>
-      </div>
-
-      {/* Global error */}
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-3 px-4 py-3 bg-destructive/8 border border-destructive/30 rounded-lg text-destructive text-sm"
-        >
-          <AlertCircle size={16} aria-hidden="true" className="shrink-0" />
-          {error}
-        </div>
-      )}
-
-      <div className="grid lg:grid-cols-2 gap-6">
-
-        {/* ── Left column: Courses ── */}
-        <section aria-labelledby="courses-heading" className="bg-card border border-border rounded-xl p-5 space-y-5 surface-elevated">
-          <h2 id="courses-heading" className="text-base font-semibold text-foreground">
-            Your courses
-          </h2>
-
-          <div className="space-y-3">
-            {courses.map((course) => (
-              <div
-                key={course.id}
-                className="p-4 border border-border rounded-lg space-y-3 bg-background"
+    <>
+      <PageHeader
+        eyebrow="Schedule generator"
+        title="Pick your courses,"
+        accent="keep your hours free."
+        actions={
+          savedSchedulesBanner && (
+            <div className="flex items-center gap-2 rounded-full border border-border bg-card py-1 pl-3 pr-1 text-sm">
+              <History size={14} aria-hidden="true" className="text-primary" />
+              <span className="text-muted-foreground">Last results saved</span>
+              <Button
+                size="sm"
+                className="h-7 rounded-full px-3"
+                onClick={() => {
+                  setGeneratedSchedules(savedSchedulesBanner)
+                  setShowingScheduleDisplay(true)
+                  setSavedSchedulesBanner(null)
+                }}
               >
-                <div className="flex justify-between items-center">
-                  <span className="text-sm font-medium text-foreground">
-                    {course.subject || "New course"}
-                  </span>
-                  <div className="flex gap-1">
-                    {course.subject && (
-                      <button
-                        onClick={() => editingCourseId === course.id
-                          ? setEditingCourseId(null)
-                          : setEditingCourseId(course.id)
-                        }
-                        className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-muted transition-colors"
-                        aria-label={editingCourseId === course.id ? "Confirm" : `Edit ${course.subject}`}
-                      >
-                        {editingCourseId === course.id
-                          ? <Check size={15} />
-                          : <Edit2 size={15} />
-                        }
-                      </button>
-                    )}
-                    {courses.length > 1 && (
-                      <button
-                        onClick={() => removeCourse(course.id)}
-                        className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/8 transition-colors"
-                        aria-label={`Delete ${course.subject || "course"}`}
-                      >
-                        <X size={15} />
-                      </button>
-                    )}
-                  </div>
+                Open
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="size-7 rounded-full"
+                aria-label="Discard last results"
+                title="Discard"
+                onClick={() => {
+                  localStorage.removeItem("lastGeneratedSchedules_v2")
+                  setSavedSchedulesBanner(null)
+                }}
+              >
+                <X size={14} aria-hidden="true" />
+              </Button>
+            </div>
+          )
+        }
+      />
+
+      {error && (
+        <Notice>
+          <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {error}
+        </Notice>
+      )}
+
+      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(340px,5fr)_minmax(0,7fr)]">
+        {/* ── Courses ── */}
+        <Panel
+          title="Your courses"
+          meta={chosenCourses.length > 0 ? chosenCourses.length : undefined}
+          description="Leave sections or professors empty to accept any."
+          actions={
+            <Button variant="outline" size="sm" onClick={addCourse} className="gap-1.5">
+              <Plus size={14} aria-hidden="true" />
+              Add course
+            </Button>
+          }
+          footer={generateBar}
+          footerClassName="hidden lg:block"
+          bodyClassName="flex flex-col gap-3 p-3 sm:p-4 lg:overflow-y-auto"
+        >
+          {courses.map((course) => {
+            const colorIdx = chosenCourses.findIndex((c) => c.id === course.id)
+            const color = colorIdx >= 0 ? courseColor(colorIdx) : "var(--border)"
+            const editing = editingCourseId === course.id || !course.subject
+            return (
+              <article
+                key={course.id}
+                className="flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-3"
+                style={{ borderLeft: `3px solid ${color}` }}
+              >
+                <div className="flex items-center gap-2">
+                  <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+                    {course.subject || <span className="text-muted-foreground">New course</span>}
+                  </h3>
+                  {course.subject && (
+                    <button
+                      onClick={() => setEditingCourseId(editingCourseId === course.id ? null : course.id)}
+                      className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={editingCourseId === course.id ? `Keep ${course.subject}` : `Change ${course.subject}`}
+                      title={editingCourseId === course.id ? "Keep this course" : "Change course"}
+                    >
+                      {editingCourseId === course.id ? <Check size={15} /> : <Pencil size={15} />}
+                    </button>
+                  )}
+                  {courses.length > 1 && (
+                    <button
+                      onClick={() => removeCourse(course.id)}
+                      className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={`Remove ${course.subject || "course"}`}
+                      title="Remove"
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
                 </div>
 
-                {/* Course selection */}
-                {(editingCourseId === course.id || !course.subject) ? (
-                  <SubjectSearch
-                    onSelectSubject={handleSubjectSelect}
-                    disabled={false}
-                  />
-                ) : (
-                  <div className="px-3 py-2 bg-secondary rounded-md">
-                    <p className="text-sm font-medium text-secondary-foreground">
-                      {course.subject}
-                    </p>
-                  </div>
-                )}
+                {editing && <SubjectSearch onSelectSubject={handleSubjectSelect} disabled={false} />}
 
-                {/* Section and professor selectors */}
-                {course.availableCodes && course.availableCodes.length > 0 && (
-                  <MultiSelect
-                    label="Sections"
-                    options={course.availableCodes.map((c) => c.toString())}
-                    selected={course.codes}
-                    onChange={(codes) => updateCourse(course.id, "codes", codes)}
-                  />
-                )}
-
-                {course.availableTeachers && course.availableTeachers.length > 0 && (
-                  <MultiSelect
-                    label="Preferred professors"
-                    options={course.availableTeachers}
-                    selected={course.teachers}
-                    onChange={(teachers) => updateCourse(course.id, "teachers", teachers)}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-
-          <Button
-            onClick={addCourse}
-            variant="outline"
-            className="w-full gap-2"
-          >
-            <Plus size={16} aria-hidden="true" />
-            Add course
-          </Button>
-
-          <Button
-            onClick={handleGenerateSchedule}
-            disabled={loading}
-            className="w-full gap-2 font-semibold"
-            size="lg"
-          >
-            {loading
-              ? <><Loader size={16} className="animate-spin" aria-hidden="true" /> Generating…</>
-              : "Generate schedule"
-            }
-          </Button>
-        </section>
-
-        {/* ── Right column: Free time ── */}
-        <section aria-labelledby="freetime-heading" className="bg-card border border-border rounded-xl p-5 space-y-4 surface-elevated">
-          <div>
-            <h2 id="freetime-heading" className="text-base font-semibold text-foreground">
-              Free hours you want
-            </h2>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Select the hours where you do not want to have any class.
-            </p>
-          </div>
-
-          <div className="space-y-4 max-h-[480px] overflow-y-auto pr-1">
-            {DAYS_OF_WEEK.map((day) => {
-              const selectedCount = (freeTime[day] || []).length
-              return (
-                <fieldset key={day}>
-                  <legend className="text-sm font-medium text-foreground mb-2 flex items-center gap-2">
-                    {DAY_LABELS[day]}
-                    {selectedCount > 0 && (
-                      <span className="text-xs text-muted-foreground font-normal">
-                        ({selectedCount} {selectedCount === 1 ? "hour" : "hours"})
-                      </span>
+                {!editing && (course.availableCodes?.length || course.availableTeachers?.length) ? (
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                    {course.availableCodes && course.availableCodes.length > 0 && (
+                      <MultiSelect
+                        label="Sections"
+                        placeholder="Any section"
+                        options={course.availableCodes.map((c) => c.toString())}
+                        selected={course.codes}
+                        onChange={(codes) => updateCourse(course.id, "codes", codes)}
+                      />
                     )}
-                  </legend>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {Array.from({ length: 12 }, (_, i) => i + 8).map((hour) => {
-                      const isFree = freeTime[day]?.includes(hour) ?? false
-                      return (
-                        <button
-                          key={hour}
-                          onClick={() => toggleFreeTime(day, hour)}
-                          aria-pressed={isFree}
-                          aria-label={`${DAY_LABELS[day]} ${hour}:00${isFree ? " — free" : ""}`}
-                          className={`
-                            h-9 rounded-md text-sm font-medium transition-colors
-                            ${isFree
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-background border border-border text-foreground hover:bg-muted hover:border-primary/50"
-                            }
-                          `}
-                        >
-                          {hour}h
-                        </button>
-                      )
-                    })}
+                    {course.availableTeachers && course.availableTeachers.length > 0 && (
+                      <MultiSelect
+                        label="Professors"
+                        placeholder="Any professor"
+                        options={course.availableTeachers}
+                        selected={course.teachers}
+                        onChange={(teachers) => updateCourse(course.id, "teachers", teachers)}
+                      />
+                    )}
                   </div>
-                </fieldset>
-              )
-            })}
-          </div>
-        </section>
+                ) : null}
+              </article>
+            )
+          })}
 
+          <button
+            onClick={addCourse}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Plus size={14} aria-hidden="true" />
+            drop another course here
+          </button>
+        </Panel>
+
+        {/* ── Free time ── */}
+        <FreeTimeGrid value={freeTime} onChange={setFreeTime} className="lg:min-h-0" />
       </div>
-    </div>
+
+      {/* Mobile: the primary action stays on screen */}
+      <div aria-hidden="true" className="h-16 lg:hidden" />
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm lg:hidden">
+        {generateBar}
+      </div>
+    </>
   )
 }

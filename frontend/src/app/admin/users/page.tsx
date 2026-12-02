@@ -4,8 +4,9 @@ import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/app/auth-context"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
-import { Navbar } from "@/components/navbar"
-import { ProtectedRoute } from "@/components/protected-route"
+import { AppShell, PageLoader } from "@/components/app/app-shell"
+import { PageHeader } from "@/components/app/page-header"
+import { Notice, Panel } from "@/components/app/panel"
 import { Button } from "@/components/ui/button"
 import { AlertCircle, Loader, Trash2 } from "lucide-react"
 
@@ -110,31 +111,26 @@ export default function AdminUsersPage() {
   const primaryAdminId = users.length > 0 ? users[0].id : null
 
   return (
-    <ProtectedRoute>
-      <Navbar />
-      <main className="min-h-screen">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-foreground mb-1">
-              User Management
-            </h1>
-            <p className="text-muted-foreground">Manage roles of registered users</p>
-          </div>
+    <AppShell width="medium">
+      <PageHeader
+        eyebrow="Admin"
+        title="Who can"
+        accent="edit the catalog."
+        description="Creators manage courses; viewers build and save schedules."
+      />
 
-          <div className="bg-card border border-border rounded-2xl overflow-hidden">
-              {error && (
-                <div className="flex items-center gap-3 p-4 m-4 bg-destructive/10 border border-destructive/30 rounded-lg text-destructive text-sm">
-                  <AlertCircle size={18} />
-                  {error}
-                </div>
-              )}
+      {error && (
+        <Notice>
+          <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {error}
+        </Notice>
+      )}
 
+      <Panel title="Users" meta={loading ? undefined : users.length}>
               {loading ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader size={32} className="animate-spin text-primary" />
-                </div>
+                <PageLoader label="Loading users…" />
               ) : (
-                <div className="divide-y divide-primary/10">
+                <div className="divide-y divide-border">
                   {users.map((u) => {
                     const isPrimaryAdmin = u.id === primaryAdminId
                     const isCurrentUser = user?.id === String(u.id)
@@ -143,18 +139,18 @@ export default function AdminUsersPage() {
                     return (
                       <div
                         key={u.id}
-                        className="flex items-center justify-between px-6 py-4 hover:bg-primary/5 transition-colors"
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/50 sm:px-5"
                       >
                         <div className="flex flex-col gap-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-semibold text-foreground truncate">{u.name}</span>
                             {isPrimaryAdmin && (
-                              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/15 text-primary border border-primary/30">
+                              <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary">
                                 Primary Admin
                               </span>
                             )}
                             {isCurrentUser && (
-                              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/15 text-primary border border-primary/30">
+                              <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary">
                                 You
                               </span>
                             )}
@@ -168,10 +164,10 @@ export default function AdminUsersPage() {
                               {u.role === "creator" ? "Creator" : "Viewer"}
                             </span>
                           </div>
-                          <span className="text-sm text-foreground/60 truncate">{u.email}</span>
+                          <span className="truncate font-mono text-xs text-muted-foreground">{u.email}</span>
                         </div>
 
-                        <div className="ml-4 shrink-0 flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                           {!isPrimaryAdmin && !isCurrentUser && (
                             <>
                               <Button
@@ -179,7 +175,7 @@ export default function AdminUsersPage() {
                                 variant="outline"
                                 disabled={isActioning}
                                 onClick={() => handleToggleRole(u)}
-                                className="border-primary/30 hover:border-primary hover:bg-primary/10 hover:text-primary text-sm"
+                                className="text-sm"
                               >
                                 {isActioning ? (
                                   <Loader size={14} className="animate-spin" />
@@ -207,13 +203,11 @@ export default function AdminUsersPage() {
                   })}
 
                   {users.length === 0 && !loading && (
-                    <div className="text-center py-12 text-foreground/50">No registered users</div>
+                    <div className="py-12 text-center text-sm text-muted-foreground">No registered users</div>
                   )}
                 </div>
               )}
-          </div>
-        </div>
-      </main>
-    </ProtectedRoute>
+      </Panel>
+    </AppShell>
   )
 }

@@ -77,7 +77,10 @@ export default function ChangePasswordPage() {
             <KeyRound size={14} aria-hidden="true" />
             First login
           </span>
-          <h1 className="text-3xl font-bold tracking-tight">Set your own password</h1>
+          <h1 className="text-4xl font-extrabold leading-[1.06] tracking-tight text-foreground">
+            Set your own password,
+            <span className="block text-primary">just this once.</span>
+          </h1>
           <p className="text-muted-foreground">
             You signed in with the default admin password. Choose a new one to continue.
             This only happens once.

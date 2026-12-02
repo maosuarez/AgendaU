@@ -5,11 +5,14 @@ import type React from "react"
 import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "@/app/auth-context"
 import { useRouter } from "next/navigation"
-import { Navbar } from "@/components/navbar"
-import { ProtectedRoute } from "@/components/protected-route"
+import { AppShell, PageLoader } from "@/components/app/app-shell"
+import { PageHeader } from "@/components/app/page-header"
+import { Notice, Panel } from "@/components/app/panel"
+import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { AlertCircle, Loader, Lock, Trash2, MessageSquare, ChevronLeft, ChevronRight } from "lucide-react"
+import { AlertCircle, Check, Loader, Trash2, ChevronLeft, ChevronRight } from "lucide-react"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 
 export default function ProfilePage() {
@@ -212,98 +215,108 @@ export default function ProfilePage() {
   }
 
   return (
-    <ProtectedRoute>
-      <Navbar />
-      <main className="min-h-screen">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-foreground mb-1">
-              Profile
-            </h1>
-            <p className="text-muted-foreground">Manage your information and security</p>
-          </div>
+    <AppShell width="medium">
+      <PageHeader
+        eyebrow="Account"
+        title={user?.name ? <>Hi, {user.name.split(" ")[0]}.</> : "Your profile."}
+        accent="This is you."
+        description="Your details, password and the comments you have left on courses."
+      />
 
-          <div className="bg-card border border-border rounded-2xl overflow-hidden">
-              {/* Tabs */}
-              <div className="flex border-b border-primary/20">
-                {/* No-auth mode has no password or account to manage: only the profile tab applies */}
-                {(authDisabled ? (["profile"] as const) : (["profile", "security", "delete"] as const)).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setTab(t)}
-                    className={`flex-1 px-4 py-4 font-semibold transition-colors ${
-                      tab === t
-                        ? "bg-primary/10 text-primary border-b-2 border-primary"
-                        : "text-foreground/60 hover:text-foreground"
-                    }`}
-                  >
-                    {t === "profile" ? "Profile" : t === "security" ? "Security" : "Delete Account"}
-                  </button>
-                ))}
-              </div>
-
-              <div className="p-6">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <Panel
+            title="Account"
+            actions={
+              /* No-auth mode has no password or account to manage: only the profile tab applies */
+              !authDisabled && (
+                <div role="tablist" aria-label="Account sections" className="inline-flex gap-1 rounded-lg bg-muted p-1">
+                  {(["profile", "security", "delete"] as const).map((t) => (
+                    <button
+                      key={t}
+                      role="tab"
+                      aria-selected={tab === t}
+                      onClick={() => setTab(t)}
+                      className={cn(
+                        "min-h-8 rounded-md px-3 text-xs font-semibold transition-colors",
+                        tab === t ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                        t === "delete" && tab === t && "text-destructive",
+                      )}
+                    >
+                      {t === "profile" ? "Details" : t === "security" ? "Password" : "Delete"}
+                    </button>
+                  ))}
+                </div>
+              )
+            }
+          >
+              <div className="flex flex-col gap-4 p-4 sm:p-5">
                 {error && (
-                  <div className="flex items-center gap-3 p-4 mb-6 bg-destructive/10 border border-destructive/30 rounded-lg text-destructive text-sm">
-                    <AlertCircle size={18} />
+                  <Notice>
+                    <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                     {error}
-                  </div>
+                  </Notice>
                 )}
 
                 {success && (
-                  <div className="flex items-center gap-3 p-4 mb-6 bg-chart-4/10 border border-chart-4/30 rounded-lg text-chart-4 text-sm">
-                    ✓ {success}
-                  </div>
+                  <Notice tone="success">
+                    <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-chart-3" />
+                    {success}
+                  </Notice>
                 )}
 
                 {/* Profile Tab */}
                 {tab === "profile" && (
                   <form onSubmit={handleUpdateProfile} className="space-y-4">
                     <div>
-                      <label className="text-sm font-medium text-foreground">Name</label>
+                      <Label htmlFor="pf-name">Name</Label>
                       <Input
+                        id="pf-name"
                         type="text"
+                        autoComplete="name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        className="bg-background border-primary/30 mt-1"
+                        className="mt-1.5 bg-background"
                         required
                       />
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium text-foreground">Email</label>
+                      <Label htmlFor="pf-email">Email</Label>
                       <Input
+                        id="pf-email"
                         type="email"
+                        autoComplete="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="bg-background border-primary/30 mt-1"
+                        className="mt-1.5 bg-background"
                         required
                       />
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium text-foreground">Bio (Optional)</label>
+                      <Label htmlFor="pf-bio">Bio <span className="font-normal text-muted-foreground">(optional)</span></Label>
                       <Input
+                        id="pf-bio"
                         type="text"
                         placeholder="Tell us about yourself"
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
-                        className="bg-background border-primary/30 mt-1"
+                        className="mt-1.5 bg-background"
                       />
                     </div>
 
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
+                      className="w-full font-semibold"
                     >
                       {loading ? (
                         <>
                           <Loader size={16} className="animate-spin mr-2" />
-                          Saving...
+                          Saving…
                         </>
                       ) : (
-                        "Save Changes"
+                        "Save changes"
                       )}
                     </Button>
                   </form>
@@ -313,40 +326,43 @@ export default function ProfilePage() {
                 {tab === "security" && (
                   <form onSubmit={handleChangePassword} className="space-y-4">
                     <div>
-                      <label className="text-sm font-medium text-foreground flex items-center gap-2">
-                        <Lock size={16} />
-                        Current Password
-                      </label>
+                      <Label htmlFor="pf-old">Current password</Label>
                       <Input
+                        id="pf-old"
                         type="password"
+                        autoComplete="current-password"
                         placeholder="••••••••"
                         value={oldPassword}
                         onChange={(e) => setOldPassword(e.target.value)}
-                        className="bg-background border-primary/30 mt-1"
+                        className="mt-1.5 bg-background"
                         required
                       />
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium text-foreground">New Password</label>
+                      <Label htmlFor="pf-new">New password</Label>
                       <Input
+                        id="pf-new"
                         type="password"
+                        autoComplete="new-password"
                         placeholder="••••••••"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        className="bg-background border-primary/30 mt-1"
+                        className="mt-1.5 bg-background"
                         required
                       />
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium text-foreground">Confirm New Password</label>
+                      <Label htmlFor="pf-confirm">Confirm new password</Label>
                       <Input
+                        id="pf-confirm"
                         type="password"
+                        autoComplete="new-password"
                         placeholder="••••••••"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="bg-background border-primary/30 mt-1"
+                        className="mt-1.5 bg-background"
                         required
                       />
                     </div>
@@ -354,15 +370,15 @@ export default function ProfilePage() {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
+                      className="w-full font-semibold"
                     >
                       {loading ? (
                         <>
                           <Loader size={16} className="animate-spin mr-2" />
-                          Changing...
+                          Changing…
                         </>
                       ) : (
-                        "Change Password"
+                        "Change password"
                       )}
                     </Button>
                   </form>
@@ -373,8 +389,8 @@ export default function ProfilePage() {
                   <div className="space-y-4">
                     <div className="p-4 bg-destructive/10 border border-destructive/30 rounded-lg">
                       <h3 className="font-semibold text-destructive mb-2 flex items-center gap-2">
-                        <Trash2 size={18} />
-                        Danger Zone
+                        <Trash2 size={16} aria-hidden="true" />
+                        Danger zone
                       </h3>
                       <p className="text-foreground/70 text-sm mb-4">
                         Deleting your account is permanent. All your data will be erased.
@@ -382,47 +398,40 @@ export default function ProfilePage() {
                       <Button
                         onClick={handleDeleteAccount}
                         disabled={loading}
-                        className="w-full bg-destructive hover:bg-destructive/90 text-destructive-foreground"
+                        className="w-full bg-destructive font-semibold text-white hover:bg-destructive/90"
                       >
                         {loading ? (
                           <>
                             <Loader size={16} className="animate-spin mr-2" />
-                            Deleting...
+                            Deleting…
                           </>
                         ) : (
-                          "Delete Account Permanently"
+                          "Delete my account permanently"
                         )}
                       </Button>
                     </div>
                   </div>
                 )}
               </div>
-            </div>
+          </Panel>
 
-          {/* My Comments Section */}
-          <div className="mt-8">
-            <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
-                  <MessageSquare size={20} />
-                  My comments
-                </h2>
-                <div className="flex items-center gap-3">
-                  {myComments && (
-                    <span className="text-sm text-foreground/60">
-                      {myComments.total} {myComments.total === 1 ? "comment" : "comments"}
-                    </span>
-                  )}
-                  <Button
-                    onClick={handleDeleteAllMyComments}
-                    size="sm"
-                    variant="outline"
-                    className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive text-xs"
-                  >
-                    Delete all my comments
-                  </Button>
-                </div>
-              </div>
+          <Panel
+            title="My comments"
+            meta={myComments ? myComments.total : undefined}
+            actions={
+              myComments && myComments.total > 0 && (
+                <Button
+                  onClick={handleDeleteAllMyComments}
+                  size="sm"
+                  variant="ghost"
+                  className="text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  Delete all
+                </Button>
+              )
+            }
+          >
+            <div className="flex flex-col gap-3 p-4 sm:p-5">
 
               {myCommentsError && (
                 <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-lg text-destructive text-sm">
@@ -431,11 +440,9 @@ export default function ProfilePage() {
               )}
 
               {myCommentsLoading ? (
-                <div className="flex items-center justify-center h-32">
-                  <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-primary"></div>
-                </div>
+                <PageLoader label="Loading comments…" />
               ) : !myComments || myComments.comments.length === 0 ? (
-                <div className="text-center text-foreground/60 text-sm py-8 bg-background/30 rounded-lg border border-dashed border-primary/20">
+                <div className="rounded-lg border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
                   You haven&apos;t made any comments yet.
                 </div>
               ) : (
@@ -443,14 +450,14 @@ export default function ProfilePage() {
                   {myComments.comments.map((comment) => (
                     <div
                       key={comment.id}
-                      className="p-4 bg-background/50 rounded-lg border border-primary/10 hover:border-primary/30 transition-colors"
+                      className="rounded-lg p-3.5" style={{ background: "color-mix(in oklab, var(--primary) 6%, var(--card))", borderLeft: "3px solid var(--primary)" }}
                     >
                       <div className="flex justify-between items-start gap-2 mb-2">
                         <div className="flex-1">
-                          <span className="font-semibold text-primary text-sm">
+                          <span className="font-mono text-xs font-semibold text-primary">
                             Course #{comment.course_id}
                           </span>
-                          <p className="text-foreground/40 text-xs">
+                          <p className="text-xs text-muted-foreground">
                             {new Date(comment.created_at).toLocaleString("en-US", {
                               year: "numeric",
                               month: "long",
@@ -462,10 +469,11 @@ export default function ProfilePage() {
                         </div>
                         <button
                           onClick={() => handleDeleteMyComment(comment.id)}
-                          className="text-destructive hover:bg-destructive/10 p-1.5 rounded transition-colors"
+                          className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                           title="Delete comment"
+                          aria-label="Delete comment"
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={14} aria-hidden="true" />
                         </button>
                       </div>
                       <p className="text-foreground/90 text-sm leading-relaxed whitespace-pre-wrap">
@@ -477,8 +485,8 @@ export default function ProfilePage() {
               )}
 
               {myComments && myCommentsTotalPages > 1 && (
-                <div className="flex items-center justify-between pt-3 border-t border-primary/20">
-                  <span className="text-xs text-foreground/60">
+                <div className="flex items-center justify-between pt-3 border-t border-border">
+                  <span className="font-mono text-xs text-muted-foreground">
                     Page {myCommentsPage} of {myCommentsTotalPages}
                   </span>
                   <div className="flex gap-2">
@@ -506,9 +514,8 @@ export default function ProfilePage() {
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      </main>
-    </ProtectedRoute>
+          </Panel>
+      </div>
+    </AppShell>
   )
 }
