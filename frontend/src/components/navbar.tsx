@@ -9,7 +9,7 @@ import { LogoMark } from "@/components/logo"
 import { Menu, X, LogOut, User, BookOpen, Settings, Users, Share2, Bookmark } from "lucide-react"
 
 export function Navbar() {
-  const { user, logout } = useAuth()
+  const { user, logout, authDisabled } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const pathname = usePathname()
 
@@ -30,17 +30,28 @@ export function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-14">
 
-          {/* Logo */}
-          <Link
-            href={user ? "/dashboard" : "/"}
-            className="flex items-center gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
-            aria-label="AgendaU — go to home"
-          >
-            <LogoMark />
-            <span className="font-semibold text-base text-foreground group-hover:text-primary transition-colors">
-              AgendaU
-            </span>
-          </Link>
+          {/* Logo + local mode badge */}
+          <div className="flex items-center">
+            <Link
+              href={user ? "/dashboard" : "/"}
+              className="flex items-center gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+              aria-label="AgendaU — go to home"
+            >
+              <LogoMark />
+              <span className="font-semibold text-base text-foreground group-hover:text-primary transition-colors">
+                AgendaU
+              </span>
+            </Link>
+
+            {authDisabled && (
+              <span
+                className="ml-2 rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground select-none"
+                title="Authentication is disabled: this instance runs locally as a single user"
+              >
+                Local mode
+              </span>
+            )}
+          </div>
 
           {/* Desktop menu */}
           <div className="hidden md:flex items-center gap-1">
@@ -96,15 +107,17 @@ export function Navbar() {
                   </Button>
                 </Link>
 
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={logout}
-                  className="gap-1.5 text-sm text-destructive hover:text-destructive hover:bg-destructive/10 ml-1"
-                >
-                  <LogOut size={15} aria-hidden="true" />
-                  Log Out
-                </Button>
+                {!authDisabled && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={logout}
+                    className="gap-1.5 text-sm text-destructive hover:text-destructive hover:bg-destructive/10 ml-1"
+                  >
+                    <LogOut size={15} aria-hidden="true" />
+                    Log Out
+                  </Button>
+                )}
               </>
             ) : (
               <>
@@ -179,14 +192,16 @@ export function Navbar() {
                   </Button>
                 </Link>
 
-                <Button
-                  variant="ghost"
-                  onClick={() => { logout(); setMenuOpen(false) }}
-                  className="w-full justify-start gap-2 text-sm text-destructive hover:text-destructive hover:bg-destructive/10"
-                  role="menuitem"
-                >
-                  <LogOut size={15} /> Log Out
-                </Button>
+                {!authDisabled && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => { logout(); setMenuOpen(false) }}
+                    className="w-full justify-start gap-2 text-sm text-destructive hover:text-destructive hover:bg-destructive/10"
+                    role="menuitem"
+                  >
+                    <LogOut size={15} /> Log Out
+                  </Button>
+                )}
               </>
             ) : (
               <>

@@ -1,11 +1,13 @@
 from datetime import datetime, timedelta
 from typing import Optional
+import secrets
 from jose import JWTError, jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.profile import Profile
+from app.models.profile import Profile, UserRole
 from app.schemas.token_data import TokenData
 import os
 
@@ -18,7 +20,55 @@ ALGORITHM = os.getenv('ALGORITHM', "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = os.getenv('ACCESS_TOKEN_EXPIRE_MINUTES', 30)
 
 # OAuth2 scheme to get token from header
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+# auto_error=False: a missing token must not be rejected here, because in no-auth
+# mode requests without a token are valid. get_current_user raises the 401 itself.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+
+# -------------------------
+# Local no-auth mode (AUTH_DISABLED=true, local Docker only)
+# -------------------------
+LOCAL_USER_EMAIL = "local@agendau.local"
+
+
+def auth_disabled() -> bool:
+    """True when AUTH_DISABLED=true. Read on every call so tests can toggle it."""
+    return os.getenv("AUTH_DISABLED", "").strip().lower() == "true"
+
+
+def assert_auth_mode_is_safe(env: str, auth_disabled: bool, database_url: str) -> None:
+    """Refuse no-auth mode outside a local environment or against Supabase."""
+    if not auth_disabled:
+        return
+    if env != "local":
+        raise RuntimeError(
+            "AUTH_DISABLED=true is only allowed when ENV=local "
+            f"(current ENV={env!r}). Unset AUTH_DISABLED."
+        )
+    url = (database_url or "").lower()
+    if "supabase.co" in url or "supabase.com" in url:
+        raise RuntimeError(
+            "AUTH_DISABLED=true cannot be used with a Supabase database. Unset AUTH_DISABLED."
+        )
+
+
+def get_or_create_local_user(db: Session) -> Profile:
+    """Returns the single local creator profile, creating it on first use."""
+    user = db.query(Profile).filter(Profile.email == LOCAL_USER_EMAIL).first()
+    if user is not None:
+        return user
+
+    user = Profile(name="Local User", email=LOCAL_USER_EMAIL, role=UserRole.creator)
+    # Random password nobody knows: the account cannot be logged into.
+    user.set_password(secrets.token_urlsafe(32))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        # A concurrent request created it first (unique email): reuse that row.
+        db.rollback()
+        return db.query(Profile).filter(Profile.email == LOCAL_USER_EMAIL).one()
+    db.refresh(user)
+    return user
 
 # -------------------------
 # Functions to create and verify tokens
@@ -54,7 +104,7 @@ def verify_token(token: str, credentials_exception):
 # Dependencies to protect routes
 # -------------------------
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: Optional[str] = Depends(oauth2_scheme),
     db: Session = Depends(get_db)
 ) -> Profile:
     """
@@ -67,6 +117,12 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     
+    if auth_disabled():
+        return get_or_create_local_user(db)
+
+    if token is None:
+        raise credentials_exception
+
     token_data = verify_token(token, credentials_exception)
     
     user = db.query(Profile).filter(Profile.id == token_data.user_id).first()

@@ -15,6 +15,8 @@ interface User {
 interface AuthContextType {
   user: User | null
   isLoading: boolean
+  /** True in local Docker no-auth mode: no login, every request acts as the local creator */
+  authDisabled: boolean
   login: (email: string, password: string) => Promise<void>
   signup: (email: string, password: string, name: string) => Promise<void>
   logout: () => void
@@ -28,6 +30,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [authDisabled, setAuthDisabled] = useState(false)
 
   const checkAuth = async () => {
     if (!localStorage.getItem("authToken")) {
@@ -54,9 +57,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
   
+  // Asks the backend whether auth is disabled; any failure means normal (auth enabled) mode.
+  const fetchAuthDisabled = async (): Promise<boolean> => {
+    try {
+      const response = await fetch(getApiUrl("/auth/mode"))
+      if (!response.ok) return false
+      const data = await response.json()
+      return data.auth_disabled === true
+    } catch {
+      return false
+    }
+  }
+
+  // No-auth mode: the backend resolves every request to the local creator, so no token is sent.
+  const loadLocalUser = async () => {
+    try {
+      const response = await fetch(getApiUrl("/auth/profile"))
+      if (response.ok) setUser(await response.json())
+    } catch (error) {
+      console.error("Local profile load failed:", error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const initialize = async () => {
+    if (await fetchAuthDisabled()) {
+      setAuthDisabled(true)
+      await loadLocalUser()
+    } else {
+      await checkAuth()
+    }
+  }
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- session check on mount; also ends loading immediately when there is no token (nothing external to wait for)
-    checkAuth()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- session/mode check on mount; setState only runs after the awaited request
+    initialize()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const login = async (email: string, password: string) => {
@@ -139,7 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, signup, logout, updateProfile, changePassword, deleteAccount }}
+      value={{ user, isLoading, authDisabled, login, signup, logout, updateProfile, changePassword, deleteAccount }}
     >
       {children}
     </AuthContext.Provider>

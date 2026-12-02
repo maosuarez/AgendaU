@@ -13,7 +13,7 @@ import { AlertCircle, Loader, Lock, Trash2, MessageSquare, ChevronLeft, ChevronR
 import { getApiUrl, getErrorMessage } from "@/lib/api-client"
 
 export default function ProfilePage() {
-  const { user, updateProfile, changePassword, deleteAccount } = useAuth()
+  const { user, updateProfile, changePassword, deleteAccount, authDisabled } = useAuth()
   const router = useRouter()
   const [tab, setTab] = useState<"profile" | "security" | "delete">("profile")
   const [loading, setLoading] = useState(false)
@@ -226,7 +226,8 @@ export default function ProfilePage() {
           <div className="bg-card border border-border rounded-2xl overflow-hidden">
               {/* Tabs */}
               <div className="flex border-b border-primary/20">
-                {(["profile", "security", "delete"] as const).map((t) => (
+                {/* No-auth mode has no password or account to manage: only the profile tab applies */}
+                {(authDisabled ? (["profile"] as const) : (["profile", "security", "delete"] as const)).map((t) => (
                   <button
                     key={t}
                     onClick={() => setTab(t)}

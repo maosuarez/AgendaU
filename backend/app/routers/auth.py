@@ -25,12 +25,25 @@ from app.auth import (
     create_access_token,
     get_current_user,
     get_current_creator,
+    auth_disabled,
     ACCESS_TOKEN_EXPIRE_MINUTES,
 )
 
 logger = logging.getLogger("app")
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+# -------------------------
+# Auth mode discovery (public)
+# -------------------------
+@router.get("/mode")
+def get_auth_mode():
+    """Tells clients whether authentication is disabled (local Docker no-auth mode)."""
+    return {"auth_disabled": auth_disabled()}
+
+
+NOT_AVAILABLE_WITHOUT_AUTH = "Not available when authentication is disabled"
+
 
 # -------------------------
 # Signup
@@ -211,6 +224,12 @@ def change_password(
     - **old_password**: Current password
     - **new_password**: New password (minimum 6 characters, must contain uppercase letter and digit)
     """
+    if auth_disabled():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=NOT_AVAILABLE_WITHOUT_AUTH,
+        )
+
     try:
         # Verify current password
         if not current_user.check_password(password_data.old_password):
@@ -248,6 +267,12 @@ def delete_profile(
 
     This action is irreversible and will delete all associated comments.
     """
+    if auth_disabled():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=NOT_AVAILABLE_WITHOUT_AUTH,
+        )
+
     try:
         # Check that user is not the primary admin (lowest id)
         primary_admin = db.query(Profile).order_by(Profile.id).first()

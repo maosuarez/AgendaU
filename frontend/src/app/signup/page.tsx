@@ -17,14 +17,15 @@ export default function SignupPage() {
   const [name, setName] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
-  const { signup, user } = useAuth()
+  const { signup, user, authDisabled } = useAuth()
   const router = useRouter()
 
   useEffect(() => {
-    if (user) {
+    // In no-auth mode there is nothing to log into: go straight to the dashboard
+    if (user || authDisabled) {
       router.push("/dashboard")
     }
-  }, [user, router])
+  }, [user, authDisabled, router])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

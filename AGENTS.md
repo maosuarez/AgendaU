@@ -25,14 +25,18 @@ This project uses [OpenSpec](https://github.com/Fission-AI/OpenSpec) as the stru
 ## Starting the project (Docker)
 
 ```bash
-# Development — hot-reload + SQLite (recommended for getting started)
+# Local full stack: frontend + backend + Postgres. Needs NO .env file.
+# Runs in no-auth mode by default (AUTH_DISABLED=true): no signup/login, one local creator profile.
+docker compose up --build
+
+# Same stack with hot-reload for frontend and backend
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 
-# Production / full stack with MySQL
-docker compose up --build
+# Try the real signup/login flow locally
+AUTH_DISABLED=false docker compose up --build
 ```
 
-Frontend: http://localhost:3000 · Backend: http://localhost:8000 · API docs: http://localhost:8000/docs
+Frontend: http://localhost:3000 (the only published port). The browser reaches the backend through the frontend's `/backend` proxy (`BACKEND_INTERNAL_URL`); the backend and Postgres are only on the internal Docker network. Data lives in the `pg_data` volume. `AUTH_DISABLED` is for a personal machine only: the backend refuses to start with it unless `ENV=local` and the database is not Supabase. Hosted (Vercel + Supabase) variables are listed in `docs/DEPLOYMENT.md`; `AUTH_DISABLED` must never be set there.
 
 ## frontend/ — Next.js
 
@@ -49,7 +53,7 @@ npm run lint   # ESLint
 - App Router under `src/app/`, components in `src/components/`, utilities in `src/lib/`.
 - **Providers** (`src/app/providers.tsx`): `AuthProvider` wraps `SettingsProvider`. Both use React Context and save state in `localStorage`.
 - **API**: all fetch requests go through `src/lib/api-client.ts::getApiUrl` which prepends `NEXT_PUBLIC_API_URL`. The JWT token is manually attached as a `Bearer` header.
-- **KEY**: `NEXT_PUBLIC_API_URL` is inlined at build-time and runs in the client's BROWSER. NEVER use a Docker service name (`backend:8000`) — the browser cannot resolve it. Use `http://localhost:8000` locally.
+- **KEY**: `NEXT_PUBLIC_API_URL` is inlined at build-time and runs in the client's BROWSER. NEVER use a Docker service name (`backend:8000`) — the browser cannot resolve it. In Docker leave it empty (same-origin `/backend` proxy); use `http://localhost:8000` only when running the backend directly without Docker.
 - **Auth** (`src/app/auth-context.tsx`): JWT in localStorage, roles `creator`|`viewer`. `ProtectedRoute` redirects unauthenticated users.
 - **Main Flow**: `ScheduleGenerator` → `POST /courses/generate` → `ScheduleDisplay` (schedule matrix, pagination, Excel export).
 - **Settings** (`src/app/settings-context.tsx`): theme, colors, font, density, accessibility — applied via CSS custom properties on `<html>`.
@@ -79,16 +83,20 @@ pytest tests/test_schedule.py -vv # a single file
 
 - `ENV=test` → SQLite in-memory (always, regardless of `DB_ENGINE`)
 - `DB_ENGINE=sqlite` → SQLite file at `SQLITE_PATH` (default `./data/dev.db`)
-- rest → MySQL via PyMySQL using `DB_USER/DB_PASS/DB_HOST/DB_PORT/DB_NAME`
+- `DB_ENGINE=postgres` → PostgreSQL via psycopg3 using `DATABASE_URL` (Supabase pooler in production, the Compose `db` service locally), `NullPool`
+- any other value → startup error
 
-**SSL Note**: SSL is opt-in via `DB_SSL_CA`. If the variable is empty or the file does not exist, MySQL connects without SSL (works in local Docker without cert). For providers requiring a cert, define `DB_SSL_CA=/path/to/cert.pem`.
+**Default**: `DB_ENGINE` defaults to `sqlite`, so a bare `uvicorn app.main:app` works with no configuration.
 
 ### Auth
 
 Roles in `Profile.role`: `creator` (write) and `viewer` (read-only).
+
 - Protected routes: depend on `get_current_user`
 - Creator-only routes: depend on `get_current_creator`
 (Both in `app/auth.py`)
+
+**No-auth mode** (`AUTH_DISABLED=true`, local Docker default): `get_current_user` resolves every request to one auto-provisioned creator profile (`local@agendau.local`), `GET /auth/mode` tells the frontend which mode is active, and password change / account deletion return 400. `AUTH_DISABLED` is read at call time. `assert_auth_mode_is_safe` (called from `main.py`) aborts startup when it is set with `ENV != local` or a Supabase `DATABASE_URL`.
 
 ### Generation Algorithm (`app/routers/schedule.py`)
 
@@ -103,12 +111,13 @@ All fixtures must use `TestingSessionLocal` from that module.
 
 | Var | Default | Notes |
 |---|---|---|
-| `ENV` | `local` | Controls DB engine + CORS + auto-create tables |
-| `DB_ENGINE` | `mysql` | `sqlite` for local dev |
+| `ENV` | `local` | Controls CORS + auto-create tables (`test` forces SQLite in-memory) |
+| `AUTH_DISABLED` | unset (`true` in docker-compose.yml) | Local no-auth mode. NEVER set in production |
+| `DB_ENGINE` | `sqlite` | `sqlite` or `postgres` (compose and Vercel use `postgres`) |
+| `DATABASE_URL` | — | Required when `DB_ENGINE=postgres` (Supabase pooler, port 6543, in production) |
 | `SECRET_KEY` | — | Required in production to sign JWTs |
 | `ALGORITHM` | `HS256` | JWT algorithm |
 | `FRONTEND_URL` | `http://localhost:3000` | CORS origin in non-local environments |
-| `DB_SSL_CA` | `` (empty) | Path to MySQL SSL cert; empty = no SSL |
 
 ## Working Principles
 

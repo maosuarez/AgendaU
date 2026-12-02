@@ -1,9 +1,11 @@
+import logging
 import os
 from fastapi import Depends, FastAPI
 from sqlalchemy import text
 
 from app.routers import comment, courses, schedule, auth
 from app.routers import saved_schedules, shared_schedules
+from app.auth import assert_auth_mode_is_safe, auth_disabled
 from app.database import Base, engine
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import get_db
@@ -11,6 +13,18 @@ from sqlalchemy.orm import Session
 
 # Import all models so SQLAlchemy registers them
 import app.models  # noqa: F401
+
+# Fail closed: no-auth mode must never start outside a local environment or on Supabase.
+assert_auth_mode_is_safe(
+    os.getenv("ENV", "local").lower(),
+    auth_disabled(),
+    os.getenv("DATABASE_URL", ""),
+)
+if auth_disabled():
+    logging.getLogger("app").warning(
+        "AUTH_DISABLED=true: authentication is OFF and every request runs as the local "
+        "creator. Use only on a personal machine."
+    )
 
 # Note: create_all runs in entrypoint.sh (once, before workers start)
 # to avoid race conditions with --workers > 1.
