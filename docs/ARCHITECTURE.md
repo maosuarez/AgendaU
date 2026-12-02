@@ -103,7 +103,7 @@ creacion-horarios/
 │   │   ├── test_schedule.py
 │   │   └── ...
 │   │
-│   ├── requirements.txt            # Dependencies (fastapi, sqlalchemy, pydantic, numpy)
+│   ├── pyproject.toml / uv.lock    # Dependencies managed with uv (fastapi, sqlalchemy, pydantic, numpy)
 │   ├── pytest.ini                  # pytest configuration
 │   └── .env.example                # Environment variables (template)
 │

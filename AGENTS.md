@@ -64,11 +64,14 @@ npm run lint   # ESLint
 
 ```bash
 cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload     # dev :8000
-pytest -vv --cov=app              # tests with coverage
-pytest tests/test_schedule.py -vv # a single file
+uv sync                                  # creates .venv (Python 3.11 from .python-version) with app + dev deps
+uv run uvicorn app.main:app --reload     # dev :8000
+uv run pytest -vv --cov=app              # tests with coverage
+uv run pytest tests/test_schedule.py -vv # a single file
+uv add <pkg>   /   uv add --dev <pkg>    # add a runtime / dev dependency (updates pyproject.toml + uv.lock)
 ```
+
+Dependencies are managed with [uv](https://docs.astral.sh/uv/): `backend/pyproject.toml` declares direct dependencies and `backend/uv.lock` pins everything. Commit both. There is no `requirements.txt`; Vercel, Docker, and CI all install from `uv.lock`.
 
 ### Backend Architecture
 

@@ -67,12 +67,12 @@ npm run dev
 
 ```bash
 cd backend
-pip install -r requirements.txt
+uv sync            # creates backend/.venv with Python 3.11 and all deps (install uv: https://docs.astral.sh/uv/)
 export ENV=local   # DB_ENGINE defaults to sqlite (./data/dev.db). On Windows: set ENV=local
 export SECRET_KEY=dev-secret-key-change-in-production
 # Optional: skip login locally
 # export AUTH_DISABLED=true
-uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload
 # Available at http://localhost:8000
 ```
 
@@ -104,13 +104,13 @@ See [`.env.example`](../.env.example) for the full list.
 cd backend
 
 # All tests with coverage
-pytest -vv --cov=app
+uv run pytest -vv --cov=app
 
 # A specific file
-pytest tests/test_schedule.py -vv
+uv run pytest tests/test_schedule.py -vv
 
 # A specific test
-pytest tests/test_schedule.py::test_generate_no_conflict -vv
+uv run pytest tests/test_schedule.py::test_generate_no_conflict -vv
 ```
 
 **Important note**: `tests/test_database.py` must be imported first in any test. It configures `ENV=test` and injects in-memory SQLite for `get_db()`.
@@ -148,19 +148,29 @@ The app is deployed on Vercel (frontend and backend as two services, see `vercel
 
 ### Production schema and Alembic
 
-Alembic manages the Supabase schema. Run it **from your own machine**, inside `backend/`, with the backend's Python dependencies installed (`pip install -r requirements.txt`). It is never run on Vercel or in Docker.
+Alembic manages the Supabase schema. Run it **from your own machine**, inside `backend/`, after `uv sync`, prefixing commands with `uv run`. It is never run on Vercel or in Docker.
 
 `MIGRATION_DATABASE_URL` must **not** be the transaction pooler (port 6543), because DDL is not reliable there. Copy one of these from Supabase → **Connect**:
 - **Session pooler** (pooler host, port **5432**): `postgresql://postgres.<project-ref>:<password>@aws-….pooler.supabase.com:5432/postgres`. Works over IPv4, so it is the easiest choice from WSL or most home networks.
 - **Direct connection** (`db.<project-ref>.supabase.co:5432`): IPv6-only unless the IPv4 add-on is enabled, so it often fails from WSL with "Network is unreachable".
 
-**Before the first `alembic upgrade` against production**: Supabase's `alembic_version` table exists but is **empty**, because the schema was created outside Alembic. Run `alembic stamp head` once so Alembic knows the database is already at the current revision. Skipping this makes `upgrade` try to recreate existing tables.
+**Baseline (done 2026-12-02)**: the production schema was created outside Alembic, so it was stamped once with `alembic stamp head`. Supabase's `alembic_version` now holds `fbdfc6041a6d` (the initial schema). Only run `stamp` again on a **new** database whose tables were created without Alembic; otherwise `upgrade` would try to recreate existing tables.
 
 ```bash
 cd backend
-MIGRATION_DATABASE_URL=<session-pooler-url> alembic stamp head    # once
-MIGRATION_DATABASE_URL=<session-pooler-url> alembic upgrade head  # future migrations
+MIGRATION_DATABASE_URL=<session-pooler-url> uv run alembic current       # shows the applied revision
+MIGRATION_DATABASE_URL=<session-pooler-url> uv run alembic upgrade head  # apply new migrations
 ```
+
+To avoid pasting the URL in the shell, keep it in `backend/.env.migration` (gitignored by `.env.*`), as a single line `MIGRATION_DATABASE_URL='...'`, and pass it explicitly:
+
+```bash
+cd backend
+uv run --env-file .env.migration alembic current
+uv run --env-file .env.migration alembic upgrade head
+```
+
+Use this separate file rather than `backend/.env`: the app loads `backend/.env` automatically on startup, and a production URL must never end up in a local run.
 
 ### Self-hosting with Docker
 
@@ -255,9 +265,9 @@ docker compose logs db
 - [ ] `AUTH_DISABLED` is NOT set
 - [ ] Strong `SECRET_KEY` (32+ random characters)
 - [ ] `DATABASE_URL` uses the pooler (port 6543)
-- [ ] `alembic stamp head` has been run once if Alembic migrations will be applied
+- [ ] New migrations applied: `uv run alembic upgrade head` (production is already baselined at `fbdfc6041a6d`)
 - [ ] Correct CORS origin (`FRONTEND_URL`)
-- [ ] Tests pass: `pytest -vv --cov=app`
+- [ ] Tests pass: `uv run pytest -vv --cov=app`
 - [ ] Frontend lint and build pass: `npm run lint && npm run build`
 
 ### After Deploying

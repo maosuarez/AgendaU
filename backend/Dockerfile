@@ -35,9 +35,18 @@ RUN apt-get update && apt-get install -y \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-
-RUN pip install --no-cache-dir -r requirements.txt
+# Dependencies are managed with uv (pyproject.toml + uv.lock). The pinned uv
+# binary is copied from its official image; --frozen fails the build if
+# uv.lock is out of date, and --no-dev skips the test tooling.
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --frozen --no-dev --no-cache
+# Make the venv's python/uvicorn the default ones (used by entrypoint.sh)
+ENV PATH="/app/.venv/bin:$PATH"
 
 COPY ./app ./app
 COPY entrypoint.sh /entrypoint.sh

@@ -42,7 +42,7 @@ See [AGENTS.md](./AGENTS.md) for running each service without Docker.
 2. **Bug fix / refactor with no behavior change**: no OpenSpec change needed,
    just make sure the fix doesn't contradict an existing spec.
 3. Write or update tests. Backend changes need coverage in `backend/tests/`
-   (`pytest -vv --cov=app`); frontend changes should at least pass
+   (`cd backend && uv run pytest -vv --cov=app`); frontend changes should at least pass
    `npm run lint`.
 4. Keep commits small, atomic, and reversible.
 5. If the change is behavioral, archive the OpenSpec change (updates the main

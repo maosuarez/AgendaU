@@ -1,6 +1,6 @@
-# NOTE: PyMySQL is no longer in requirements.txt (the app runs on Postgres/SQLite).
-# This script reads from a MySQL source, so install it manually before running:
-#     pip install PyMySQL
+# NOTE: PyMySQL is not a project dependency (the app runs on Postgres/SQLite).
+# This script reads from a MySQL source, so run it with PyMySQL added ad hoc:
+#     uv run --with PyMySQL python scripts/migrate_to_supabase.py ...
 """One-off ETL: copy AgendaU's data from MySQL (source) to Supabase Postgres
 (destination), preserving primary keys and translating `course_schedules.day`
 from Spanish to English along the way.

@@ -32,20 +32,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.11"
-          cache: "pip"
-          cache-dependency-path: backend/requirements.txt
+          version: "0.13.10"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
 
       - name: Install dependencies
-        run: |
-          pip install --upgrade pip
-          pip install -r requirements.txt
+        # Python 3.11 comes from backend/.python-version; --frozen fails if uv.lock is stale
+        run: uv sync --frozen
 
       - name: Run tests
-        run: pytest -vv --maxfail=1 --disable-warnings --junitxml=report.xml
+        run: uv run pytest -vv --maxfail=1 --disable-warnings --junitxml=report.xml
 
       - name: Upload test report
         if: always()

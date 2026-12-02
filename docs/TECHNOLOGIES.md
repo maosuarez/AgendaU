@@ -62,6 +62,7 @@ This document details all technologies, libraries, and tools used across the pro
 | **FastAPI** | Async web framework for REST APIs (auto OpenAPI docs) |
 | **Python** | 3.11+ (language, async/await, type hints) |
 | **Uvicorn** | ASGI server (development and production server) |
+| **uv** | Python version, virtualenv, and dependency manager (`pyproject.toml` + `uv.lock`); also the installer Vercel, Docker, and CI use |
 
 ### Database
 
@@ -165,7 +166,9 @@ backend/
 ├── scripts/                # One-off scripts (legacy MySQL -> Supabase ETL)
 ├── tests/                  # Test suite
 ├── entrypoint.sh           # Docker entrypoint (create_all, then uvicorn)
-└── requirements.txt        # pip dependencies
+├── pyproject.toml          # Direct dependencies (uv)
+├── uv.lock                 # Locked dependency versions (uv)
+└── .python-version         # Python 3.11 for uv
 ```
 
 ---

@@ -303,10 +303,10 @@ To change the schema in production:
    `sa.Enum(name=...).drop(op.get_bind(), checkfirst=True)` to `downgrade()`
    or a later `upgrade()` recreating that type will fail.
 4. `alembic upgrade head` against the target database
-5. Update `requirements.txt` if there are new dependencies
+5. Add new dependencies with `uv add <pkg>` (updates `pyproject.toml` and `uv.lock`)
 
 SQLite (`ENV=test` / `DB_ENGINE=sqlite`) and the local Docker Postgres
 (`ENV=local`) keep using `Base.metadata.create_all` in `app/main.py` /
 `entrypoint.sh` for convenience. Alembic targets the Supabase production
-database. Before the first `alembic upgrade` there, run `alembic stamp head`
-once (see `docs/DEPLOYMENT.md`, "Production schema and Alembic").
+database, which was baselined at revision `fbdfc6041a6d` with
+`alembic stamp head` on 2026-12-02 (see `docs/DEPLOYMENT.md`, "Production schema and Alembic").
