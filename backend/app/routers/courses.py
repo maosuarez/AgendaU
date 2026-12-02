@@ -17,11 +17,15 @@ from app.schemas.course_schedule import CourseSchedule as SchemaSchedule
 from app.database import get_db
 from app.auth import get_current_creator
 from app.models.profile import Profile
+from app.text_search import matches
 
 # Route prefix
 logger = logging.getLogger("app")
 
 router = APIRouter(prefix="/courses", tags=["Courses"])
+
+# Max suggestions returned by the typeahead search endpoints
+SEARCH_LIMIT = 20
 
 # ------------------------------
 # Route Helper Functions
@@ -812,24 +816,21 @@ def search_subjects(
     db: Session = Depends(get_db)
 ):
     """
-    Typeahead search for subjects. Only this endpoint uses prefix search.
-    Returns subjects that start with the input text.
+    Typeahead search for subjects (prefix match, ignoring case and accents:
+    "calculo" finds "Cálculo"). Matching runs in Python; see app/text_search.py.
     """
     try:
-        results = (
-            db.query(
-                Course.subject,
-                func.count(Course.id).label("count")
-            )
-            .filter(Course.subject.ilike(f"{query}%"))
+        rows = (
+            db.query(Course.subject, func.count(Course.id).label("count"))
             .group_by(Course.subject)
             .order_by(Course.subject)
-            .limit(20)
             .all()
         )
-        return [SubjectOption(subject=r[0], count=r[1]) for r in results]
+        hits = [r for r in rows if matches(r[0], query, prefix=True)][:SEARCH_LIMIT]
+        return [SubjectOption(subject=r[0], count=r[1]) for r in hits]
 
     except SQLAlchemyError:
+        logger.exception("Database error while searching subjects")
         raise HTTPException(status_code=500, detail="Internal error while searching subjects")
 
 
@@ -890,19 +891,15 @@ def search_teacher_names(
 ):
     """
     Typeahead search for teacher names (for autocomplete in form).
-    Returns teachers whose name contains the input text (case insensitive).
+    Substring match ignoring case and accents.
     """
     try:
-        results = (
-            db.query(Teacher.full_name)
-            .filter(Teacher.full_name.ilike(f"%{query}%"))
-            .order_by(Teacher.full_name)
-            .limit(20)
-            .all()
-        )
-        return [TeacherNameSuggestion(full_name=r[0]) for r in results]
+        names = db.query(Teacher.full_name).order_by(Teacher.full_name).all()
+        hits = [r[0] for r in names if matches(r[0], query, prefix=False)][:SEARCH_LIMIT]
+        return [TeacherNameSuggestion(full_name=n) for n in hits]
 
     except SQLAlchemyError:
+        logger.exception("Database error while searching teachers")
         raise HTTPException(status_code=500, detail="Internal error while searching teachers")
 
 
@@ -913,22 +910,19 @@ def search_locations(
 ):
     """
     Typeahead search for locations/classrooms (for autocomplete in form).
-    Returns distinct locations containing the input text.
+    Distinct locations containing the input text, ignoring case and accents.
     """
     try:
-        results = (
+        rows = (
             db.query(CourseSchedule.location)
-            .filter(
-                CourseSchedule.location.isnot(None),
-                CourseSchedule.location != "",
-                CourseSchedule.location.ilike(f"%{query}%")
-            )
+            .filter(CourseSchedule.location.isnot(None), CourseSchedule.location != "")
             .distinct()
             .order_by(CourseSchedule.location)
-            .limit(20)
             .all()
         )
-        return [LocationSuggestion(location=r[0]) for r in results]
+        hits = [r[0] for r in rows if matches(r[0], query, prefix=False)][:SEARCH_LIMIT]
+        return [LocationSuggestion(location=loc) for loc in hits]
 
     except SQLAlchemyError:
+        logger.exception("Database error while searching locations")
         raise HTTPException(status_code=500, detail="Internal error while searching locations")

@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useId } from "react"
 import { Input } from "@/components/ui/input"
 import { Loader, AlertCircle } from "lucide-react"
-import { getApiUrl } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 
 interface SubjectSearchProps {
   onSelectSubject: (subject: string) => void
@@ -49,7 +49,7 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
           { headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` } }
         )
 
-        if (!response.ok) throw new Error("Error fetching subjects")
+        if (!response.ok) throw new Error(await apiErrorMessage(response, "Couldn't search courses."))
 
         const data = await response.json()
         const subjectList: string[] = Array.isArray(data)
@@ -59,10 +59,10 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
         setSuggestions(subjectList)
 
         if (subjectList.length === 0) {
-          setError("No courses found with that name.")
+          setError(`No course starts with "${searchTerm.trim()}".`)
         }
-      } catch {
-        setError("Error searching courses. Try again.")
+      } catch (err) {
+        setError(getErrorMessage(err, "Couldn't search courses."))
         setSuggestions([])
       } finally {
         setLoading(false)

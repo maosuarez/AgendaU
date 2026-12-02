@@ -10,7 +10,7 @@ import { ProtectedRoute } from "@/components/protected-route"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { AlertCircle, Loader, Lock, Trash2, MessageSquare, ChevronLeft, ChevronRight } from "lucide-react"
-import { getApiUrl, getErrorMessage } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 
 export default function ProfilePage() {
   const { user, updateProfile, changePassword, deleteAccount, authDisabled } = useAuth()
@@ -76,10 +76,10 @@ export default function ProfilePage() {
         const data: MyCommentsResponse = await response.json()
         setMyComments(data)
       } else {
-        setMyCommentsError("Error loading your comments")
+        setMyCommentsError(await apiErrorMessage(response, "Couldn't load your comments."))
       }
     } catch (err) {
-      setMyCommentsError("Connection error while loading comments")
+      setMyCommentsError(getErrorMessage(err, "Couldn't load your comments."))
       console.error("Failed to fetch my comments:", err)
     } finally {
       setMyCommentsLoading(false)
@@ -118,10 +118,10 @@ export default function ProfilePage() {
       if (response.ok) {
         await fetchMyComments(myCommentsPage)
       } else {
-        setMyCommentsError("Error deleting comment")
+        setMyCommentsError(await apiErrorMessage(response, "Couldn't delete the comment."))
       }
     } catch (err) {
-      setMyCommentsError("Connection error while deleting comment")
+      setMyCommentsError(getErrorMessage(err, "Couldn't delete the comment."))
       console.error("Failed to delete comment:", err)
     }
   }
@@ -142,10 +142,10 @@ export default function ProfilePage() {
         setMyCommentsPage(1)
         await fetchMyComments(1)
       } else {
-        setMyCommentsError("Error deleting comments")
+        setMyCommentsError(await apiErrorMessage(response, "Couldn't delete your comments."))
       }
     } catch (err) {
-      setMyCommentsError("Connection error while deleting comments")
+      setMyCommentsError(getErrorMessage(err, "Couldn't delete your comments."))
       console.error("Failed to delete all comments:", err)
     }
   }
@@ -161,8 +161,8 @@ export default function ProfilePage() {
     try {
       await updateProfile({ name, email, bio })
       setSuccess("Profile updated successfully")
-    } catch {
-      setError("Error updating profile")
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't update your profile."))
     } finally {
       setLoading(false)
     }
@@ -191,8 +191,8 @@ export default function ProfilePage() {
       setOldPassword("")
       setNewPassword("")
       setConfirmPassword("")
-    } catch {
-      setError("Error changing password")
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't change your password."))
     } finally {
       setLoading(false)
     }
@@ -206,7 +206,7 @@ export default function ProfilePage() {
       await deleteAccount()
       router.push("/")
     } catch (err) {
-      setError(getErrorMessage(err, "Error deleting account"))
+      setError(getErrorMessage(err, "Couldn't delete your account."))
       setLoading(false)
     }
   }

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Send, Trash2, Loader, MessageSquare, ChevronLeft, ChevronRight, Pencil, Eraser } from "lucide-react"
-import { getApiUrl } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 
 interface Comment {
   id: number
@@ -72,10 +72,10 @@ export function CommentSection({ courseId }: CommentSectionProps) {
         const data: CommentListResponse = await response.json()
         setCommentsData(data)
       } else {
-        setError("Error loading comments")
+        setError(await apiErrorMessage(response, "Couldn't load the comments."))
       }
     } catch (err) {
-      setError("Connection error while loading comments")
+      setError(getErrorMessage(err, "Couldn't load the comments."))
       console.error("Failed to fetch comments:", err)
     } finally {
       setLoading(false)
@@ -136,11 +136,10 @@ export function CommentSection({ courseId }: CommentSectionProps) {
         setCurrentPage(1)
         await fetchComments(1)
       } else {
-        const errorData = await response.json()
-        setError(errorData.detail || "Error creating comment")
+        setError(await apiErrorMessage(response, "Couldn't post your comment."))
       }
     } catch (err) {
-      setError("Connection error while creating comment")
+      setError(getErrorMessage(err, "Couldn't post your comment."))
       console.error("Failed to add comment:", err)
     } finally {
       setSubmitting(false)
@@ -167,13 +166,13 @@ export function CommentSection({ courseId }: CommentSectionProps) {
       if (response.ok) {
         // Reload current page
         await fetchComments(currentPage)
-      } else if (response.status === 403) {
-        setError("You do not have permission to delete this comment")
       } else {
-        setError("Error deleting comment")
+        setError(await apiErrorMessage(response, "Couldn't delete the comment.", {
+          403: "You can only delete your own comments.",
+        }))
       }
     } catch (err) {
-      setError("Connection error while deleting comment")
+      setError(getErrorMessage(err, "Couldn't delete the comment."))
       console.error("Failed to delete comment:", err)
     }
   }
@@ -215,13 +214,13 @@ export function CommentSection({ courseId }: CommentSectionProps) {
         })
         setEditingId(null)
         setEditContent("")
-      } else if (response.status === 403) {
-        setEditError("You do not have permission to edit this comment")
       } else {
-        setEditError("Error editing comment")
+        setEditError(await apiErrorMessage(response, "Couldn't save your edit.", {
+          403: "You can only edit your own comments.",
+        }))
       }
     } catch (err) {
-      setEditError("Connection error while editing comment")
+      setEditError(getErrorMessage(err, "Couldn't save your edit."))
       console.error("Failed to edit comment:", err)
     } finally {
       setEditSubmitting(false)
@@ -249,10 +248,10 @@ export function CommentSection({ courseId }: CommentSectionProps) {
         setCurrentPage(1)
         await fetchComments(1)
       } else {
-        setError("Error deleting comments")
+        setError(await apiErrorMessage(response, "Couldn't delete your comments."))
       }
     } catch (err) {
-      setError("Connection error while deleting comments")
+      setError(getErrorMessage(err, "Couldn't delete your comments."))
       console.error("Failed to delete all comments:", err)
     }
   }

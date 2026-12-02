@@ -476,3 +476,17 @@ def test_assign_role_nonexistent_user():
         headers=creator_headers,
     )
     assert response.status_code == 404
+
+
+def test_login_unknown_email_runs_password_check(monkeypatch):
+    """Unknown email still pays the bcrypt cost (no timing-based email enumeration)."""
+    import app.routers.auth as auth_router
+    calls = []
+    monkeypatch.setattr(auth_router, "burn_password_check", lambda pw: calls.append(pw))
+    response = client.post(
+        "/auth/login",
+        data={"username": "nobody-here@example.com", "password": "Whatever1"},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid credentials"
+    assert calls == ["Whatever1"]

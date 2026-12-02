@@ -38,6 +38,13 @@ def index_to_day(idx: int) -> str:
     return days[idx] if 0 <= idx < 6 else ""
 
 # Schedule generation logic
+class NoCoursesForSubjectError(ValueError):
+    """A requested subject has no course matching the user's preferences.
+
+    Its message is safe to return to the client; other ValueErrors are not.
+    """
+
+
 class ScheduleGenerator:
     def __init__(self, db: Session):
         self.db = db
@@ -174,7 +181,7 @@ class ScheduleGenerator:
             courses = self.get_filtered_courses_by_subject(subject, preference)
 
             if not courses:
-                raise ValueError(
+                raise NoCoursesForSubjectError(
                     f"No courses found for '{subject}' "
                     f"with the specified preferences"
                 )
@@ -368,7 +375,9 @@ async def generate_schedules(
 
     except HTTPException:
         raise
-    except ValueError as e:
+    except NoCoursesForSubjectError as e:
+        # Our own message (names the subject the user picked); other ValueErrors
+        # fall through to the generic 500 so internals are never echoed.
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.exception("Unhandled internal error")

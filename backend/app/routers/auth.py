@@ -6,7 +6,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from datetime import timedelta
 from app.database import get_db
-from app.models.profile import Profile, UserRole
+from app.models.profile import Profile, UserRole, burn_password_check
 from app.models.shared_schedule import SharedSchedule
 
 # Import schemas from profile schema
@@ -124,7 +124,11 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
         user = db.query(Profile).filter(Profile.email == username).first()
         
-        if not user or not user.check_password(form_data.password):
+        if user is None:
+            # Same cost as a real check, so timing doesn't reveal unknown emails
+            burn_password_check(form_data.password)
+        # One message for both cases: never reveal whether the email exists
+        if user is None or not user.check_password(form_data.password):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid credentials",

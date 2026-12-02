@@ -126,13 +126,11 @@ def health_db(db: Session = Depends(get_db)):
             "status": "ok",
             "database": "connected"
         }
-    except Exception as e:
-        return {
-            "status": "error",
-            "database": "unreachable",
-            "detail": str(e),
-            "Version": "10:01 12/03/25"
-        }
+    except Exception:
+        # Log the real cause server-side; never return driver errors (they can
+        # include hostnames or usernames) to an unauthenticated caller.
+        logging.getLogger("app").exception("Database health check failed")
+        return {"status": "error", "database": "unreachable"}
 
 # ---------------------------------------------------------
 # Uvicorn standalone mode

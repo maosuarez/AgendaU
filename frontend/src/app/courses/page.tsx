@@ -18,7 +18,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
-import { getApiUrl } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
+import { includesFolded } from "@/lib/text"
 
 interface Schedule {
   day: string
@@ -76,10 +77,10 @@ export default function CoursesPage() {
         const data = await response.json()
         setCourses(data)
       } else {
-        setError("Error loading courses")
+        setError(await apiErrorMessage(response, "Couldn't load the course list."))
       }
     } catch (err) {
-      setError("Connection error while loading courses")
+      setError(getErrorMessage(err, "Couldn't load the course list."))
       console.error(err)
     } finally {
       setLoading(false)
@@ -123,20 +124,17 @@ export default function CoursesPage() {
         },
         body: JSON.stringify(parsed),
       })
-      if (response.status === 401 || response.status === 403) {
-        setBulkParseError("You do not have permission to import. Log in as creator.")
-        return
-      }
       if (!response.ok) {
-        const err = await response.json().catch(() => null)
-        setBulkParseError(err?.detail || "Error importing courses.")
+        setBulkParseError(await apiErrorMessage(response, "Couldn't import the courses.", {
+          403: "Only creators can import courses.",
+        }))
         return
       }
       const result = await response.json()
       setBulkResult(result)
       if (result.created_count > 0) fetchCourses()
-    } catch {
-      setBulkParseError("Connection error while importing courses.")
+    } catch (err) {
+      setBulkParseError(getErrorMessage(err, "Couldn't import the courses."))
     } finally {
       setBulkLoading(false)
     }
@@ -156,19 +154,21 @@ export default function CoursesPage() {
         setCourses(courses.filter((c) => c.id !== id))
         if (selectedCourse?.id === id) setSelectedCourse(null)
       } else {
-        setError("Error deleting course")
+        setError(await apiErrorMessage(response, "Couldn't delete the course.", {
+          403: "Only creators can delete courses.",
+        }))
       }
     } catch (err) {
-      setError("Connection error while deleting course")
+      setError(getErrorMessage(err, "Couldn't delete the course."))
       console.error(err)
     }
   }
 
   const filteredCourses = courses.filter(
     (course) =>
-      course.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      course.code.toString().includes(searchTerm) ||
-      (course.teacher_full_name ?? "").toLowerCase().includes(searchTerm.toLowerCase()),
+      includesFolded(course.subject, searchTerm) ||
+      course.code.toString().includes(searchTerm.trim()) ||
+      includesFolded(course.teacher_full_name ?? "", searchTerm),
   )
 
   if (loading) {
@@ -620,14 +620,13 @@ function CourseFormComponent({
 
       if (response.ok) {
         onSave()
-      } else if (response.status === 401 || response.status === 403) {
-        onError("You do not have permission for this action. Log in as creator.")
       } else {
-        const errorData = await response.json()
-        onError(errorData.detail || "Error saving course")
+        onError(await apiErrorMessage(response, "Couldn't save the course.", {
+          403: "Only creators can create or edit courses.",
+        }))
       }
     } catch (err) {
-      onError("Connection error while saving course")
+      onError(getErrorMessage(err, "Couldn't save the course."))
       console.error(err)
     } finally {
       setSaving(false)

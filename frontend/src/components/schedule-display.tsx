@@ -21,7 +21,7 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet"
-import { getApiUrl } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 
 interface CourseSchedule {
   day: string
@@ -273,8 +273,7 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         }),
       })
       if (!response.ok) {
-        if (response.status === 401) setSaveError("Your session has expired. Please log in again.")
-        else setSaveError("Error saving. Please try again.")
+        setSaveError(await apiErrorMessage(response, "Couldn't save the schedule."))
         return
       }
       setSaveSuccess(true)
@@ -283,8 +282,8 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         setSaveSuccess(false)
         setSaveName("")
       }, 1200)
-    } catch {
-      setSaveError("No connection. Check your internet and try again.")
+    } catch (err) {
+      setSaveError(getErrorMessage(err, "Couldn't save the schedule."))
     } finally {
       setSaveLoading(false)
     }
@@ -312,10 +311,8 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         }),
       })
       if (!response.ok) {
-        if (response.status === 401) setShareError("Your session has expired. Please log in again.")
-        else if (response.status === 404) setShareError("No user was found with that email address.")
-        else if (response.status === 400) setShareError("You cannot share a schedule with yourself.")
-        else setShareError("Error sharing. Please try again.")
+        // 404/400 carry the backend's reason (unknown recipient, sharing with yourself)
+        setShareError(await apiErrorMessage(response, "Couldn't share the schedule."))
         return
       }
       setShareSuccess(true)
@@ -325,8 +322,8 @@ export function ScheduleDisplay({ schedules, onBack, onGenerateMore }: ScheduleD
         setShareEmail("")
         setShareMessage("")
       }, 1200)
-    } catch {
-      setShareError("No connection. Check your internet and try again.")
+    } catch (err) {
+      setShareError(getErrorMessage(err, "Couldn't share the schedule."))
     } finally {
       setShareLoading(false)
     }
