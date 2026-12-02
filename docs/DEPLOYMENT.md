@@ -170,6 +170,14 @@ uv run --env-file .env.migration alembic current
 uv run --env-file .env.migration alembic upgrade head
 ```
 
+Or use the wrapper script, which runs those same commands from any directory and never prints the URL:
+
+```bash
+backend/scripts/migrate_prod.sh check     # applied vs head, lists pending migrations
+backend/scripts/migrate_prod.sh           # before -> upgrade head -> after
+backend/scripts/migrate_prod.sh current   # applied revision only
+```
+
 Use this separate file rather than `backend/.env`: the app loads `backend/.env` automatically on startup, and a production URL must never end up in a local run.
 
 ### Self-hosting with Docker

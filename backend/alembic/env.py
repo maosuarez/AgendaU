@@ -64,7 +64,9 @@ def _migration_database_url() -> str:
 
 
 # Override the alembic.ini placeholder with the real URL from env vars.
-config.set_main_option("sqlalchemy.url", _migration_database_url())
+# configparser treats "%" as interpolation syntax, so URL-encoded passwords
+# (e.g. "%40" for "@") must be escaped as "%%" here.
+config.set_main_option("sqlalchemy.url", _migration_database_url().replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
