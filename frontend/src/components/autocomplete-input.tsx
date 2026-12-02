@@ -42,6 +42,10 @@ export function AutocompleteInput({
   useEffect(() => {
     if (debounceRef.current !== null) clearTimeout(debounceRef.current)
 
+    // `value` is a controlled prop that the parent can change from anywhere, so the
+    // loading/suggestion reset cannot move into an event handler; it is a debounce
+    // synchronizing with an external request, which is what effects are for.
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (!value.trim()) {
       setSuggestions([])
       setLoading(false)
@@ -50,6 +54,7 @@ export function AutocompleteInput({
     }
 
     setLoading(true)
+    /* eslint-enable react-hooks/set-state-in-effect */
 
     debounceRef.current = window.setTimeout(async () => {
       try {
@@ -71,7 +76,9 @@ export function AutocompleteInput({
     return () => {
       if (debounceRef.current !== null) clearTimeout(debounceRef.current)
     }
-  }, [value]) // fetchSuggestions intentionally omitted — stable by design
+    // fetchSuggestions intentionally omitted — stable by design (re-running on identity change would refetch every render)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value])
 
   // Close dropdown on click outside
   useEffect(() => {

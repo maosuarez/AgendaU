@@ -1,31 +1,37 @@
-# Orquestación producción/local-completa: frontend + backend + MySQL.
-# Uso: docker compose up --build
+# Local full stack: frontend + backend + Postgres. Runs with NO .env file.
+# Usage: docker compose up --build
 #
-# ARQUITECTURA: NEXT_PUBLIC_API_URL apunta a localhost:8000 porque el frontend
-# Next.js hace fetch desde el NAVEGADOR del cliente, no desde el contenedor.
-# Un nombre de servicio Docker (backend:8000) NO es alcanzable por el navegador.
-# Por eso el backend SÍ se expone en :8000.
+# Every variable has an inline default, so nothing needs to be configured.
+# By default the stack runs in no-auth mode (AUTH_DISABLED=true): no signup or
+# login, and every request acts as one local creator profile. This is for a
+# personal machine only; the backend refuses to start with AUTH_DISABLED=true
+# unless ENV=local and the database is not Supabase.
+# To try the real signup/login flow locally: AUTH_DISABLED=false docker compose up
+#
+# ARCHITECTURE: the browser talks only to the frontend (:3000). The frontend
+# proxies /backend/* to the backend over the internal Docker network, so
+# NEXT_PUBLIC_API_URL stays empty and no CORS or published backend port is needed.
 services:
   db:
-    image: mysql:8.0
+    image: postgres:17-alpine
     container_name: horarios-db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${DB_NAME}
-      MYSQL_USER: ${DB_USER}
-      MYSQL_PASSWORD: ${DB_PASS}
+      POSTGRES_USER: agendau
+      POSTGRES_DB: agendau
+      # No password: the DB is only reachable on the internal Docker network and its
+      # port is never published to the host.
+      POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
-      - db_data:/var/lib/mysql
+      - pg_data:/var/lib/postgresql/data
     networks:
       - horarios-net
-    # Puerto NO expuesto al host: solo el backend (red interna) accede a la DB.
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "--silent"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U agendau -d agendau"]
+      interval: 5s
       timeout: 5s
       retries: 10
-      start_period: 30s
+      start_period: 10s
 
   backend:
     build:
@@ -34,20 +40,17 @@ services:
     container_name: horarios-backend
     restart: unless-stopped
     environment:
-      ENV: ${ENV}
-      DB_ENGINE: mysql
-      DB_USER: ${DB_USER}
-      DB_PASS: ${DB_PASS}
-      DB_HOST: db
-      DB_PORT: "3306"
-      DB_NAME: ${DB_NAME}
-      SECRET_KEY: ${SECRET_KEY}
-      ALGORITHM: ${ALGORITHM}
-      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES}
-      FRONTEND_URL: ${FRONTEND_URL}
-      DB_SSL_CA: ${DB_SSL_CA:-}
-    # Puerto NO expuesto al host: el frontend lo alcanza vía red interna Docker.
-    # Para debug local añade: ports: ["127.0.0.1:8000:8000"]
+      ENV: ${ENV:-local}
+      AUTH_DISABLED: ${AUTH_DISABLED:-true}
+      DB_ENGINE: postgres
+      DATABASE_URL: postgresql://agendau@db:5432/agendau
+      # Only used to sign JWTs when AUTH_DISABLED=false; not a real secret locally.
+      SECRET_KEY: ${SECRET_KEY:-local-dev-not-secret}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+    # Port NOT published: the frontend reaches it over the internal Docker network.
+    # For debugging add: ports: ["127.0.0.1:8000:8000"]
     expose:
       - "8000"
     depends_on:
@@ -90,4 +93,4 @@ networks:
     driver: bridge
 
 volumes:
-  db_data:
+  pg_data:

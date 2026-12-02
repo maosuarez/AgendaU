@@ -21,17 +21,22 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
   const listboxId                     = useId()
   const errorId                       = useId()
 
+  // Single entry point for changing the term: resets the derived UI state in the event
+  // handler (not in the effect below), so the effect only schedules the debounced search.
+  const updateSearchTerm = (term: string) => {
+    setSearchTerm(term)
+    setError("")
+    if (term.trim()) {
+      setLoading(true)
+    } else {
+      setSuggestions([])
+      setLoading(false)
+    }
+  }
+
   // Search debounce
   useEffect(() => {
-    if (!searchTerm.trim()) {
-      setSuggestions([])
-      setError("")
-      setLoading(false)
-      return
-    }
-
-    setLoading(true)
-    setError("")
+    if (!searchTerm.trim()) return
 
     if (debounceTimerRef.current !== null) {
       clearTimeout(debounceTimerRef.current)
@@ -83,16 +88,13 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
   }, [])
 
   const handleSelectSubject = (subject: string) => {
-    setSearchTerm("")
-    setSuggestions([])
-    setError("")
+    updateSearchTerm("")
     onSelectSubject(subject)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
-      setSuggestions([])
-      setSearchTerm("")
+      updateSearchTerm("")
     }
     if (e.key === "ArrowDown" && suggestions.length > 0) {
       e.preventDefault()
@@ -110,7 +112,7 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
           type="text"
           placeholder="Type the course name…"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => updateSearchTerm(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={disabled}
           aria-label="Search course"

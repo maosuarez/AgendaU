@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 ENV = os.getenv("ENV", "local").lower()
-DB_ENGINE = os.getenv("DB_ENGINE", "mysql").lower()
+DB_ENGINE = os.getenv("DB_ENGINE", "sqlite").lower()
 
 # ==========================================
 # Automatic engine selection
@@ -21,7 +21,7 @@ if ENV == "test":
         connect_args={"check_same_thread": False}
     )
 
-# 2. SQLite for local environment
+# 2. SQLite for local environment (default when DB_ENGINE is unset)
 elif DB_ENGINE == "sqlite":
     sqlite_path = os.getenv("SQLITE_PATH", "./data/dev.db")
     os.makedirs(os.path.dirname(sqlite_path), exist_ok=True)
@@ -51,22 +51,9 @@ elif DB_ENGINE == "postgres":
     # pools the real Postgres connections underneath.
     engine = create_engine(DATABASE_URL, poolclass=NullPool)
 
-# 4. MySQL for production / local (kept temporarily for rollback; see
-# openspec/changes/migrate-mysql-to-supabase)
+# 4. Anything else is a configuration mistake: fail loudly instead of guessing
 else:
-    _base_url = (
-        f"mysql+pymysql://{os.getenv('DB_USER')}:{os.getenv('DB_PASS')}"
-        f"@{os.getenv('DB_HOST')}:{os.getenv('DB_PORT')}/{os.getenv('DB_NAME')}"
-    )
-    # SSL is opt-in: activated only if DB_SSL_CA points to an existing file.
-    # In local (Docker without cert) DB_SSL_CA is not defined -> no SSL.
-    # In Azure or another provider with cert, define DB_SSL_CA=/path/to/cert.pem.
-    _ssl_ca = os.getenv("DB_SSL_CA", "")
-    if _ssl_ca and os.path.isfile(_ssl_ca):
-        DATABASE_URL = f"{_base_url}?ssl_ca={_ssl_ca}"
-    else:
-        DATABASE_URL = _base_url
-    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+    raise RuntimeError(f"Unsupported DB_ENGINE '{DB_ENGINE}'. Use 'sqlite' or 'postgres'.")
 
 
 SessionLocal = sessionmaker(

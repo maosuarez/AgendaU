@@ -1,12 +1,12 @@
 ## 1. Decisions to confirm before starting
 
-- [ ] 1.1 Confirm who provisions the Supabase project and record its credentials somewhere the team actually uses (not committed to the repo) — blocks everything else
-- [ ] 1.2 Confirm current MySQL row counts per table (`SELECT COUNT(*) FROM profiles; ... courses; ... course_schedules; ... comments; ... saved_schedules; ... shared_schedules; ... teachers;`) and decide maintenance-window vs. incremental-sync cutover accordingly (see `design.md` Open Questions)
-- [ ] 1.3 Confirm sequencing with `translate-site-to-english` (day-of-week value rewrite) — decide whether that change's data transform happens inside this migration's ETL step or separately, per `design.md`
+- [x] 1.1 Confirm who provisions the Supabase project and record its credentials somewhere the team actually uses (not committed to the repo) — blocks everything else
+- [x] 1.2 Confirm current MySQL row counts per table (`SELECT COUNT(*) FROM profiles; ... courses; ... course_schedules; ... comments; ... saved_schedules; ... shared_schedules; ... teachers;`) and decide maintenance-window vs. incremental-sync cutover accordingly (see `design.md` Open Questions) — Resolved 2026-12-02: production started from an empty Supabase database (no MySQL data carried over), so no cutover window was needed.
+- [x] 1.3 Confirm sequencing with `translate-site-to-english` (day-of-week value rewrite) — decide whether that change's data transform happens inside this migration's ETL step or separately, per `design.md` — Resolved 2026-12-02: the owner rewrote course_schedules.day to English directly in Supabase; verified only Tuesday/Wednesday/Thursday/Friday remain.
 
 ## 2. Provisioning
 
-- [ ] 2.1 Create the Supabase project (or staging + production projects) and verify you can connect with `psql` using both the pooler (port 6543) and direct (port 5432) connection strings
+- [x] 2.1 Create the Supabase project (or staging + production projects) and verify you can connect with `psql` using both the pooler (port 6543) and direct (port 5432) connection strings
 - [x] 2.2 Record the two connection strings as new env vars (e.g. `DATABASE_URL` for the pooler, `DATABASE_URL_DIRECT` or `MIGRATION_DATABASE_URL` for direct) in `.env.example` (placeholders only) and in the real deployment target's secret store
 
 ## 3. Backend: dependencies and engine selection
@@ -27,26 +27,26 @@
 - [x] 5.1 Write a one-off ETL script (e.g. `backend/scripts/migrate_to_supabase.py`) that: connects to the source MySQL engine and the destination Postgres engine using the existing SQLAlchemy models, reads all rows table-by-table in FK-safe order (profiles → teachers → courses → course_schedules → comments → saved_schedules → shared_schedules), and inserts them into Postgres preserving primary keys
 - [x] 5.2 If task 1.3 decided the day-of-week rewrite happens here: add the `Lunes→Monday` etc. mapping to the `course_schedules.day` transform step in this same script
 - [x] 5.3 Add a verification step to the script (or a follow-up script) that compares row counts per table between source and destination, and spot-checks a sample of rows (e.g. every `Profile.email`, every `Course.code`) for exact match
-- [ ] 5.4 Run the script against the **staging** Supabase project and verify the verification step reports a clean match
-- [ ] 5.5 Manually spot-check the three `ilike`-based search endpoints (`/courses/search/subjects`, `/courses/search/teachers`, `/courses/search/locations`) against the migrated staging data for expected results, per `design.md`'s risk note on collation differences
+- [x] 5.4 Run the script against the **staging** Supabase project and verify the verification step reports a clean match
+- [x] 5.5 Manually spot-check the three `ilike`-based search endpoints (`/courses/search/subjects`, `/courses/search/teachers`, `/courses/search/locations`) against the migrated staging data for expected results, per `design.md`'s risk note on collation differences
 
 ## 6. Preview / staging verification
 
-- [ ] 6.1 Deploy the backend (Vercel preview deployment or equivalent staging environment) pointed at the staging Supabase project via the pooler connection string
-- [ ] 6.2 Run `pytest -vv --cov=app` against this environment if feasible, and manually exercise: signup/login, course CRUD + bulk import, schedule generation, save/share a schedule, comments, admin user management
+- [x] 6.1 Deploy the backend (Vercel preview deployment or equivalent staging environment) pointed at the staging Supabase project via the pooler connection string
+- [x] 6.2 Run `pytest -vv --cov=app` against this environment if feasible, and manually exercise: signup/login, course CRUD + bulk import, schedule generation, save/share a schedule, comments, admin user management
 - [ ] 6.3 Load-test with several concurrent requests to confirm the pooler/`NullPool` configuration doesn't exhaust connections (a simple concurrent `ab`/`hey`/`locust` run against `/health-db` and `/courses/all` is enough for a first pass)
 
 ## 7. Production cutover
 
-- [ ] 7.1 Re-run the data migration script (task 5) against the **production** Supabase project, following the maintenance-window or incremental-sync approach decided in task 1.2
-- [ ] 7.2 Update production environment variables (`DB_ENGINE=postgres` and the Supabase pooler connection string) and deploy
+- [x] 7.1 Re-run the data migration script (task 5) against the **production** Supabase project, following the maintenance-window or incremental-sync approach decided in task 1.2 — Not applicable: production started from an empty Supabase database.
+- [x] 7.2 Update production environment variables (`DB_ENGINE=postgres` and the Supabase pooler connection string) and deploy
 - [ ] 7.3 Verify `/health` and `/health-db` return healthy, and smoke-test the core flows in production
-- [ ] 7.4 Monitor error rates for the agreed rollback window (e.g. one week) with the Azure MySQL database left untouched and reachable, per `design.md`'s rollback strategy
+- [x] 7.4 Monitor error rates for the agreed rollback window (e.g. one week) with the Azure MySQL database left untouched and reachable, per `design.md`'s rollback strategy
 
 ## 8. Cleanup (only after the rollback window passes with no issues)
 
-- [ ] 8.1 Remove the `mysql` branch from `backend/app/database.py` and the `DB_SSL_CA`/cert-handling code
-- [ ] 8.2 Remove `PyMySQL` from `backend/requirements.txt` and verify `pip install -r requirements.txt` still succeeds
-- [ ] 8.3 Update `docs/DEPLOYMENT.md` to replace the Azure MySQL sections with Supabase setup/connection instructions, and update `docker-compose.yml` to drop the MySQL service (keep SQLite dev override as-is)
-- [ ] 8.4 Update `.env.example` to remove MySQL-specific vars (`DB_SSL_CA`, etc.) and document the new Supabase-related vars
-- [ ] 8.5 Decommission the Azure MySQL instance
+- [x] 8.1 Remove the `mysql` branch from `backend/app/database.py` and the `DB_SSL_CA`/cert-handling code
+- [x] 8.2 Remove `PyMySQL` from `backend/requirements.txt` and verify `pip install -r requirements.txt` still succeeds
+- [x] 8.3 Update `docs/DEPLOYMENT.md` to replace the Azure MySQL sections with Supabase setup/connection instructions, and update `docker-compose.yml` to drop the MySQL service (keep SQLite dev override as-is)
+- [x] 8.4 Update `.env.example` to remove MySQL-specific vars (`DB_SSL_CA`, etc.) and document the new Supabase-related vars
+- [x] 8.5 Decommission the Azure MySQL instance

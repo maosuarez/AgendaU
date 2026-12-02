@@ -7,3 +7,9 @@ const getApiUrl = (endpoint: string): string => {
 }
 
 export { getApiUrl }
+
+// Message of a caught value of unknown type, with a fallback for non-Error throws
+const getErrorMessage = (err: unknown, fallback: string): string =>
+  err instanceof Error && err.message ? err.message : fallback
+
+export { getErrorMessage }

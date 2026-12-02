@@ -74,6 +74,10 @@ class Profile(Base):
         cascade="all, delete-orphan"
     )
 
+    # Transient, NOT a column: set per request from the JWT's pwd_change_required
+    # claim (see app/auth.py) so GET /auth/profile can report it.
+    must_change_password = False
+
     # Helper methods for handling passwords
     def set_password(self, password: str):
         self.password_hash = hash_password(password)

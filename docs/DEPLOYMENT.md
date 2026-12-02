@@ -3,6 +3,15 @@
 > Operational runbook. For architecture and system behavior, see
 > [AGENTS.md](../AGENTS.md) and [`openspec/specs/`](../openspec/specs/).
 
+## Modes at a glance
+
+| | Local Docker | Hosted (Vercel + Supabase) |
+|---|---|---|
+| Database | `postgres:17-alpine` container (`pg_data` volume, trust auth, port not published) | Supabase Postgres via the transaction pooler (port 6543) |
+| Auth | Disabled by default (`AUTH_DISABLED=true`): no signup/login, one local creator profile | Real JWT auth (`AUTH_DISABLED` unset) |
+| Config | None: `docker compose up --build` runs with no `.env` | Vercel environment variables (below) |
+| Schema | `Base.metadata.create_all` on startup (`ENV=local`) | Alembic (see "Production schema and Alembic") |
+
 ## Local Development
 
 ### Prerequisites
@@ -11,23 +20,37 @@
 - **Git** configured
 - (Optional) **Node.js 18+** and **Python 3.11+** if running services without Docker
 
-### Starting with Docker (Recommended)
+### Starting with Docker (zero-config)
 
 ```bash
-# Development: hot-reload, SQLite in-memory, no external dependencies
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# No .env needed: every variable has an inline default in docker-compose.yml
+docker compose up --build
 
-# Available URLs:
-# Frontend: http://localhost:3000
-# Backend API: http://localhost:8000
-# Interactive API Docs: http://localhost:8000/docs
+# Frontend: http://localhost:3000   (the browser only talks to this port)
 ```
 
 **What it does**:
-- Next.js frontend on port 3000 (with hot-reload)
-- FastAPI backend on port 8000 (with automatic reload)
-- SQLite in-memory DB (cleared on shutdown)
-- Mounted volumes (code changes reflect immediately)
+- Next.js frontend on port 3000. It proxies `/backend/*` to the backend over the internal Docker network (`BACKEND_INTERNAL_URL`), so there is no CORS and no published backend port.
+- FastAPI backend (internal port 8000) with `DB_ENGINE=postgres` and `DATABASE_URL=postgresql://agendau@db:5432/agendau`.
+- Postgres 17 container. Data persists in the `pg_data` volume. The port is never published to the host.
+- No-auth mode (`AUTH_DISABLED=true`): the dashboard opens with no login, every request acts as the auto-provisioned creator `local@agendau.local`, the navbar shows a "Local mode" badge, and password change / account deletion are refused with `400`. Use it on a personal machine only.
+
+With `AUTH_DISABLED=false` (and `ENV=local`), an empty database is seeded with a default admin: username **`admin`**, password **`admin`** (stored as `admin@agendau.local`, role `creator`). The first login with that password locks the account to a forced "Set your own password" screen until it is changed. The new password must contain an uppercase letter and a digit, so the default can never be set again. The seed never runs outside `ENV=local`.
+
+```bash
+# Try the real signup/login flow locally (log in as admin / admin)
+AUTH_DISABLED=false docker compose up --build
+
+# Hot-reload for both services (same Postgres stack)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+
+# Stop; add -v only if you also want to delete the local database (pg_data volume)
+docker compose down
+```
+
+**Safety guard**: the backend refuses to start when `AUTH_DISABLED=true` and either `ENV` is not `local` or `DATABASE_URL` contains `supabase.co` / `supabase.com`. Forgetting to unset the flag on a hosted deployment makes the deploy fail instead of exposing an open admin API. The guard cannot detect a self-hosted server that sets `ENV=local`, so never use `AUTH_DISABLED` outside a personal machine.
+
+**Migrating from the old local MySQL stack**: the previous local MySQL volume (`db_data`) is not migrated; local data is treated as disposable. Remove it with `docker volume rm <project>_db_data` if you want the space back.
 
 ### Starting without Docker (Optional)
 
@@ -45,22 +68,22 @@ npm run dev
 ```bash
 cd backend
 pip install -r requirements.txt
-export DB_ENGINE=sqlite  # On Windows: set DB_ENGINE=sqlite
-export ENV=local
+export ENV=local   # DB_ENGINE defaults to sqlite (./data/dev.db). On Windows: set ENV=local
+export SECRET_KEY=dev-secret-key-change-in-production
+# Optional: skip login locally
+# export AUTH_DISABLED=true
 uvicorn app.main:app --reload
 # Available at http://localhost:8000
 ```
 
 ### Environment Variables (Development)
 
-Create `.env` at root or in each service:
-
-**Frontend** (`.env.local`):
+**Frontend** (`.env.local`, only when the backend is exposed directly):
 ```
 NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
-**Backend** (`.env`):
+**Backend** (`.env`, running without Docker):
 ```
 ENV=local
 DB_ENGINE=sqlite
@@ -68,6 +91,8 @@ SECRET_KEY=dev-secret-key-change-in-production
 ALGORITHM=HS256
 FRONTEND_URL=http://localhost:3000
 ```
+
+See [`.env.example`](../.env.example) for the full list.
 
 ---
 
@@ -101,235 +126,78 @@ app.dependency_overrides[get_db] = lambda: TestingSessionLocal()
 
 ---
 
-## Production
+## Production (Vercel + Supabase)
 
-### Production Stack
+The app is deployed on Vercel (frontend and backend as two services, see `vercel.json`) with Supabase Postgres as the database.
 
-```bash
-# All external dependencies (MySQL + optimized frontend)
-docker compose up --build
-```
+### Vercel environment variables
 
-**What it includes**:
-- Next.js frontend (optimized build, without hot-reload)
-- FastAPI backend (Uvicorn multiworker)
-- MySQL 8.0 (persistent DB)
+| Variable | Value |
+|---|---|
+| `ENV` | `production` |
+| `DB_ENGINE` | `postgres` |
+| `DATABASE_URL` | Supabase **transaction pooler** connection string, port **6543** (`postgresql://postgres.<project-ref>:<password>@<pooler-host>:6543/postgres`) |
+| `SECRET_KEY` | Long random secret used to sign JWTs |
+| `ALGORITHM` | `HS256` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | e.g. `60` |
+| `FRONTEND_URL` | Production frontend origin (CORS), e.g. `https://<your-domain>` |
 
-### Production Environment Variables
+- `NEXT_PUBLIC_API_URL` stays **unset**: the browser uses the same-origin `/backend` path, which `vercel.json` routes to the backend service (the backend also strips the `/backend` prefix itself, see `StripPathPrefixMiddleware`).
+- `AUTH_DISABLED` must **never** be set on Vercel. The backend refuses to start if it is set with `ENV=production`.
+- The backend uses `NullPool` with the pooler: a serverless process is short-lived and Supavisor already pools the real connections.
 
-**Backend** (Azure App Service env vars):
-```
-ENV=production
-DB_ENGINE=mysql
-DB_USER=<azure-user>
-DB_PASS=<azure-password>
-DB_HOST=<mysql-host>.mysql.database.azure.com
-DB_PORT=3306
-DB_NAME=schedule_db
-SECRET_KEY=<generate-strong-random-key>
-ALGORITHM=HS256
-FRONTEND_URL=https://yourdomain.com
-```
+### Production schema and Alembic
 
-**Frontend** (build-time env vars):
-```
-NEXT_PUBLIC_API_URL=https://api.yourdomain.com
-```
+Alembic manages the Supabase schema (`MIGRATION_DATABASE_URL` = direct connection, port 5432; DDL is not reliable through the transaction pooler).
 
-**SSL Note**: The backend in Docker already includes the Baltimore Cyber Trust certificate (`/app/certs/BaltimoreCyberTrustRoot.crt.pem`). The MySQL URL is automatically constructed with `ssl_ca=...`.
-
-### Deployment to Azure App Service
-
-#### 1. Prepare Docker Image
+**Before the first `alembic upgrade` against production**: Supabase's `alembic_version` table exists but is **empty**, because the schema was created outside Alembic. Run `alembic stamp head` once so Alembic knows the database is already at the current revision. Skipping this makes `upgrade` try to recreate existing tables.
 
 ```bash
-# Local build
-docker build -t creacion-horarios-frontend frontend/
-docker build -t creacion-horarios-backend backend/
-
-# Push to Azure Container Registry (ACR)
-az acr build --registry <registry-name> --image creacion-horarios-frontend:latest frontend/
-az acr build --registry <registry-name> --image creacion-horarios-backend:latest backend/
+cd backend
+MIGRATION_DATABASE_URL=<direct-connection-url> alembic stamp head    # once
+MIGRATION_DATABASE_URL=<direct-connection-url> alembic upgrade head  # future migrations
 ```
 
-#### 2. Create App Service
+### Self-hosting with Docker
 
-```bash
-# Frontend
-az appservice plan create --name plan-frontend --sku B2 --is-linux
-az webapp create --resource-group mygroup --plan plan-frontend --name myapp-frontend
-
-# Backend
-az appservice plan create --name plan-backend --sku B2 --is-linux
-az webapp create --resource-group mygroup --plan plan-backend --name myapp-backend
-```
-
-#### 3. Configure Environment Variables
-
-```bash
-# Backend
-az webapp config appsettings set --resource-group mygroup --name myapp-backend   --settings ENV=production DB_ENGINE=mysql DB_USER=... SECRET_KEY=...
-```
-
-#### 4. Deploy Container
-
-```bash
-az webapp config container set --resource-group mygroup --name myapp-backend   --docker-custom-image-name creacion-horarios-backend:latest   --docker-registry-server-url https://<registry>.azurecr.io
-```
-
----
-
-## Deployment Alternatives
-
-### Vercel (Frontend Only)
-
-```bash
-# Connect GitHub repository
-# Vercel automatically detects Next.js
-# Automatic deploy on push to main
-```
-
-**Advantages**: Free tier, automatic HTTPS, global CDN.
-
-### AWS ECS (Containers)
-
-```bash
-# Build and push to ECR
-aws ecr create-repository --repository-name creacion-horarios
-docker tag creacion-horarios-backend:latest <account>.dkr.ecr.<region>.amazonaws.com/creacion-horarios:latest
-docker push <account>.dkr.ecr.<region>.amazonaws.com/creacion-horarios:latest
-
-# Create ECS cluster and task definition
-# Configure RDS (managed MySQL)
-```
-
-### Google Cloud Run
-
-```bash
-# Build and deploy
-gcloud builds submit --tag gcr.io/myproject/creacion-horarios
-gcloud run deploy creacion-horarios --image gcr.io/myproject/creacion-horarios
-```
+`docker compose up --build` is the local stack and is no-auth by default. To self-host with real auth, set `ENV=production` (so no default `admin` / `admin` is seeded and CORS uses `FRONTEND_URL`), `AUTH_DISABLED=false`, and a real `SECRET_KEY`, and put it behind HTTPS. For a managed database use `DB_ENGINE=postgres` with your own `DATABASE_URL`.
 
 ---
 
 ## Database
 
-### SQLite (Development)
+### SQLite (backend without Docker)
 
 ```bash
-# File is created at ./data/dev.db
-# Cleaned on each restart if using `ENV=test`
+# File is created at ./data/dev.db (default when DB_ENGINE is unset)
+# Tests use SQLite in-memory (ENV=test)
+cp ./data/dev.db ./data/dev.db.backup   # backup
+cp ./data/dev.db.backup ./data/dev.db   # restore
 ```
 
-**Backup/Restore**:
-```bash
-# Backup
-cp ./data/dev.db ./data/dev.db.backup
-
-# Restore
-cp ./data/dev.db.backup ./data/dev.db
-```
-
-### MySQL (Production)
-
-#### Create Initial DB
+### Local Postgres (Docker)
 
 ```bash
-# In MySQL development container
-docker exec creacion-horarios-mysql mysql -uroot -ppassword << EOF
-CREATE DATABASE IF NOT EXISTS schedule_db CHARACTER SET utf8mb4;
-EOF
+docker compose exec db psql -U agendau -d agendau            # psql shell
+docker compose exec db pg_dump -U agendau agendau > backup.sql
+docker compose exec -T db psql -U agendau agendau < backup.sql
 ```
 
-#### Migrations (Manual)
+### Supabase Postgres (production)
 
-Currently without Alembic. Steps if schema changes are needed:
-
-1. **Backup**: `mysqldump -u root -p schedule_db > backup.sql`
-2. **Alter models**: Modify `app/models/*.py`
-3. **Manual script**: Create `migrations/001_add_column.sql`
-4. **Execute**: `mysql schedule_db < migrations/001_add_column.sql`
-5. **Verify**: Test in dev first
-
-#### Monitoring
-
-```bash
-# Connect to DB
-mysql -h <host> -u <user> -p schedule_db
-
-# Useful queries
-SHOW TABLES;
-SELECT COUNT(*) FROM profiles;
-SELECT COUNT(*) FROM courses;
-SHOW PROCESSLIST;  # View active connections
-```
-
----
-
-## SSL Certificates
-
-### Development
-
-Not needed. Local HTTP is sufficient.
-
-### Production (Azure)
-
-The Baltimore Cyber Trust certificate is already included in the Docker image at `/app/certs/BaltimoreCyberTrustRoot.crt.pem`.
-
-**If renewal is needed**:
-```bash
-# Download updated cert from Azure
-curl https://cacerts.digicert.com/BaltimoreCyberTrustRoot.crt.pem   -o BaltimoreCyberTrustRoot.crt.pem
-
-# Copy to Docker
-COPY BaltimoreCyberTrustRoot.crt.pem /app/certs/
-
-# Rebuild and redeploy
-```
+Use the Supabase dashboard SQL editor or `psql` with the direct connection string. Schema changes go through Alembic (see "Production schema and Alembic").
 
 ---
 
 ## Monitoring and Logging
 
-### Development
-
-Direct console logs:
 ```bash
+# Local Docker
 docker compose logs -f backend
 docker compose logs -f frontend
 ```
 
-### Production (Azure)
-
-```bash
-# View App Service logs
-az webapp log tail --resource-group mygroup --name myapp-backend
-
-# Configure Application Insights
-az monitor app-insights component create --app myapp --location <region>
-```
-
----
-
-## Scaling
-
-### Horizontal (Multiple Instances)
-
-**Azure App Service**:
-```bash
-az appservice plan update --name plan-backend --sku S1  # Scale SKU
-az webapp update --name myapp-backend --plan plan-backend  # Assign new plan
-```
-
-**Considerations**:
-- Backend is stateless (JWT on client) → Scales well
-- Frontend is stateless (SSG) → Scales well
-- MySQL: Use Azure Database for MySQL (managed, auto-backup)
-
-### Vertical (Higher Capacity)
-
-Increase CPU/RAM in App Service SKU (B2 → S1 → S2, etc.).
+Production logs are in the Vercel project dashboard (Logs tab).
 
 ---
 
@@ -342,37 +210,36 @@ Increase CPU/RAM in App Service SKU (B2 → S1 → S2, etc.).
 **Cause**: Incorrect `NEXT_PUBLIC_API_URL`
 
 **Solution**:
-- Local: `NEXT_PUBLIC_API_URL=http://localhost:8000`
-- Production: `NEXT_PUBLIC_API_URL=https://api.yourdomain.com`
-- Verify in `next build` output or browser Network tab
+- Docker and Vercel: leave `NEXT_PUBLIC_API_URL` empty so the `/backend` proxy is used
+- Without Docker: `NEXT_PUBLIC_API_URL=http://localhost:8000`
+- It is inlined at build time: rebuild after changing it
 
-### Backend does not connect to MySQL
+### Backend does not start: `AUTH_DISABLED=true is only allowed when ENV=local`
 
-**Symptom**: `[MYSQL] Connection refused` or `ssl: CERTIFICATE_VERIFY_FAILED`
+**Cause**: the safety guard. `AUTH_DISABLED=true` was set with `ENV` other than `local`, or with a Supabase `DATABASE_URL`.
 
-**Cause**: Incorrect credentials or SSL certificate
+**Solution**: unset `AUTH_DISABLED` (hosted) or use `ENV=local` with a local database.
+
+### Backend does not connect to Postgres
+
+**Symptom**: `connection refused` or `DATABASE_URL must be set when DB_ENGINE=postgres`
 
 **Solution**:
 ```bash
-# Test connection
-mysql -h <host> -u <user> -p <database>
+# Local Docker: is the db service healthy?
+docker compose ps
+docker compose logs db
 
-# Check in logs
-docker logs creacion-horarios-backend
+# Hosted: DATABASE_URL must be the pooler URL (port 6543)
 ```
 
 ### Tests fail with "database locked"
 
 **Symptom**: `sqlite3.OperationalError: database is locked`
 
-**Cause**: Multiple processes accessing SQLite simultaneously
+**Cause**: multiple processes using the same SQLite file
 
-**Solution**:
-```bash
-# Use in-memory in tests (already configured in conftest.py)
-# or increase timeout:
-pytest --timeout=10
-```
+**Solution**: tests already use in-memory SQLite (`ENV=test`); make sure no other process uses the same DB file.
 
 ---
 
@@ -380,20 +247,19 @@ pytest --timeout=10
 
 ### Before Deploying to Production
 
-- [ ] All environment variables configured
-- [ ] Strong secret key (`SECRET_KEY` with 32+ random characters)
-- [ ] MySQL DB created and accessible
-- [ ] Valid SSL certificate
+- [ ] Vercel environment variables set exactly as in the table above
+- [ ] `AUTH_DISABLED` is NOT set
+- [ ] Strong `SECRET_KEY` (32+ random characters)
+- [ ] `DATABASE_URL` uses the pooler (port 6543)
+- [ ] `alembic stamp head` has been run once if Alembic migrations will be applied
 - [ ] Correct CORS origin (`FRONTEND_URL`)
 - [ ] Tests pass: `pytest -vv --cov=app`
-- [ ] Frontend build without warnings: `npm run build`
-- [ ] Docker images built and tested
+- [ ] Frontend lint and build pass: `npm run lint && npm run build`
 
 ### After Deploying
 
 - [ ] URLs accessible without CORS errors
 - [ ] Login works: register user, obtain token
+- [ ] `GET /backend/auth/mode` returns `{"auth_disabled": false}`
 - [ ] Schedule generation works without errors
 - [ ] Excel download works
-- [ ] Real-time logs monitored
-- [ ] Automated DB backup confirmed

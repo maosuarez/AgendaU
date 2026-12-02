@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { Navbar } from "@/components/navbar"
 import { ProtectedRoute } from "@/components/protected-route"
-import { ScheduleDisplay } from "@/components/schedule-display"
+import { ScheduleDisplay, type ScheduleResponse } from "@/components/schedule-display"
 import { Button } from "@/components/ui/button"
 import { getApiUrl } from "@/lib/api-client"
 import { Trash2, CalendarDays } from "lucide-react"
@@ -12,7 +12,7 @@ interface SharedScheduleItem {
   id: number
   sender_name: string
   sender_email: string
-  schedule_data: any
+  schedule_data: ScheduleResponse
   message: string | null
   created_at: string
 }
@@ -24,9 +24,8 @@ export default function SharedSchedulesPage() {
   const [viewingSchedule, setViewingSchedule] = useState<SharedScheduleItem | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
+  // loading starts as true and error as "", so no state is set synchronously on mount
   const fetchShared = async () => {
-    setLoading(true)
-    setError("")
     try {
       const response = await fetch(getApiUrl("/shared-schedules/received"), {
         headers: {
@@ -47,6 +46,7 @@ export default function SharedSchedulesPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data fetch; setState only runs after the awaited request
     fetchShared()
   }, [])
 

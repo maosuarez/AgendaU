@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "@/app/auth-context"
 import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
@@ -10,10 +10,10 @@ import { ProtectedRoute } from "@/components/protected-route"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { AlertCircle, Loader, Lock, Trash2, MessageSquare, ChevronLeft, ChevronRight } from "lucide-react"
-import { getApiUrl } from "@/lib/api-client"
+import { getApiUrl, getErrorMessage } from "@/lib/api-client"
 
 export default function ProfilePage() {
-  const { user, updateProfile, changePassword, deleteAccount, logout } = useAuth()
+  const { user, updateProfile, changePassword, deleteAccount, authDisabled } = useAuth()
   const router = useRouter()
   const [tab, setTab] = useState<"profile" | "security" | "delete">("profile")
   const [loading, setLoading] = useState(false)
@@ -45,22 +45,23 @@ export default function ProfilePage() {
   }
   const [myComments, setMyComments] = useState<MyCommentsResponse | null>(null)
   const [myCommentsPage, setMyCommentsPage] = useState(1)
-  const [myCommentsLoading, setMyCommentsLoading] = useState(false)
+  const [myCommentsLoading, setMyCommentsLoading] = useState(true)
   const [myCommentsError, setMyCommentsError] = useState("")
   const myCommentsPageSize = 10
 
-  useEffect(() => {
-    if (user) {
-      setName(user.name)
-      setEmail(user.email)
-      setBio(user.bio || "")
-    }
-  }, [user])
+  // Re-sync the form when the user object changes (adjusting state during render, not in an effect)
+  const [syncedUser, setSyncedUser] = useState(user)
+  if (user && user !== syncedUser) {
+    setSyncedUser(user)
+    setName(user.name)
+    setEmail(user.email)
+    setBio(user.bio || "")
+  }
 
-  const fetchMyComments = async (page: number) => {
+  // Fetch without setting loading/error synchronously, so it is safe to call from an effect
+  // (loading starts as true; page changes set it in the pagination handler).
+  const loadMyComments = useCallback(async (page: number) => {
     try {
-      setMyCommentsLoading(true)
-      setMyCommentsError("")
       const token = localStorage.getItem("authToken")
       if (!token) return
 
@@ -83,11 +84,24 @@ export default function ProfilePage() {
     } finally {
       setMyCommentsLoading(false)
     }
+  }, [])
+
+  // Reload with spinner and cleared error (after delete)
+  const fetchMyComments = async (page: number) => {
+    setMyCommentsLoading(true)
+    setMyCommentsError("")
+    await loadMyComments(page)
   }
 
   useEffect(() => {
-    fetchMyComments(myCommentsPage)
-  }, [myCommentsPage])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data fetch; setState only runs after the awaited request
+    loadMyComments(myCommentsPage)
+  }, [myCommentsPage, loadMyComments])
+
+  const changeMyCommentsPage = (compute: (page: number) => number) => {
+    setMyCommentsLoading(true)
+    setMyCommentsPage(compute)
+  }
 
   const handleDeleteMyComment = async (commentId: number) => {
     if (!confirm("Delete this comment?")) return
@@ -147,7 +161,7 @@ export default function ProfilePage() {
     try {
       await updateProfile({ name, email, bio })
       setSuccess("Profile updated successfully")
-    } catch (err) {
+    } catch {
       setError("Error updating profile")
     } finally {
       setLoading(false)
@@ -177,7 +191,7 @@ export default function ProfilePage() {
       setOldPassword("")
       setNewPassword("")
       setConfirmPassword("")
-    } catch (err) {
+    } catch {
       setError("Error changing password")
     } finally {
       setLoading(false)
@@ -191,8 +205,8 @@ export default function ProfilePage() {
     try {
       await deleteAccount()
       router.push("/")
-    } catch (err: any) {
-      setError(err.message || "Error deleting account")
+    } catch (err) {
+      setError(getErrorMessage(err, "Error deleting account"))
       setLoading(false)
     }
   }
@@ -212,10 +226,11 @@ export default function ProfilePage() {
           <div className="bg-card border border-border rounded-2xl overflow-hidden">
               {/* Tabs */}
               <div className="flex border-b border-primary/20">
-                {["profile", "security", "delete"].map((t) => (
+                {/* No-auth mode has no password or account to manage: only the profile tab applies */}
+                {(authDisabled ? (["profile"] as const) : (["profile", "security", "delete"] as const)).map((t) => (
                   <button
                     key={t}
-                    onClick={() => setTab(t as any)}
+                    onClick={() => setTab(t)}
                     className={`flex-1 px-4 py-4 font-semibold transition-colors ${
                       tab === t
                         ? "bg-primary/10 text-primary border-b-2 border-primary"
@@ -421,7 +436,7 @@ export default function ProfilePage() {
                 </div>
               ) : !myComments || myComments.comments.length === 0 ? (
                 <div className="text-center text-foreground/60 text-sm py-8 bg-background/30 rounded-lg border border-dashed border-primary/20">
-                  You haven't made any comments yet.
+                  You haven&apos;t made any comments yet.
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -468,7 +483,7 @@ export default function ProfilePage() {
                   </span>
                   <div className="flex gap-2">
                     <Button
-                      onClick={() => setMyCommentsPage((p) => Math.max(1, p - 1))}
+                      onClick={() => changeMyCommentsPage((p) => Math.max(1, p - 1))}
                       disabled={myCommentsPage === 1}
                       size="sm"
                       variant="outline"
@@ -478,7 +493,7 @@ export default function ProfilePage() {
                       Previous
                     </Button>
                     <Button
-                      onClick={() => setMyCommentsPage((p) => Math.min(myCommentsTotalPages, p + 1))}
+                      onClick={() => changeMyCommentsPage((p) => Math.min(myCommentsTotalPages, p + 1))}
                       disabled={myCommentsPage === myCommentsTotalPages}
                       size="sm"
                       variant="outline"

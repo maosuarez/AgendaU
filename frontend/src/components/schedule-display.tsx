@@ -30,14 +30,14 @@ interface CourseSchedule {
   location?: string
 }
 
-interface CourseInfo {
+export interface CourseInfo {
   subject: string
   code: number
   teacher_name: string
   schedules: CourseSchedule[]
 }
 
-interface ScheduleResponse {
+export interface ScheduleResponse {
   schedule_number: number
   courses: CourseInfo[]
   schedule_matrix: string[][]

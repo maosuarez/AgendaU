@@ -299,3 +299,18 @@
   60% { translate: -3px; }
   80% { translate: 3px; }
 }
+
+/* ============================================================
+   AUTH — week preview blocks (components/auth/week-preview.tsx)
+   ============================================================ */
+.auth-block-drop {
+  animation: auth-drop 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+@keyframes auth-drop {
+  from { transform: translate(160px, -120px) rotate(14deg) scale(1.15); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+.auth-block-clash {
+  animation: landing-shake 0.45s;
+  box-shadow: 0 0 0 2px var(--destructive), 0 0 24px color-mix(in oklab, var(--destructive) 50%, transparent);
+}

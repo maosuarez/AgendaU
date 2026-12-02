@@ -13,6 +13,9 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoading && !user) {
       router.push("/login")
+    } else if (user?.must_change_password) {
+      // Default local admin: the default password must be replaced before anything else
+      router.push("/change-password")
     }
   }, [user, isLoading, router])
 
@@ -24,7 +27,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (!user) {
+  if (!user || user.must_change_password) {
     return null
   }
 

@@ -10,13 +10,17 @@ interface User {
   name: string
   role: "creator" | "viewer"
   bio?: string
+  /** True right after logging in with the seeded local admin's default password */
+  must_change_password?: boolean
 }
 
 interface AuthContextType {
   user: User | null
   isLoading: boolean
+  /** True in local Docker no-auth mode: no login, every request acts as the local creator */
+  authDisabled: boolean
   login: (email: string, password: string) => Promise<void>
-  signup: (email: string, password: string, name: string) => Promise<void>
+  signup: (email: string, password: string, name: string, bio?: string) => Promise<void>
   logout: () => void
   updateProfile: (data: Partial<User>) => Promise<void>
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>
@@ -28,17 +32,13 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    const token = localStorage.getItem("authToken")
-    if (token) {
-      checkAuth()
-    } else {
-      setIsLoading(false)
-    }
-  }, [])
+  const [authDisabled, setAuthDisabled] = useState(false)
 
   const checkAuth = async () => {
+    if (!localStorage.getItem("authToken")) {
+      setIsLoading(false)
+      return
+    }
     try {
       const response = await fetch(getApiUrl("/auth/profile"), {
         headers: {
@@ -59,6 +59,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
   
+  // Asks the backend whether auth is disabled; any failure means normal (auth enabled) mode.
+  const fetchAuthDisabled = async (): Promise<boolean> => {
+    try {
+      const response = await fetch(getApiUrl("/auth/mode"))
+      if (!response.ok) return false
+      const data = await response.json()
+      return data.auth_disabled === true
+    } catch {
+      return false
+    }
+  }
+
+  // No-auth mode: the backend resolves every request to the local creator, so no token is sent.
+  const loadLocalUser = async () => {
+    try {
+      const response = await fetch(getApiUrl("/auth/profile"))
+      if (response.ok) setUser(await response.json())
+    } catch (error) {
+      console.error("Local profile load failed:", error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const initialize = async () => {
+    if (await fetchAuthDisabled()) {
+      setAuthDisabled(true)
+      await loadLocalUser()
+    } else {
+      await checkAuth()
+    }
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- session/mode check on mount; setState only runs after the awaited request
+    initialize()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const login = async (email: string, password: string) => {
     const response = await fetch(getApiUrl("/auth/login"), {
       method: "POST",
@@ -75,20 +114,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const data = await response.json();
     localStorage.setItem("authToken", data.access_token); // FastAPI usually returns 'access_token'
-    setUser(data.user); // If your backend returns user info
 
-    // Key call: forces real update of global state
+    // Load the profile (it also reports must_change_password for the default local admin)
     await checkAuth()
   };
 
 
-  const signup = async (email: string, password: string, name: string) => {
+  const signup = async (email: string, password: string, name: string, bio?: string) => {
     const response = await fetch(getApiUrl("/auth/signup"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, name }),
+      body: JSON.stringify({ email, password, name, ...(bio ? { bio } : {}) }),
     })
-    if (!response.ok) throw new Error("Signup failed")
+    if (!response.ok) {
+      // Surface the backend's message (e.g. "Email is already registered") when it is a plain string
+      const data = await response.json().catch(() => null)
+      throw new Error(typeof data?.detail === "string" ? data.detail : "Signup failed")
+    }
     // Backend returns ProfileResponse (201) — no token. Login to get one.
     await login(email, password)
   }
@@ -119,9 +161,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${localStorage.getItem("authToken")}`,
       },
-      body: JSON.stringify({ oldPassword, newPassword }),
+      body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
     })
-    if (!response.ok) throw new Error("Password change failed")
+    if (!response.ok) {
+      const data = await response.json().catch(() => null)
+      throw new Error(typeof data?.detail === "string" ? data.detail : "Password change failed")
+    }
   }
 
   const deleteAccount = async () => {
@@ -139,7 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, signup, logout, updateProfile, changePassword, deleteAccount }}
+      value={{ user, isLoading, authDisabled, login, signup, logout, updateProfile, changePassword, deleteAccount }}
     >
       {children}
     </AuthContext.Provider>
