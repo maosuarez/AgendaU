@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useAuth } from "@/app/auth-context"
 import { Button } from "@/components/ui/button"
+import { LogoMark } from "@/components/logo"
 import { Menu, X, LogOut, User, BookOpen, Settings, Users, Share2, Bookmark } from "lucide-react"
 
 export function Navbar() {
@@ -35,12 +36,7 @@ export function Navbar() {
             className="flex items-center gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
             aria-label="AgendaU — go to home"
           >
-            <div
-              className="w-8 h-8 bg-primary rounded-md flex items-center justify-center text-primary-foreground font-bold text-sm select-none"
-              aria-hidden="true"
-            >
-              A
-            </div>
+            <LogoMark />
             <span className="font-semibold text-base text-foreground group-hover:text-primary transition-colors">
               AgendaU
             </span>
