@@ -3,10 +3,17 @@
 import { useAuth } from "@/app/auth-context"
 import { Navbar } from "@/components/navbar"
 import { Button } from "@/components/ui/button"
+import { ScheduleDrop, DEMO_COMBINATIONS } from "@/components/landing/schedule-drop"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
-import { CalendarDays, SlidersHorizontal, Download } from "lucide-react"
+import { ArrowRight } from "lucide-react"
+
+const STATS = [
+  { value: "0", label: "conflicts, ever" },
+  { value: String(DEMO_COMBINATIONS.length), label: "valid schedules in this demo" },
+  { value: ".xlsx", label: "one-click export" },
+]
 
 export default function Home() {
   const { user } = useAuth()
@@ -21,67 +28,53 @@ export default function Home() {
   return (
     <>
       <Navbar />
-      <main className="min-h-[calc(100vh-3.5rem)]">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center space-y-8">
+      <main className="min-h-[calc(100vh-3.5rem)] overflow-x-hidden">
+        <div className="mx-auto grid max-w-7xl items-center gap-14 px-4 pb-24 pt-12 sm:px-6 lg:grid-cols-[1fr_1.15fr] lg:gap-16 lg:px-8 lg:pt-16">
 
-          {/* Value proposition — clear, unadorned */}
-          <div className="space-y-4">
-            <h1 className="text-4xl sm:text-5xl font-bold text-foreground tracking-tight">
-              Your university schedule,<br />
-              <span className="text-primary">without the chaos</span>
+          {/* Value proposition */}
+          <div>
+            <span className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-primary">
+              <span aria-hidden="true" className="size-1.5 rounded-[2px] bg-current" />
+              Schedule generator for students
+            </span>
+
+            <h1 className="mt-5 text-5xl font-extrabold leading-[1.02] tracking-tight text-foreground sm:text-6xl lg:text-[4.25rem]">
+              Your classes,
+              <span className="block text-primary">already in place.</span>
             </h1>
-            <p className="text-lg text-muted-foreground max-w-xl mx-auto">
-              Choose your courses, preferred professors, and free hours.
-              We generate all possible combinations.
+
+            <p className="mt-5 max-w-md text-lg leading-relaxed text-muted-foreground">
+              Pick your courses, professors and free hours. AgendaU drops every
+              section into your week, rejects every clash, and keeps only the
+              schedules that fit.
             </p>
-          </div>
 
-          {/* CTAs */}
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <Link href="/signup">
-              <Button size="lg" className="w-full sm:w-auto px-8">
-                Create free account
-              </Button>
-            </Link>
-            <Link href="/login">
-              <Button size="lg" variant="outline" className="w-full sm:w-auto px-8">
-                Log in
-              </Button>
-            </Link>
-          </div>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link href="/signup">
+                <Button size="lg" className="w-full gap-2 px-6 sm:w-auto">
+                  Build my schedule
+                  <ArrowRight size={16} aria-hidden="true" />
+                </Button>
+              </Link>
+              <Link href="/login">
+                <Button size="lg" variant="outline" className="w-full px-6 sm:w-auto">
+                  Log in
+                </Button>
+              </Link>
+            </div>
 
-          {/* Benefits — concrete */}
-          <div className="grid sm:grid-cols-3 gap-4 pt-8 text-left">
-            {[
-              {
-                icon: <CalendarDays size={20} className="text-primary" />,
-                title: "All options",
-                desc: "Automatically generate every valid combination without conflicts.",
-              },
-              {
-                icon: <SlidersHorizontal size={20} className="text-primary" />,
-                title: "Customized for you",
-                desc: "Block free hours, filter by professor, and select specific sections.",
-              },
-              {
-                icon: <Download size={20} className="text-primary" />,
-                title: "Export to Excel",
-                desc: "Download your favorite schedule ready to print or share.",
-              },
-            ].map((item, i) => (
-              <div
-                key={i}
-                className="p-5 bg-card border border-border rounded-lg space-y-2 surface-elevated"
-              >
-                <div className="w-8 h-8 rounded-md bg-secondary flex items-center justify-center">
-                  {item.icon}
+            <dl className="mt-11 flex flex-wrap gap-x-8 gap-y-4 border-t border-border pt-7">
+              {STATS.map((s) => (
+                <div key={s.label} className="flex flex-col-reverse">
+                  <dt className="text-sm text-muted-foreground">{s.label}</dt>
+                  <dd className="text-2xl font-bold tracking-tight text-foreground">{s.value}</dd>
                 </div>
-                <h2 className="text-sm font-semibold text-foreground">{item.title}</h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">{item.desc}</p>
-              </div>
-            ))}
+              ))}
+            </dl>
           </div>
 
+          {/* The DNA: classes moving into a calendar */}
+          <ScheduleDrop className="mx-auto w-full max-w-xl lg:max-w-none" />
         </div>
       </main>
     </>

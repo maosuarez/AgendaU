@@ -275,3 +275,27 @@
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* ============================================================
+   LANDING — animated schedule blocks (components/landing/schedule-drop.tsx)
+   ============================================================ */
+.landing-block {
+  transition:
+    left 0.7s cubic-bezier(0.65, 0, 0.35, 1),
+    top 0.7s cubic-bezier(0.65, 0, 0.35, 1),
+    height 0.7s cubic-bezier(0.65, 0, 0.35, 1),
+    transform 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15),
+    opacity 0.5s,
+    box-shadow 0.3s;
+}
+.landing-block-conflict {
+  animation: landing-shake 0.45s;
+  box-shadow: 0 0 0 2px var(--destructive), 0 0 24px color-mix(in oklab, var(--destructive) 70%, transparent);
+}
+@keyframes landing-shake {
+  0%, 100% { translate: 0; }
+  20% { translate: -4px; }
+  40% { translate: 4px; }
+  60% { translate: -3px; }
+  80% { translate: 3px; }
+}
