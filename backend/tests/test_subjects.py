@@ -81,6 +81,35 @@ def test_search_subjects_exact_match(sample_data):
     assert len(data) == 1
     assert data[0]["subject"] == "Física"
 
+def test_search_subjects_ignores_accents(sample_data):
+    """Typing without accents finds accented subjects, and vice versa"""
+    data = client.get("/courses/search/subjects?query=fisica").json()
+    assert [s["subject"] for s in data] == ["Física"]
+
+    data = client.get("/courses/search/subjects?query=QUIMICA").json()
+    assert [s["subject"] for s in data] == ["Química"]
+
+    data = client.get("/courses/search/subjects?query=Mátem").json()
+    assert len(data) == 2  # accent typed where the stored name has none
+
+def test_search_subjects_is_still_prefix_only(sample_data):
+    data = client.get("/courses/search/subjects?query=avanzadas").json()
+    assert data == []
+
+def test_search_teacher_names_ignores_accents(sample_data):
+    data = client.get("/courses/search/teacher-names?query=perez").json()
+    assert [t["full_name"] for t in data] == ["Juan Pérez"]
+
+    data = client.get("/courses/search/teacher-names?query=martinez").json()
+    assert [t["full_name"] for t in data] == ["Ana Martínez"]
+
+def test_fold_strips_accents_and_case():
+    from app.text_search import fold, matches
+    assert fold("Cálculo Ñandú") == "calculo nandu"
+    assert matches("Cálculo Integral", "CÁLC", prefix=True)
+    assert not matches("Cálculo Integral", "integral", prefix=True)
+    assert matches("Aula Múltiple 3", "multiple", prefix=False)
+
 def test_search_subjects_count_correct(sample_data):
     """Test 4: Verificar que el conteo de cursos sea correcto"""
     response = client.get("/courses/search/subjects?query=Mat")

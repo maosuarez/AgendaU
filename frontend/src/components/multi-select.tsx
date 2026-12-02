@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useId } from "react"
 import { X, ChevronDown } from "lucide-react"
+import { includesFolded } from "@/lib/text"
 
 interface MultiSelectProps {
   label: string
@@ -36,7 +37,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
   }, [open])
 
   const filteredOptions = options.filter((opt) =>
-    String(opt).toLowerCase().includes(search.toLowerCase())
+    includesFolded(String(opt), search)
   )
 
   const handleSelect = (option: string | number) => {

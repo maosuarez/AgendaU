@@ -19,6 +19,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { getApiUrl } from "@/lib/api-client"
+import { includesFolded } from "@/lib/text"
 
 interface Schedule {
   day: string
@@ -166,9 +167,9 @@ export default function CoursesPage() {
 
   const filteredCourses = courses.filter(
     (course) =>
-      course.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      course.code.toString().includes(searchTerm) ||
-      (course.teacher_full_name ?? "").toLowerCase().includes(searchTerm.toLowerCase()),
+      includesFolded(course.subject, searchTerm) ||
+      course.code.toString().includes(searchTerm.trim()) ||
+      includesFolded(course.teacher_full_name ?? "", searchTerm),
   )
 
   if (loading) {
