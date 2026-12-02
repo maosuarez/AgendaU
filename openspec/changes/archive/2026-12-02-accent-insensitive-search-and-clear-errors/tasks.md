@@ -18,4 +18,4 @@
 
 - [x] 3.1 `SECRET_KEY=test-secret uv run pytest` passes.
 - [x] 3.2 `npx tsc --noEmit`, `npm run lint`, `npm run build` pass.
-- [ ] 3.3 Manual: search "calculo" / "fisica" in the generator and course form; log in with a wrong password, with the backend stopped, and with a duplicate signup email.
+- [x] 3.3 Manual: search "calculo" / "fisica" in the generator and course form; log in with a wrong password, with the backend stopped, and with a duplicate signup email.
