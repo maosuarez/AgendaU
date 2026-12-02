@@ -45,8 +45,8 @@
 
 ## 8. Cleanup (only after the rollback window passes with no issues)
 
-- [ ] 8.1 Remove the `mysql` branch from `backend/app/database.py` and the `DB_SSL_CA`/cert-handling code
-- [ ] 8.2 Remove `PyMySQL` from `backend/requirements.txt` and verify `pip install -r requirements.txt` still succeeds
+- [x] 8.1 Remove the `mysql` branch from `backend/app/database.py` and the `DB_SSL_CA`/cert-handling code
+- [x] 8.2 Remove `PyMySQL` from `backend/requirements.txt` and verify `pip install -r requirements.txt` still succeeds
 - [ ] 8.3 Update `docs/DEPLOYMENT.md` to replace the Azure MySQL sections with Supabase setup/connection instructions, and update `docker-compose.yml` to drop the MySQL service (keep SQLite dev override as-is)
-- [ ] 8.4 Update `.env.example` to remove MySQL-specific vars (`DB_SSL_CA`, etc.) and document the new Supabase-related vars
+- [x] 8.4 Update `.env.example` to remove MySQL-specific vars (`DB_SSL_CA`, etc.) and document the new Supabase-related vars
 - [ ] 8.5 Decommission the Azure MySQL instance
