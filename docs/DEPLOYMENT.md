@@ -18,7 +18,7 @@
 
 - **Docker 20+** and **Docker Compose 2+** installed
 - **Git** configured
-- (Optional) **Node.js 18+** and **Python 3.11+** if running services without Docker
+- (Optional) **Node.js 18+** and **Python 3.12** (uv installs it for you) if running services without Docker
 
 ### Starting with Docker (zero-config)
 
@@ -67,7 +67,7 @@ npm run dev
 
 ```bash
 cd backend
-uv sync            # creates backend/.venv with Python 3.11 and all deps (install uv: https://docs.astral.sh/uv/)
+uv sync            # creates backend/.venv with Python 3.12 and all deps (install uv: https://docs.astral.sh/uv/)
 export ENV=local   # DB_ENGINE defaults to sqlite (./data/dev.db). On Windows: set ENV=local
 export SECRET_KEY=dev-secret-key-change-in-production
 # Optional: skip login locally

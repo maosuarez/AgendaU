@@ -60,7 +60,7 @@ This document details all technologies, libraries, and tools used across the pro
 | Library | Usage |
 |---|---|
 | **FastAPI** | Async web framework for REST APIs (auto OpenAPI docs) |
-| **Python** | 3.11+ (language, async/await, type hints) |
+| **Python** | 3.12 (pinned in `backend/.python-version`; Vercel supports 3.12+) |
 | **Uvicorn** | ASGI server (development and production server) |
 | **uv** | Python version, virtualenv, and dependency manager (`pyproject.toml` + `uv.lock`); also the installer Vercel, Docker, and CI use |
 
@@ -168,7 +168,7 @@ backend/
 ├── entrypoint.sh           # Docker entrypoint (create_all, then uvicorn)
 ├── pyproject.toml          # Direct dependencies (uv)
 ├── uv.lock                 # Locked dependency versions (uv)
-└── .python-version         # Python 3.11 for uv
+└── .python-version         # Python 3.12 for uv (matches Vercel)
 ```
 
 ---
@@ -213,7 +213,7 @@ FRONTEND_URL=http://localhost:3000     # CORS origin
 - **Performance**: Async first, superior compared to Flask/Django
 - **Auto-generated OpenAPI**: Interactive documentation at `/docs`
 - **Pydantic Validation**: Type hints = automatic schemas
-- **Modern**: Python 3.11+, native async/await
+- **Modern**: Python 3.12, native async/await
 
 ### Why SQLAlchemy
 

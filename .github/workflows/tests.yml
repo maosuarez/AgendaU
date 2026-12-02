@@ -40,7 +40,7 @@ jobs:
           cache-dependency-glob: backend/uv.lock
 
       - name: Install dependencies
-        # Python 3.11 comes from backend/.python-version; --frozen fails if uv.lock is stale
+        # Python 3.12 comes from backend/.python-version; --frozen fails if uv.lock is stale
         run: uv sync --frozen
 
       - name: Run tests

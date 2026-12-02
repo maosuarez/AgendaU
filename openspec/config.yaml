@@ -5,7 +5,7 @@ schema: spec-driven
 context: |
   University schedule generator. Monorepo: frontend/ (Next.js 15 App
   Router, React 19, TS, Tailwind 4, shadcn/ui, port 3000) + backend/
-  (FastAPI, Python 3.11, SQLAlchemy, Pydantic, numpy, port 8000).
+  (FastAPI, Python 3.12, SQLAlchemy, Pydantic, numpy, port 8000).
 
   Full project instructions live in AGENTS.md at repo root — read it first.
   System behavior lives in openspec/specs/ (per-capability requirements) —

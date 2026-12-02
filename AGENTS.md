@@ -2,7 +2,7 @@
 
 University schedule generator. Monorepo with two services:
 - `frontend/` → Next.js (App Router, TS, shadcn/ui, Tailwind, Radix). Port 3000.
-- `backend/`  → FastAPI (Python 3.11, SQLAlchemy, Pydantic, numpy). Port 8000.
+- `backend/`  → FastAPI (Python 3.12, SQLAlchemy, Pydantic, numpy). Port 8000.
 
 ## What it is and for whom
 
@@ -64,7 +64,7 @@ npm run lint   # ESLint
 
 ```bash
 cd backend
-uv sync                                  # creates .venv (Python 3.11 from .python-version) with app + dev deps
+uv sync                                  # creates .venv (Python 3.12 from .python-version) with app + dev deps
 uv run uvicorn app.main:app --reload     # dev :8000
 uv run pytest -vv --cov=app              # tests with coverage
 uv run pytest tests/test_schedule.py -vv # a single file

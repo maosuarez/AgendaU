@@ -73,7 +73,7 @@ Prefer running services without Docker, or deploying to production? See
 | | |
 |---|---|
 | **Frontend** | Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS · shadcn/ui |
-| **Backend** | FastAPI · Python 3.11 · SQLAlchemy · Pydantic · NumPy (schedule generation engine) |
+| **Backend** | FastAPI · Python 3.12 · SQLAlchemy · Pydantic · NumPy (schedule generation engine) |
 | **Database** | PostgreSQL: Supabase (production) · Docker container (local) · SQLite in-memory (tests) |
 | **Infrastructure** | Vercel (production) · Docker Compose (local, zero-config) |
 
