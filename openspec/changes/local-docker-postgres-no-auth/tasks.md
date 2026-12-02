@@ -30,8 +30,8 @@
 - [x] 4.2 Backend service: `DB_ENGINE: postgres`, `DATABASE_URL: postgresql://agendau@db:5432/agendau`, `ENV: ${ENV:-local}`, `AUTH_DISABLED: ${AUTH_DISABLED:-true}`, a `SECRET_KEY` default, and the MySQL variables removed
 - [x] 4.3 `docker-compose.dev.yml`: keep only the hot-reload commands and bind mounts (no `db` disable, no SQLite)
 - [x] 4.4 Remove the MySQL-only `ARG`/`ENV` lines from `backend/Dockerfile`
-- [ ] 4.5 Verify that, with no `.env` present, `docker compose up --build` starts all three services healthy, that the dashboard opens with no login, and that a course can be created and a schedule generated
-- [ ] 4.6 Verify that `AUTH_DISABLED=false docker compose up` brings back the normal signup/login flow
+- [x] 4.5 Verify that, with no `.env` present, `docker compose up --build` starts all three services healthy, that the dashboard opens with no login, and that a course can be created and a schedule generated
+- [x] 4.6 Verify that `AUTH_DISABLED=false docker compose up` brings back the normal signup/login flow
 
 ## 5. Docs
 

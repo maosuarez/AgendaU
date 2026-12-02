@@ -7,7 +7,7 @@
 ## 2. Navbar
 
 - [x] 2.1 In `frontend/src/components/navbar.tsx`, replace the `bg-primary` "A" square with `<LogoMark />`, keeping the `<Link>`, its `aria-label`, the "AgendaU" text, and its hover style unchanged. Verify in `npm run dev` that the navbar shows the grid mark on `/`, `/login`, and `/dashboard`, and that keyboard focus on the logo link still shows the focus ring.
-- [ ] 2.2 Switch the theme in `/settings` between light, dark, and high contrast, and verify all four cells are visible in each. If cell 4 is too faint in high contrast, add a `--chart-3` override to `.high-contrast` in `globals.css` (design.md, Risks) and check again.
+- [x] 2.2 Switch the theme in `/settings` between light, dark, and high contrast, and verify all four cells are visible in each. If cell 4 is too faint in high contrast, add a `--chart-3` override to `.high-contrast` in `globals.css` (design.md, Risks) and check again.
 
 ## 3. Favicon and app icons
 

@@ -44,5 +44,5 @@
 
 - [x] 6.1 Run `npm run lint` and confirm 0 errors, 0 warnings (or every remaining warning has an inline suppression with a documented reason)
 - [x] 6.2 Run `npm run build` and confirm it still succeeds
-- [ ] 6.3 Manually click through every touched page/flow one more time end-to-end: login/logout, courses CRUD + bulk import, admin users, profile (view/edit/comments), settings (theme/density/font/accessibility), schedule generation + subject search + autocomplete, saved schedules, shared schedules, comments
+- [x] 6.3 Manually click through every touched page/flow one more time end-to-end: login/logout, courses CRUD + bulk import, admin users, profile (view/edit/comments), settings (theme/density/font/accessibility), schedule generation + subject search + autocomplete, saved schedules, shared schedules, comments
 - [ ] 6.4 Confirm the "Frontend Lint" job in `.github/workflows/tests.yml` passes on the PR
