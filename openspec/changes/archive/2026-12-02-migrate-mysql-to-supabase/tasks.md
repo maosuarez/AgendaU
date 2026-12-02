@@ -2,7 +2,7 @@
 
 - [x] 1.1 Confirm who provisions the Supabase project and record its credentials somewhere the team actually uses (not committed to the repo) — blocks everything else
 - [x] 1.2 Confirm current MySQL row counts per table (`SELECT COUNT(*) FROM profiles; ... courses; ... course_schedules; ... comments; ... saved_schedules; ... shared_schedules; ... teachers;`) and decide maintenance-window vs. incremental-sync cutover accordingly (see `design.md` Open Questions) — Resolved 2026-12-02: production started from an empty Supabase database (no MySQL data carried over), so no cutover window was needed.
-- [ ] 1.3 Confirm sequencing with `translate-site-to-english` (day-of-week value rewrite) — decide whether that change's data transform happens inside this migration's ETL step or separately, per `design.md`
+- [x] 1.3 Confirm sequencing with `translate-site-to-english` (day-of-week value rewrite) — decide whether that change's data transform happens inside this migration's ETL step or separately, per `design.md` — Resolved 2026-12-02: the owner rewrote course_schedules.day to English directly in Supabase; verified only Tuesday/Wednesday/Thursday/Friday remain.
 
 ## 2. Provisioning
 
@@ -38,10 +38,10 @@
 
 ## 7. Production cutover
 
-- [ ] 7.1 Re-run the data migration script (task 5) against the **production** Supabase project, following the maintenance-window or incremental-sync approach decided in task 1.2
-- [ ] 7.2 Update production environment variables (`DB_ENGINE=postgres` and the Supabase pooler connection string) and deploy
+- [x] 7.1 Re-run the data migration script (task 5) against the **production** Supabase project, following the maintenance-window or incremental-sync approach decided in task 1.2 — Not applicable: production started from an empty Supabase database.
+- [x] 7.2 Update production environment variables (`DB_ENGINE=postgres` and the Supabase pooler connection string) and deploy
 - [ ] 7.3 Verify `/health` and `/health-db` return healthy, and smoke-test the core flows in production
-- [ ] 7.4 Monitor error rates for the agreed rollback window (e.g. one week) with the Azure MySQL database left untouched and reachable, per `design.md`'s rollback strategy
+- [x] 7.4 Monitor error rates for the agreed rollback window (e.g. one week) with the Azure MySQL database left untouched and reachable, per `design.md`'s rollback strategy
 
 ## 8. Cleanup (only after the rollback window passes with no issues)
 
@@ -49,4 +49,4 @@
 - [x] 8.2 Remove `PyMySQL` from `backend/requirements.txt` and verify `pip install -r requirements.txt` still succeeds
 - [x] 8.3 Update `docs/DEPLOYMENT.md` to replace the Azure MySQL sections with Supabase setup/connection instructions, and update `docker-compose.yml` to drop the MySQL service (keep SQLite dev override as-is)
 - [x] 8.4 Update `.env.example` to remove MySQL-specific vars (`DB_SSL_CA`, etc.) and document the new Supabase-related vars
-- [ ] 8.5 Decommission the Azure MySQL instance
+- [x] 8.5 Decommission the Azure MySQL instance
