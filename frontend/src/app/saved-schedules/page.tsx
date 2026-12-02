@@ -5,7 +5,7 @@ import { Navbar } from "@/components/navbar"
 import { ProtectedRoute } from "@/components/protected-route"
 import { ScheduleDisplay, type ScheduleResponse } from "@/components/schedule-display"
 import { Button } from "@/components/ui/button"
-import { getApiUrl } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { Trash2, CalendarDays } from "lucide-react"
 
 interface SavedScheduleItem {
@@ -31,13 +31,13 @@ export default function SavedSchedulesPage() {
         },
       })
       if (!response.ok) {
-        setError("Error loading your saved schedules.")
+        setError(await apiErrorMessage(response, "Couldn't load your saved schedules."))
         return
       }
       const data = await response.json()
       setItems(Array.isArray(data) ? data : [])
-    } catch {
-      setError("No connection. Check your internet and try again.")
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't load your saved schedules."))
     } finally {
       setLoading(false)
     }
@@ -50,6 +50,7 @@ export default function SavedSchedulesPage() {
 
   const handleDelete = async (id: number) => {
     setDeletingId(id)
+    setError("")
     try {
       const response = await fetch(getApiUrl(`/saved-schedules/${id}`), {
         method: "DELETE",
@@ -59,9 +60,11 @@ export default function SavedSchedulesPage() {
       })
       if (response.ok) {
         setItems((prev) => prev.filter((item) => item.id !== id))
+      } else {
+        setError(await apiErrorMessage(response, "Couldn't delete the schedule."))
       }
-    } catch {
-      // Silently ignore errors
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't delete the schedule."))
     } finally {
       setDeletingId(null)
     }

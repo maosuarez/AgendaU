@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { createContext, useContext, useState, useEffect } from "react"
-import { getApiUrl } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl } from "@/lib/api-client"
 
 interface User {
   id: string
@@ -110,7 +110,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         password: password
       }).toString()
     });
-    if (!response.ok) throw new Error("Login failed");
+    if (!response.ok) {
+      throw new Error(await apiErrorMessage(response, "Couldn't log you in. Try again.", {
+        // Same message whether the email is unknown or the password is wrong,
+        // so the login form can't be used to discover registered emails.
+        401: "Incorrect email or password.",
+      }))
+    }
 
     const data = await response.json();
     localStorage.setItem("authToken", data.access_token); // FastAPI usually returns 'access_token'
@@ -127,9 +133,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password, name, ...(bio ? { bio } : {}) }),
     })
     if (!response.ok) {
-      // Surface the backend's message (e.g. "Email is already registered") when it is a plain string
-      const data = await response.json().catch(() => null)
-      throw new Error(typeof data?.detail === "string" ? data.detail : "Signup failed")
+      // Surfaces the backend's message (e.g. "Email is already registered")
+      throw new Error(await apiErrorMessage(response, "Couldn't create your account. Try again."))
     }
     // Backend returns ProfileResponse (201) — no token. Login to get one.
     await login(email, password)
@@ -149,7 +154,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       body: JSON.stringify(data),
     })
-    if (!response.ok) throw new Error("Update failed")
+    if (!response.ok) {
+      throw new Error(await apiErrorMessage(response, "Couldn't update your profile."))
+    }
     const updated = await response.json()
     setUser(updated)
   }
@@ -164,8 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
     })
     if (!response.ok) {
-      const data = await response.json().catch(() => null)
-      throw new Error(typeof data?.detail === "string" ? data.detail : "Password change failed")
+      throw new Error(await apiErrorMessage(response, "Couldn't change your password."))
     }
   }
 
@@ -175,8 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
     })
     if (!response.ok) {
-      const err = await response.json().catch(() => ({}))
-      throw new Error(err.detail || "Delete failed")
+      throw new Error(await apiErrorMessage(response, "Couldn't delete your account."))
     }
     localStorage.removeItem("authToken")
     setUser(null)

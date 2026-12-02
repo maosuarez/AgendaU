@@ -4,6 +4,7 @@ import type React from "react"
 
 import { useState, useEffect, useRef } from "react"
 import { useAuth } from "@/app/auth-context"
+import { getErrorMessage } from "@/lib/api-client"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { AlertCircle, ArrowRight, Check, Loader, X } from "lucide-react"
@@ -83,15 +84,15 @@ export default function SignupPage() {
       await signup(email.trim(), password, name.trim(), about.trim() || undefined)
       router.push("/dashboard")
     } catch (err) {
-      const message = err instanceof Error ? err.message : ""
+      const message = getErrorMessage(err, "Couldn't create your account. Try again.")
       if (/already registered/i.test(message)) {
         setStep(1)
         setError("That email already has an account. Use another one or log in.")
       } else {
+        // Specific reason from the server (invalid field, no connection, server down…)
         setStep(3)
-        setError("We couldn't create your account. Check your details and try again.")
+        setError(message)
       }
-      console.error(err)
     } finally {
       setLoading(false)
     }

@@ -4,6 +4,7 @@ import type React from "react"
 
 import { useState, useEffect } from "react"
 import { useAuth } from "@/app/auth-context"
+import { getErrorMessage } from "@/lib/api-client"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { AlertCircle, ArrowRight, Loader } from "lucide-react"
@@ -39,8 +40,8 @@ export default function LoginPage() {
       // The effect above routes to /dashboard (or /change-password) once the user loads
       await login(email, password)
     } catch (err) {
-      setError("Invalid email or password")
-      console.error(err)
+      // auth-context already turned the response into a user-facing message
+      setError(getErrorMessage(err, "Couldn't log you in. Try again."))
     } finally {
       setLoading(false)
     }

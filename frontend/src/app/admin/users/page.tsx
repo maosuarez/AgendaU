@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/app/auth-context"
-import { getApiUrl, getErrorMessage } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { Navbar } from "@/components/navbar"
 import { ProtectedRoute } from "@/components/protected-route"
 import { Button } from "@/components/ui/button"
@@ -39,11 +39,11 @@ export default function AdminUsersPage() {
       const response = await fetch(getApiUrl("/auth/users"), {
         headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
       })
-      if (!response.ok) throw new Error("Error loading users")
+      if (!response.ok) throw new Error(await apiErrorMessage(response, "Couldn't load the user list."))
       const data: UserItem[] = await response.json()
       setUsers(data)
     } catch (err) {
-      setError(getErrorMessage(err, "Error loading users"))
+      setError(getErrorMessage(err, "Couldn't load the user list."))
     } finally {
       setLoading(false)
     }
@@ -77,12 +77,11 @@ export default function AdminUsersPage() {
         body: JSON.stringify({ role: newRole }),
       })
       if (!response.ok) {
-        const err = await response.json().catch(() => ({}))
-        throw new Error(err.detail || "Error changing role")
+        throw new Error(await apiErrorMessage(response, "Couldn't change the role."))
       }
       await fetchUsers()
     } catch (err) {
-      setError(getErrorMessage(err, "Error changing role"))
+      setError(getErrorMessage(err, "Couldn't change the role."))
     } finally {
       setActionLoading(null)
     }
@@ -98,12 +97,11 @@ export default function AdminUsersPage() {
         headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
       })
       if (!response.ok && response.status !== 204) {
-        const err = await response.json().catch(() => ({}))
-        throw new Error(err.detail || "Error deleting user")
+        throw new Error(await apiErrorMessage(response, "Couldn't delete the user."))
       }
       await fetchUsers()
     } catch (err) {
-      setError(getErrorMessage(err, "Error deleting user"))
+      setError(getErrorMessage(err, "Couldn't delete the user."))
     } finally {
       setActionLoading(null)
     }

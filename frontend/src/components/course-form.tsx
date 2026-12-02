@@ -6,7 +6,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { AlertCircle, Loader } from "lucide-react"
-import { getApiUrl } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 
 interface Course {
   id?: string
@@ -52,10 +52,14 @@ export function CourseForm({ course, onSave, onCancel }: CourseFormProps) {
         body: JSON.stringify(formData),
       })
 
-      if (!response.ok) throw new Error("Error saving course")
+      if (!response.ok) {
+        throw new Error(await apiErrorMessage(response, "Couldn't save the course.", {
+          403: "Only creators can create or edit courses.",
+        }))
+      }
       onSave()
     } catch (err) {
-      setError("Error saving course")
+      setError(getErrorMessage(err, "Couldn't save the course."))
       console.error(err)
     } finally {
       setLoading(false)

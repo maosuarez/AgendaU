@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { AlertCircle, Plus, X, Loader, Edit2, Check } from "lucide-react"
 import { MultiSelect } from "@/components/multi-select"
 import { SubjectSearch } from "@/components/subject-search"
-import { getApiUrl } from "@/lib/api-client"
+import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { ScheduleDisplay, type ScheduleResponse } from "@/components/schedule-display"
 
 interface CoursePreference {
@@ -118,8 +118,9 @@ export function ScheduleGenerator() {
         }),
       ])
 
-      if (!codesResponse.ok || !teachersResponse.ok) {
-        throw new Error("Error fetching codes or teachers")
+      const failed = !codesResponse.ok ? codesResponse : !teachersResponse.ok ? teachersResponse : null
+      if (failed) {
+        throw new Error(await apiErrorMessage(failed, `Couldn't load the codes and professors for ${subject}.`))
       }
 
       const codesData    = await codesResponse.json()
@@ -155,11 +156,7 @@ export function ScheduleGenerator() {
       setEditingCourseId(null)
       setError("")
     } catch (err) {
-      if (err instanceof TypeError) {
-        setError("No connection. Check your internet and try again.")
-      } else {
-        setError("Error loading codes and professors. Try again.")
-      }
+      setError(getErrorMessage(err, `Couldn't load the codes and professors for ${subject}.`))
     }
   }
 
@@ -213,12 +210,10 @@ export function ScheduleGenerator() {
       })
 
       if (!response.ok) {
-        if (response.status === 401)      setError("Your session has expired. Please log in again.")
-        else if (response.status === 404) setError("No combinations found. Try with fewer restrictions.")
-        else if (response.status === 422) setError("The submitted data is invalid. Check your selections.")
-        else if (response.status >= 500)  setError("The server is not available. Please try again later.")
-        else                              setError("Error generating schedules. Try again.")
-        setLoading(false)
+        // 400 names the course with no matching section; 422 lists the invalid fields
+        setError(await apiErrorMessage(response, "Couldn't generate schedules.", {
+          404: "No conflict-free combination fits these choices. Try fewer restrictions (professors, codes or free time).",
+        }))
         return
       }
 
@@ -226,10 +221,7 @@ export function ScheduleGenerator() {
       setGeneratedSchedules(Array.isArray(data) ? data : [data])
       setShowingScheduleDisplay(true)
     } catch (err) {
-      setError(err instanceof TypeError
-        ? "No connection. Check your internet and try again."
-        : "Error generating schedules. Try again."
-      )
+      setError(getErrorMessage(err, "Couldn't generate schedules."))
     } finally {
       setLoading(false)
     }
@@ -262,9 +254,9 @@ export function ScheduleGenerator() {
       })
 
       if (!response.ok) {
-        if (response.status === 401)      setError("Your session has expired. Please log in again.")
-        else if (response.status === 404) setError("No more combinations found.")
-        else                              setError("Error generating more schedules. Try again.")
+        setError(await apiErrorMessage(response, "Couldn't generate more schedules.", {
+          404: "There are no more combinations for these choices.",
+        }))
         return
       }
 
@@ -272,10 +264,7 @@ export function ScheduleGenerator() {
       const newSchedules = Array.isArray(data) ? data : [data]
       setGeneratedSchedules((prev) => [...prev, ...newSchedules])
     } catch (err) {
-      setError(err instanceof TypeError
-        ? "No connection. Check your internet and try again."
-        : "Error generating schedules. Try again."
-      )
+      setError(getErrorMessage(err, "Couldn't generate schedules."))
     } finally {
       setLoading(false)
     }
