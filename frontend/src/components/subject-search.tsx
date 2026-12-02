@@ -8,9 +8,11 @@ import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 interface SubjectSearchProps {
   onSelectSubject: (subject: string) => void
   disabled?: boolean
+  // Subjects already chosen in another card: listed but not selectable, so a course can't be picked twice
+  excludedSubjects?: string[]
 }
 
-export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps) {
+export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = [] }: SubjectSearchProps) {
   const [searchTerm, setSearchTerm]   = useState("")
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [loading, setLoading]         = useState(false)
@@ -88,6 +90,7 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
   }, [])
 
   const handleSelectSubject = (subject: string) => {
+    if (excludedSubjects.includes(subject)) return
     updateSearchTerm("")
     onSelectSubject(subject)
   }
@@ -152,12 +155,17 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
           aria-label="Suggested courses"
           className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-md z-50 max-h-48 overflow-y-auto"
         >
-          {suggestions.map((subject, index) => (
+          {suggestions.map((subject, index) => {
+            const alreadyAdded = excludedSubjects.includes(subject)
+            return (
             <button
               key={index}
               type="button"
               role="option"
               aria-selected="false"
+              aria-disabled={alreadyAdded}
+              disabled={alreadyAdded}
+              title={alreadyAdded ? "Already in your courses" : undefined}
               onClick={() => handleSelectSubject(subject)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
@@ -170,11 +178,17 @@ export function SubjectSearch({ onSelectSubject, disabled }: SubjectSearchProps)
                 hover:bg-muted transition-colors
                 border-b border-border last:border-0
                 focus-visible:outline-none focus-visible:bg-muted
+                disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent
+                flex items-center justify-between gap-2
               "
             >
               {subject}
+              {alreadyAdded && (
+                <span className="shrink-0 font-mono text-[11px] font-normal">already added</span>
+              )}
             </button>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

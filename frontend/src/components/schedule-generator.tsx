@@ -38,7 +38,15 @@ function loadSelectionDraft(): SelectionDraft {
       const parsed = JSON.parse(draft)
       if (parsed && Array.isArray(parsed.courses) && parsed.courses.length > 0) {
         const freeTime = parsed.freeTime && typeof parsed.freeTime === "object" ? parsed.freeTime : {}
-        return { courses: parsed.courses, freeTime }
+        // Drafts saved before duplicates were blocked may repeat a subject: keep the first one
+        const seen = new Set<string>()
+        const courses = (parsed.courses as CoursePreference[]).filter((c) => {
+          if (!c.subject) return true
+          if (seen.has(c.subject)) return false
+          seen.add(c.subject)
+          return true
+        })
+        return { courses, freeTime }
       }
     }
   } catch {
@@ -95,8 +103,12 @@ export function ScheduleGenerator() {
     }
   }, [generatedSchedules])
 
-  const handleSubjectSelect = async (subject: string) => {
-    const courseId = editingCourseId || `new-${Date.now()}`
+  // courseId is the card whose search was used (an empty new card or one being changed)
+  const handleSubjectSelect = async (courseId: string, subject: string) => {
+    if (courses.some((c) => c.id !== courseId && c.subject === subject)) {
+      setError(`${subject} is already in your courses.`)
+      return
+    }
 
     try {
       const [codesResponse, teachersResponse] = await Promise.all([
@@ -125,6 +137,8 @@ export function ScheduleGenerator() {
       }
 
       setCourses((prevCourses) => {
+        // Re-check against the latest state: another card may have taken it while the fetch ran
+        if (prevCourses.some((c) => c.id !== courseId && c.subject === subject)) return prevCourses
         const existingIndex = prevCourses.findIndex((c) => c.id === courseId)
         const newCourse: CoursePreference = {
           id: courseId,
@@ -406,7 +420,13 @@ export function ScheduleGenerator() {
                   )}
                 </div>
 
-                {editing && <SubjectSearch onSelectSubject={handleSubjectSelect} disabled={false} />}
+                {editing && (
+                  <SubjectSearch
+                    onSelectSubject={(subject) => handleSubjectSelect(course.id, subject)}
+                    excludedSubjects={chosenCourses.filter((c) => c.id !== course.id).map((c) => c.subject)}
+                    disabled={false}
+                  />
+                )}
 
                 {!editing && (course.availableCodes?.length || course.availableTeachers?.length) ? (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
