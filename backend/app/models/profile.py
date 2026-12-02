@@ -27,6 +27,21 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, hashed: str) -> bool:
     return pwd_context.verify(password, hashed)
 
+
+_dummy_hash: str | None = None
+
+
+def burn_password_check(password: str) -> None:
+    """Run a bcrypt verify against a throwaway hash and discard the result.
+
+    Login calls this when the email is unknown, so "no such user" takes as long
+    as "wrong password" and response timing does not reveal which emails exist.
+    """
+    global _dummy_hash
+    if _dummy_hash is None:
+        _dummy_hash = hash_password("timing-equalizer-not-a-real-password")
+    pwd_context.verify(password, _dummy_hash)
+
 # -------------------------
 # Enum for User Roles
 # -------------------------
