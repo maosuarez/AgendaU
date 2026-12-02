@@ -18,7 +18,7 @@ interface AuthContextType {
   /** True in local Docker no-auth mode: no login, every request acts as the local creator */
   authDisabled: boolean
   login: (email: string, password: string) => Promise<void>
-  signup: (email: string, password: string, name: string) => Promise<void>
+  signup: (email: string, password: string, name: string, bio?: string) => Promise<void>
   logout: () => void
   updateProfile: (data: Partial<User>) => Promise<void>
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>
@@ -119,13 +119,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
 
-  const signup = async (email: string, password: string, name: string) => {
+  const signup = async (email: string, password: string, name: string, bio?: string) => {
     const response = await fetch(getApiUrl("/auth/signup"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, name }),
+      body: JSON.stringify({ email, password, name, ...(bio ? { bio } : {}) }),
     })
-    if (!response.ok) throw new Error("Signup failed")
+    if (!response.ok) {
+      // Surface the backend's message (e.g. "Email is already registered") when it is a plain string
+      const data = await response.json().catch(() => null)
+      throw new Error(typeof data?.detail === "string" ? data.detail : "Signup failed")
+    }
     // Backend returns ProfileResponse (201) — no token. Login to get one.
     await login(email, password)
   }
