@@ -161,8 +161,8 @@
    TAILWIND V4 THEME BRIDGE
    ============================================================ */
 @theme inline {
-  --font-sans:  "Geist", "Geist Fallback";
-  --font-mono:  "Geist Mono", "Geist Mono Fallback";
+  --font-sans:  var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono:  var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --color-background:              var(--background);
   --color-foreground:              var(--foreground);

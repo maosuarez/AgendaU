@@ -1,12 +1,14 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Navbar } from "@/components/navbar"
-import { ProtectedRoute } from "@/components/protected-route"
+import { AlertCircle } from "lucide-react"
+import { AppShell, PageLoader } from "@/components/app/app-shell"
+import { PageHeader } from "@/components/app/page-header"
+import { Notice } from "@/components/app/panel"
+import { EmptyState } from "@/components/app/empty-state"
+import { ScheduleCard } from "@/components/app/schedule-card"
 import { ScheduleDisplay, type ScheduleResponse } from "@/components/schedule-display"
-import { Button } from "@/components/ui/button"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
-import { Trash2, CalendarDays } from "lucide-react"
 
 interface SharedScheduleItem {
   id: number
@@ -86,103 +88,64 @@ export default function SharedSchedulesPage() {
 
   if (viewingSchedule) {
     return (
-      <ProtectedRoute>
-        <Navbar />
-        <main className="min-h-screen max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <p className="text-sm text-muted-foreground mb-4">
-            Sent by <span className="font-medium text-foreground">{viewingSchedule.sender_name}</span>
-            {viewingSchedule.message && (
-              <> — &ldquo;{viewingSchedule.message}&rdquo;</>
-            )}
-          </p>
-          <ScheduleDisplay
-            schedules={[viewingSchedule.schedule_data]}
-            onBack={() => setViewingSchedule(null)}
-          />
-        </main>
-      </ProtectedRoute>
+      <AppShell fit>
+        <ScheduleDisplay
+          schedules={[viewingSchedule.schedule_data]}
+          onBack={() => setViewingSchedule(null)}
+          backLabel="Shared"
+          context={<>From {viewingSchedule.sender_name}</>}
+          note={viewingSchedule.message ? <>&ldquo;{viewingSchedule.message}&rdquo;</> : undefined}
+        />
+      </AppShell>
     )
   }
 
   return (
-    <ProtectedRoute>
-      <Navbar />
-      <main className="min-h-screen max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground mb-1">Shared Schedules</h1>
-          <p className="text-muted-foreground">
-            Schedules that other users have sent to you.
-          </p>
+    <AppShell>
+      <PageHeader
+        eyebrow="Inbox"
+        title="Shared"
+        accent="with you."
+        description="Weeks other students sent you."
+      />
+
+      {error && (
+        <Notice>
+          <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {error}
+        </Notice>
+      )}
+
+      {loading && <PageLoader label="Loading schedules…" />}
+
+      {!loading && !error && items.length === 0 && (
+        <EmptyState
+          className="rounded-2xl border border-dashed border-border"
+          title="Nothing shared with you yet"
+          description="When someone shares a schedule with your email, it shows up here."
+        />
+      )}
+
+      {!loading && items.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {items.map((item) => (
+            <ScheduleCard
+              key={item.id}
+              schedule={item.schedule_data}
+              title={`From ${item.sender_name}`}
+              subtitle={`${item.sender_email} · ${formatDate(item.created_at)}`}
+              onOpen={() => setViewingSchedule(item)}
+              onDelete={() => handleDelete(item.id)}
+              deleting={deletingId === item.id}
+              deleteLabel={`Delete schedule shared by ${item.sender_name}`}
+            >
+              {item.message && (
+                <p className="line-clamp-2 text-xs italic text-foreground/80">&ldquo;{item.message}&rdquo;</p>
+              )}
+            </ScheduleCard>
+          ))}
         </div>
-
-        {loading && (
-          <p className="text-sm text-muted-foreground">Loading schedules…</p>
-        )}
-
-        {error && (
-          <div role="alert" className="px-4 py-3 bg-destructive/8 border border-destructive/30 rounded-lg text-destructive text-sm">
-            {error}
-          </div>
-        )}
-
-        {!loading && !error && items.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-            <CalendarDays size={40} className="text-muted-foreground" aria-hidden="true" />
-            <p className="text-muted-foreground text-sm">
-              No one has shared any schedules with you yet.
-            </p>
-          </div>
-        )}
-
-        {!loading && items.length > 0 && (
-          <div className="space-y-3">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-card border border-border rounded-xl"
-              >
-                <div className="space-y-0.5 min-w-0">
-                  <p className="text-sm font-semibold text-foreground truncate">
-                    From: {item.sender_name}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {item.sender_email}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatDate(item.created_at)}
-                  </p>
-                  {item.message && (
-                    <p className="text-xs text-foreground/80 italic mt-1">
-                      &ldquo;{item.message}&rdquo;
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setViewingSchedule(item)}
-                    className="hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-                  >
-                    View schedule
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                    disabled={deletingId === item.id}
-                    onClick={() => handleDelete(item.id)}
-                    aria-label="Delete shared schedule"
-                  >
-                    <Trash2 size={15} />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </main>
-    </ProtectedRoute>
+      )}
+    </AppShell>
   )
 }

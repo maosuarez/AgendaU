@@ -9,9 +9,11 @@ interface MultiSelectProps {
   options: (string | number)[]
   selected: (string | number)[]
   onChange: (selected: (string | number)[]) => void
+  /** Trigger text when nothing is selected. */
+  placeholder?: string
 }
 
-export function MultiSelect({ label, options, selected, onChange }: MultiSelectProps) {
+export function MultiSelect({ label, options, selected, onChange, placeholder = "Select options…" }: MultiSelectProps) {
   const [open, setOpen]     = useState(false)
   const [search, setSearch] = useState("")
   const containerRef        = useRef<HTMLDivElement>(null)
@@ -65,7 +67,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
     <div ref={containerRef} className="relative">
       <label
         htmlFor={triggerId}
-        className="text-sm font-medium text-foreground block mb-1.5"
+        className="mb-1 block text-xs font-medium text-muted-foreground"
       >
         {label}
       </label>
@@ -80,7 +82,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
         aria-expanded={open}
         aria-controls={listboxId}
         className={`
-          w-full px-3 py-2 bg-background border rounded-md text-sm
+          w-full h-9 px-3 bg-card border rounded-md text-sm
           flex justify-between items-center gap-2 text-left
           transition-colors
           ${open
@@ -92,7 +94,7 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
       >
         <span className={selected.length === 0 ? "text-muted-foreground" : "text-foreground"}>
           {selected.length === 0
-            ? "Select options…"
+            ? placeholder
             : `${selected.length} selected`
           }
         </span>
@@ -109,9 +111,9 @@ export function MultiSelect({ label, options, selected, onChange }: MultiSelectP
           {selected.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-1 px-2 py-0.5 bg-secondary text-secondary-foreground rounded text-xs font-medium"
+              className="inline-flex max-w-full items-center gap-1 rounded bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground"
             >
-              {item}
+              <span className="truncate">{item}</span>
               <button
                 type="button"
                 onClick={() => handleSelect(item)}

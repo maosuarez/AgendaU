@@ -11,7 +11,9 @@ import {
   Palette, Type, Layout, Accessibility,
   RotateCcw, Check, Sun, Moon, Monitor,
 } from 'lucide-react'
-import { Navbar } from '@/components/navbar'
+import { AppShell } from '@/components/app/app-shell'
+import { PageHeader } from '@/components/app/page-header'
+import { Panel } from '@/components/app/panel'
 
 export default function SettingsPage() {
   const { settings, updateSettings, resetSettings } = useSettings()
@@ -23,23 +25,39 @@ export default function SettingsPage() {
   }
 
   return (
-    <>
-      <Navbar />
-      <main className="max-w-3xl mx-auto px-4 py-10 space-y-10">
+    <AppShell protect={false}>
+      <PageHeader
+        eyebrow="Preferences"
+        title="Make it"
+        accent="yours."
+        description="Changes apply right away and are kept on this device."
+        actions={
+          <>
+            <Button
+              onClick={resetSettings}
+              variant="outline"
+              className="gap-2"
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              Reset
+            </Button>
+            <Button onClick={handleSave} className="min-w-[140px] gap-2 font-semibold" aria-live="polite">
+              {saved ? <Check size={15} aria-hidden="true" /> : null}
+              {saved ? 'Saved' : 'Save changes'}
+            </Button>
+          </>
+        }
+      />
 
-        {/* Header */}
-        <div className="space-y-1">
-          <h1 className="text-3xl font-bold text-foreground">Settings</h1>
-          <p className="text-muted-foreground">
-            Customize the appearance to fit your needs.
-          </p>
-        </div>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="flex flex-col gap-5">
+      <Panel title="Appearance" bodyClassName="flex flex-col gap-6 p-4 sm:p-5">
 
         {/* ── Theme Mode ── */}
         <section aria-labelledby="theme-heading" className="space-y-4">
           <div className="flex items-center gap-2">
             <Sun size={18} className="text-muted-foreground" aria-hidden="true" />
-            <h2 id="theme-heading" className="text-base font-semibold">Theme Mode</h2>
+            <h3 id="theme-heading" className="text-sm font-semibold">Theme</h3>
           </div>
 
           <div className="flex gap-2 flex-wrap" role="radiogroup" aria-labelledby="theme-heading">
@@ -69,13 +87,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        <div className="border-t border-border" />
-
         {/* ── Color Scheme ── */}
         <section aria-labelledby="color-heading" className="space-y-4">
           <div className="flex items-center gap-2">
             <Palette size={18} className="text-muted-foreground" aria-hidden="true" />
-            <h2 id="color-heading" className="text-base font-semibold">Accent Color</h2>
+            <h3 id="color-heading" className="text-sm font-semibold">Accent color</h3>
           </div>
           <p className="text-sm text-muted-foreground -mt-2">
             Change the color of buttons, links, and interactive elements.
@@ -91,9 +107,9 @@ export default function SettingsPage() {
                   aria-checked={isSelected}
                   onClick={() => updateSettings({ colorScheme: key as ColorScheme })}
                   className={`
-                    relative p-4 rounded-lg border-2 text-left transition-all
+                    relative p-3 rounded-lg border-2 text-left transition-all
                     ${isSelected
-                      ? 'border-primary bg-secondary'
+                      ? 'border-primary bg-primary/10'
                       : 'border-border bg-card hover:border-primary/40'
                     }
                   `}
@@ -123,13 +139,16 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        <div className="border-t border-border" />
+      </Panel>
+      </div>
 
+      <div className="flex flex-col gap-5">
+      <Panel title="Display and accessibility" bodyClassName="flex flex-col gap-6 p-4 sm:p-5">
         {/* ── Typography and Density ── */}
         <section aria-labelledby="display-heading" className="space-y-6">
           <div className="flex items-center gap-2">
             <Type size={18} className="text-muted-foreground" aria-hidden="true" />
-            <h2 id="display-heading" className="text-base font-semibold">Display</h2>
+            <h3 id="display-heading" className="text-sm font-semibold">Text and density</h3>
           </div>
 
           {/* Font size */}
@@ -192,13 +211,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        <div className="border-t border-border" />
-
         {/* ── Accessibility ── */}
         <section aria-labelledby="a11y-heading" className="space-y-4">
           <div className="flex items-center gap-2">
             <Accessibility size={18} className="text-muted-foreground" aria-hidden="true" />
-            <h2 id="a11y-heading" className="text-base font-semibold">Accessibility</h2>
+            <h3 id="a11y-heading" className="text-sm font-semibold">Accessibility</h3>
           </div>
 
           <div className="space-y-2">
@@ -227,7 +244,7 @@ export default function SettingsPage() {
             ] as const).map((item) => (
               <div
                 key={item.key}
-                className="flex items-center justify-between px-4 py-3 rounded-lg border border-border bg-card"
+                className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3"
               >
                 <div className="pr-4">
                   <Label htmlFor={`toggle-${item.key}`} className="text-sm font-medium cursor-pointer">
@@ -246,23 +263,9 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* ── Actions ── */}
-        <div className="flex gap-3 pt-2 border-t border-border">
-          <Button onClick={handleSave} className="gap-2 min-w-[140px] bg-primary hover:bg-primary/90 text-primary-foreground" aria-live="polite">
-            {saved ? <Check size={15} /> : null}
-            {saved ? 'Changes saved' : 'Save changes'}
-          </Button>
-          <Button
-            onClick={resetSettings}
-            variant="outline"
-            className="gap-2 hover:bg-primary/10 hover:text-primary hover:border-primary/40"
-          >
-            <RotateCcw size={15} />
-            Reset
-          </Button>
-        </div>
-
-      </main>
-    </>
+      </Panel>
+      </div>
+      </div>
+    </AppShell>
   )
 }

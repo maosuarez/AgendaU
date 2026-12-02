@@ -21,8 +21,12 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-primary border-r-2 border-accent"></div>
+      <div role="status" aria-label="Loading" className="min-h-screen flex items-center justify-center">
+        <span
+          aria-hidden="true"
+          className="size-8 animate-pulse rounded-lg"
+          style={{ background: "color-mix(in oklab, var(--primary) 30%, var(--card))", borderLeft: "3px solid var(--primary)" }}
+        />
       </div>
     )
   }

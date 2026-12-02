@@ -3,140 +3,159 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
+import type { LucideIcon } from "lucide-react"
+import { Menu, X, LogOut, User, BookOpen, Settings, Users, Share2, Bookmark, CalendarRange, ChevronDown } from "lucide-react"
 import { useAuth } from "@/app/auth-context"
 import { Button } from "@/components/ui/button"
 import { LogoMark } from "@/components/logo"
-import { Menu, X, LogOut, User, BookOpen, Settings, Users, Share2, Bookmark } from "lucide-react"
+import { cn } from "@/lib/utils"
+
+type NavItem = { href: string; label: string; icon: LucideIcon }
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?"
+}
 
 export function Navbar() {
   const { user, logout, authDisabled } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const pathname = usePathname()
 
-  /**
-   * Classes for nav items.
-   * The shadcn ghost/outline variants have `hover:bg-accent hover:text-accent-foreground`
-   * which twMerge resolves correctly when classes are passed afterwards (className prop).
-   * We add explicit hover:text-primary in both states so the color
-   * remains correct regardless of --accent value.
-   */
-  const navCls = (href: string) =>
-    pathname === href
-      ? "gap-1.5 text-sm bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary"
-      : "gap-1.5 text-sm text-foreground/70 hover:bg-primary/10 hover:text-primary"
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
+
+  // Primary destinations. Account things (profile, settings, log out) live in the account menu.
+  const items: NavItem[] = user
+    ? [
+        { href: "/dashboard", label: "Generate", icon: CalendarRange },
+        { href: "/saved-schedules", label: "Saved", icon: Bookmark },
+        { href: "/shared-schedules", label: "Shared", icon: Share2 },
+        ...(user.role === "creator" ? [{ href: "/courses", label: "Courses", icon: BookOpen }] : []),
+        ...(user.role === "creator" && !authDisabled ? [{ href: "/admin/users", label: "Users", icon: Users }] : []),
+      ]
+    : []
+
+  const accountItems: NavItem[] = [
+    { href: "/profile", label: "Profile", icon: User },
+    { href: "/settings", label: "Settings", icon: Settings },
+  ]
+
+  const linkCls = (href: string) =>
+    cn(
+      "inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      isActive(href) ? "bg-primary/10 text-primary" : "text-foreground/70 hover:bg-muted hover:text-foreground",
+    )
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-14">
-
+    <nav aria-label="Main" className="sticky top-0 z-50 border-b border-border bg-background/90 backdrop-blur-sm">
+      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
+        <div className="flex h-14 items-center justify-between gap-4">
           {/* Logo + local mode badge */}
-          <div className="flex items-center">
+          <div className="flex items-center gap-2">
             <Link
               href={user ? "/dashboard" : "/"}
-              className="flex items-center gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+              className="group flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="AgendaU — go to home"
             >
               <LogoMark />
-              <span className="font-semibold text-base text-foreground group-hover:text-primary transition-colors">
-                AgendaU
-              </span>
+              <span className="text-base font-semibold text-foreground transition-colors group-hover:text-primary">AgendaU</span>
             </Link>
-
             {authDisabled && (
               <span
-                className="ml-2 rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground select-none"
+                className="select-none rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
                 title="Authentication is disabled: this instance runs locally as a single user"
               >
-                Local mode
+                local mode
               </span>
             )}
           </div>
 
-          {/* Desktop menu */}
-          <div className="hidden md:flex items-center gap-1">
+          {/* Desktop */}
+          <div className="hidden items-center gap-1 md:flex">
             {user ? (
               <>
-                <span className="text-sm text-muted-foreground px-2 select-none">
-                  Hello, {user.name}
-                </span>
-
-                {user.role === "creator" && (
-                  <Link href="/courses">
-                    <Button variant="ghost" size="sm" className={navCls("/courses")}>
-                      <BookOpen size={15} aria-hidden="true" />
-                      Courses
-                    </Button>
+                {items.map(({ href, label, icon: Icon }) => (
+                  <Link key={href} href={href} className={linkCls(href)} aria-current={isActive(href) ? "page" : undefined}>
+                    <Icon size={15} aria-hidden="true" />
+                    {label}
                   </Link>
-                )}
+                ))}
 
-                {user.role === "creator" && !authDisabled && (
-                  <Link href="/admin/users">
-                    <Button variant="ghost" size="sm" className={navCls("/admin/users")}>
-                      <Users size={15} aria-hidden="true" />
-                      Users
-                    </Button>
-                  </Link>
-                )}
+                <span aria-hidden="true" className="mx-2 h-6 w-px bg-border" />
 
-                <Link href="/saved-schedules">
-                  <Button variant="ghost" size="sm" className={navCls("/saved-schedules")}>
-                    <Bookmark size={15} aria-hidden="true" />
-                    Saved
-                  </Button>
-                </Link>
-
-                <Link href="/shared-schedules">
-                  <Button variant="ghost" size="sm" className={navCls("/shared-schedules")}>
-                    <Share2 size={15} aria-hidden="true" />
-                    Shared
-                  </Button>
-                </Link>
-
-                <Link href="/settings">
-                  <Button variant="ghost" size="sm" className={navCls("/settings")}>
-                    <Settings size={15} aria-hidden="true" />
-                    Settings
-                  </Button>
-                </Link>
-
-                <Link href="/profile">
-                  <Button variant="ghost" size="sm" className={navCls("/profile")}>
-                    <User size={15} aria-hidden="true" />
-                    Profile
-                  </Button>
-                </Link>
-
-                {!authDisabled && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={logout}
-                    className="gap-1.5 text-sm text-destructive hover:text-destructive hover:bg-destructive/10 ml-1"
+                <DropdownMenu.Root modal={false}>
+                  <DropdownMenu.Trigger
+                    className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card pl-1 pr-2.5 text-sm text-foreground transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-primary/60"
+                    aria-label={`Account menu for ${user.name}`}
                   >
-                    <LogOut size={15} aria-hidden="true" />
-                    Log Out
-                  </Button>
-                )}
+                    <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-full bg-primary/15 font-mono text-[11px] font-semibold text-primary">
+                      {initials(user.name)}
+                    </span>
+                    <span className="hidden max-w-[10rem] truncate font-medium lg:inline">{user.name}</span>
+                    <ChevronDown size={14} aria-hidden="true" className="text-muted-foreground" />
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content
+                      align="end"
+                      sideOffset={8}
+                      className="z-[60] min-w-52 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+                    >
+                      <div className="px-2.5 pb-2 pt-1.5">
+                        <p className="truncate text-sm font-semibold">{user.name}</p>
+                        <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{user.role}</p>
+                      </div>
+                      <DropdownMenu.Separator className="my-1 h-px bg-border" />
+                      {accountItems.map(({ href, label, icon: Icon }) => (
+                        <DropdownMenu.Item key={href} asChild>
+                          <Link
+                            href={href}
+                            className={cn(
+                              "flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-muted",
+                              isActive(href) && "text-primary",
+                            )}
+                          >
+                            <Icon size={15} aria-hidden="true" />
+                            {label}
+                          </Link>
+                        </DropdownMenu.Item>
+                      ))}
+                      {!authDisabled && (
+                        <>
+                          <DropdownMenu.Separator className="my-1 h-px bg-border" />
+                          <DropdownMenu.Item
+                            onSelect={logout}
+                            className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm text-destructive outline-none data-[highlighted]:bg-destructive/10"
+                          >
+                            <LogOut size={15} aria-hidden="true" />
+                            Log out
+                          </DropdownMenu.Item>
+                        </>
+                      )}
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
               </>
             ) : (
               <>
                 <Link href="/login">
-                  <Button variant="ghost" size="sm">Log In</Button>
+                  <Button variant="ghost" size="sm">Log in</Button>
                 </Link>
                 <Link href="/signup">
-                  <Button size="sm" className="ml-1">Sign Up</Button>
+                  <Button size="sm" className="ml-1">Sign up</Button>
                 </Link>
               </>
             )}
           </div>
 
-          {/* Mobile menu button */}
+          {/* Mobile toggle */}
           <button
             onClick={() => setMenuOpen(!menuOpen)}
-            className="md:hidden p-2 rounded-md text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex size-10 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
+            aria-controls="mobile-nav"
           >
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -144,76 +163,47 @@ export function Navbar() {
 
         {/* Mobile menu */}
         {menuOpen && (
-          <div
-            className="md:hidden pb-3 border-t border-border pt-3 space-y-1"
-            role="menu"
-          >
+          <div id="mobile-nav" className="flex flex-col gap-1 border-t border-border py-3 md:hidden">
             {user ? (
               <>
-                <p className="px-3 py-1 text-sm text-muted-foreground">Hello, {user.name}</p>
-
-                {user.role === "creator" && (
-                  <Link href="/courses" onClick={() => setMenuOpen(false)}>
-                    <Button variant="ghost" className={`w-full justify-start ${navCls("/courses")}`} role="menuitem">
-                      <BookOpen size={15} /> Courses
-                    </Button>
-                  </Link>
-                )}
-
-                {user.role === "creator" && !authDisabled && (
-                  <Link href="/admin/users" onClick={() => setMenuOpen(false)}>
-                    <Button variant="ghost" className={`w-full justify-start ${navCls("/admin/users")}`} role="menuitem">
-                      <Users size={15} /> Users
-                    </Button>
-                  </Link>
-                )}
-
-                <Link href="/saved-schedules" onClick={() => setMenuOpen(false)}>
-                  <Button variant="ghost" className={`w-full justify-start ${navCls("/saved-schedules")}`} role="menuitem">
-                    <Bookmark size={15} /> Saved
-                  </Button>
-                </Link>
-
-                <Link href="/shared-schedules" onClick={() => setMenuOpen(false)}>
-                  <Button variant="ghost" className={`w-full justify-start ${navCls("/shared-schedules")}`} role="menuitem">
-                    <Share2 size={15} /> Shared
-                  </Button>
-                </Link>
-
-                <Link href="/settings" onClick={() => setMenuOpen(false)}>
-                  <Button variant="ghost" className={`w-full justify-start ${navCls("/settings")}`} role="menuitem">
-                    <Settings size={15} /> Settings
-                  </Button>
-                </Link>
-
-                <Link href="/profile" onClick={() => setMenuOpen(false)}>
-                  <Button variant="ghost" className={`w-full justify-start ${navCls("/profile")}`} role="menuitem">
-                    <User size={15} /> Profile
-                  </Button>
-                </Link>
-
-                {!authDisabled && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => { logout(); setMenuOpen(false) }}
-                    className="w-full justify-start gap-2 text-sm text-destructive hover:text-destructive hover:bg-destructive/10"
-                    role="menuitem"
+                <div className="flex items-center gap-2.5 px-3 pb-2">
+                  <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-primary/15 font-mono text-xs font-semibold text-primary">
+                    {initials(user.name)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{user.name}</p>
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{user.role}</p>
+                  </div>
+                </div>
+                {[...items, ...accountItems].map(({ href, label, icon: Icon }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setMenuOpen(false)}
+                    className={cn(linkCls(href), "h-11 w-full justify-start")}
+                    aria-current={isActive(href) ? "page" : undefined}
                   >
-                    <LogOut size={15} /> Log Out
-                  </Button>
+                    <Icon size={16} aria-hidden="true" />
+                    {label}
+                  </Link>
+                ))}
+                {!authDisabled && (
+                  <button
+                    onClick={() => { logout(); setMenuOpen(false) }}
+                    className="mt-1 flex h-11 items-center gap-1.5 rounded-md border-t border-border px-3 text-sm font-medium text-destructive hover:bg-destructive/10"
+                  >
+                    <LogOut size={16} aria-hidden="true" />
+                    Log out
+                  </button>
                 )}
               </>
             ) : (
               <>
                 <Link href="/login" onClick={() => setMenuOpen(false)}>
-                  <Button variant="ghost" className="w-full justify-start text-sm" role="menuitem">
-                    Log In
-                  </Button>
+                  <Button variant="ghost" className="w-full justify-start">Log in</Button>
                 </Link>
                 <Link href="/signup" onClick={() => setMenuOpen(false)}>
-                  <Button className="w-full text-sm" role="menuitem">
-                    Sign Up
-                  </Button>
+                  <Button className="w-full">Sign up</Button>
                 </Link>
               </>
             )}

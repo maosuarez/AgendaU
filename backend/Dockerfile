@@ -2,42 +2,17 @@ FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1
 
-# ============================
-# DEFINICIÓN DE ARGUMENTOS
-# ============================
-ARG ENV
-ARG DB_ENGINE
-ARG SQLITE_PATH
-ARG SQLALCHEMY_TEST_URL
-ARG SECRET_KEY
-ARG ALGORITHM
-ARG ACCESS_TOKEN_EXPIRE_MINUTES
-
-# ============================
-# CONVERSIÓN A VARIABLES DE ENTORNO
-# ============================
-ENV ENV=${ENV}
-ENV DB_ENGINE=${DB_ENGINE}
-
-ENV SQLITE_PATH=${SQLITE_PATH}
-ENV SQLALCHEMY_TEST_URL=${SQLALCHEMY_TEST_URL}
-
-ENV SECRET_KEY=${SECRET_KEY}
-ENV ALGORITHM=${ALGORITHM}
-ENV ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
-
-# ============================
+# Runtime configuration (ENV, DB_ENGINE, DATABASE_URL, SECRET_KEY, ...) is NOT
+# baked into the image: it is passed at run time (docker-compose.yml
+# `environment:`), so secrets never end up in image layers and the code's own
+# defaults apply when a variable is unset.
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
-
 # Dependencies are managed with uv (pyproject.toml + uv.lock). The pinned uv
 # binary is copied from its official image; --frozen fails the build if
-# uv.lock is out of date, and --no-dev skips the test tooling.
+# uv.lock is out of date, and --no-dev skips the test tooling. Every locked
+# dependency ships a prebuilt manylinux wheel, so no C toolchain is needed.
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
