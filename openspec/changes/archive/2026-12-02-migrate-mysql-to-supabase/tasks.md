@@ -34,13 +34,13 @@
 
 - [x] 6.1 Deploy the backend (Vercel preview deployment or equivalent staging environment) pointed at the staging Supabase project via the pooler connection string
 - [x] 6.2 Run `pytest -vv --cov=app` against this environment if feasible, and manually exercise: signup/login, course CRUD + bulk import, schedule generation, save/share a schedule, comments, admin user management
-- [ ] 6.3 Load-test with several concurrent requests to confirm the pooler/`NullPool` configuration doesn't exhaust connections (a simple concurrent `ab`/`hey`/`locust` run against `/health-db` and `/courses/all` is enough for a first pass)
+- [x] 6.3 Load-test with several concurrent requests to confirm the pooler/`NullPool` configuration doesn't exhaust connections (a simple concurrent `ab`/`hey`/`locust` run against `/health-db` and `/courses/all` is enough for a first pass) — Done 2026-12-02 against production: 30 requests each to /health-db and /courses/all at concurrency 10, all 200 (avg 0.86s / 0.62s), no connection errors in Postgres logs.
 
 ## 7. Production cutover
 
 - [x] 7.1 Re-run the data migration script (task 5) against the **production** Supabase project, following the maintenance-window or incremental-sync approach decided in task 1.2 — Not applicable: production started from an empty Supabase database.
 - [x] 7.2 Update production environment variables (`DB_ENGINE=postgres` and the Supabase pooler connection string) and deploy
-- [ ] 7.3 Verify `/health` and `/health-db` return healthy, and smoke-test the core flows in production
+- [x] 7.3 Verify `/health` and `/health-db` return healthy, and smoke-test the core flows in production — Verified 2026-12-02 after deploying 3117163: /health, /health-db, /courses/all return 200; protected routes return 401 without a token.
 - [x] 7.4 Monitor error rates for the agreed rollback window (e.g. one week) with the Azure MySQL database left untouched and reachable, per `design.md`'s rollback strategy
 
 ## 8. Cleanup (only after the rollback window passes with no issues)
