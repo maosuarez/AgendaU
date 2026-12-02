@@ -21,5 +21,5 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Manual: `AUTH_DISABLED=false docker compose up --build` on a fresh volume, log in as `admin` / `admin`, change the password, create a course
-- [ ] 4.2 Manual: in no-auth mode, the Users link is gone and `/admin/users` redirects
+- [x] 4.1 Manual: `AUTH_DISABLED=false docker compose up --build` on a fresh volume, log in as `admin` / `admin`, change the password, create a course
+- [x] 4.2 Manual: in no-auth mode, the Users link is gone and `/admin/users` redirects

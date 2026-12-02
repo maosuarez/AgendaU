@@ -16,4 +16,4 @@
 
 - [x] 3.1 `npm run lint` and `npx tsc --noEmit` pass in `frontend/`.
 - [x] 3.2 `npm run build` succeeds.
-- [ ] 3.3 Manual check with `AUTH_DISABLED=false docker compose up --build`: walk the wizard (weak password shows "Clash", skip shows "Free"), sign up with an existing email (returns to step 2), log in; repeat in dark and high-contrast themes.
+- [x] 3.3 Manual check with `AUTH_DISABLED=false docker compose up --build`: walk the wizard (weak password shows "Clash", skip shows "Free"), sign up with an existing email (returns to step 2), log in; repeat in dark and high-contrast themes.
