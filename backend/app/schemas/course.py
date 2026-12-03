@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, model_validator
-from typing import List, Optional, NamedTuple, Annotated
+from typing import List, Optional, Annotated
 
 from app.schemas.course_schedule import CourseScheduleCreate
 
@@ -47,28 +47,6 @@ class CourseUpdate(BaseModel):
 
         return self
 
-
-class CourseRowSubject(NamedTuple):
-    code: int
-    teacher_id: int
-    teacher_name: str
-
-class FreeTime(BaseModel):
-    day: str
-    hour: int
-
-class FilteredCourses(BaseModel):
-    subject: List[str]
-    teacher_name: Optional[List[str]]
-    code: Optional[List[int]]
-    free_time: Optional[List[FreeTime]]
-
-class ConfigDict(CourseBase):
-    id: int
-    teacher_id: int
-    
-    class ConfigDict:
-        orm_mode = True
 
 class SubjectOption(BaseModel):
     """Subject option for selector"""

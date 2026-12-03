@@ -11,6 +11,7 @@ from app.auth import (
     auth_disabled,
     seed_default_admin,
 )
+from app.config import get_env
 from app.database import Base, engine, SessionLocal
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import get_db
@@ -19,15 +20,18 @@ from sqlalchemy.orm import Session
 # Import all models so SQLAlchemy registers them
 import app.models  # noqa: F401
 
+# Fail closed: ENV must be set explicitly (no implicit "local" default).
+ENV = get_env()
+
 # Fail closed: no-auth mode must never start outside a local environment or on Supabase.
 assert_auth_mode_is_safe(
-    os.getenv("ENV", "local").lower(),
+    ENV,
     auth_disabled(),
     os.getenv("DATABASE_URL", ""),
 )
 # Fail closed: login cannot run with a missing (or, off-local, public) signing key.
 assert_secret_key_is_safe(
-    os.getenv("ENV", "local").lower(),
+    ENV,
     auth_disabled(),
     os.getenv("SECRET_KEY"),
 )
@@ -40,12 +44,11 @@ if auth_disabled():
 # Note: in Docker, create_all runs in entrypoint.sh (once, before workers start)
 # to avoid race conditions with --workers > 1. Without Docker it runs here for
 # ENV=local/test.
-ENV_MODE = os.getenv("ENV", "local").lower()
-if ENV_MODE in ("local", "test"):
+if ENV in ("local", "test"):
     Base.metadata.create_all(bind=engine)
 
 # Local auth mode: seed admin / admin on an empty database (no-op elsewhere).
-if ENV_MODE == "local":
+if ENV == "local":
     with SessionLocal() as _db:
         if seed_default_admin(_db):
             logging.getLogger("app").warning(
@@ -62,8 +65,6 @@ app = FastAPI(
 # ---------------------------------------------------------
 # Dynamic CORS based on environment
 # ---------------------------------------------------------
-
-ENV = os.getenv("ENV", "local").lower()
 
 if ENV == "local":
     allow_origins = ["http://localhost:3000", "*"]
@@ -122,7 +123,7 @@ async def health_check():
 
 @app.get("/debug/routes-markdown")
 def list_routes_markdown():
-    if os.getenv("ENV") != "local":
+    if get_env() != "local":
         return {"content": "Unauthorized in non-local environment"}
     markdown = "# Available endpoints\n\n"
     for route in app.routes:

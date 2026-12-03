@@ -33,7 +33,7 @@ docker compose up --build
 - Next.js frontend on port 3000. It proxies `/backend/*` to the backend over the internal Docker network (`BACKEND_INTERNAL_URL`), so there is no CORS and no published backend port.
 - FastAPI backend (internal port 8000) with `DB_ENGINE=postgres` and `DATABASE_URL=postgresql://agendau@db:5432/agendau`.
 - Postgres 17 container. Data persists in the `pg_data` volume. The port is never published to the host.
-- No-auth mode (`AUTH_DISABLED=true`): the dashboard opens with no login, every request acts as the auto-provisioned creator `local@agendau.local`, the navbar shows a "Local mode" badge, and password change / account deletion are refused with `400`. Use it on a personal machine only.
+- No-auth mode (`AUTH_DISABLED=true`): the dashboard opens with no login, every request acts as the auto-provisioned creator `local@agendau.local`, the navbar shows a "Local mode" badge, and password change / account deletion are refused with `400`. Use it on a personal machine only. The port is published on `127.0.0.1`; `FRONTEND_BIND=0.0.0.0` is allowed for personal use on a trusted network, but then everyone who reaches the port acts as the creator.
 
 With `AUTH_DISABLED=false` (and `ENV=local`), an empty database is seeded with a default admin: username **`admin`**, password **`admin`** (stored as `admin@agendau.local`, role `creator`). The first login with that password locks the account to a forced "Set your own password" screen until it is changed. The new password must contain an uppercase letter and a digit, so the default can never be set again. The seed never runs outside `ENV=local`.
 
@@ -47,6 +47,8 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 # Stop; add -v only if you also want to delete the local database (pg_data volume)
 docker compose down
 ```
+
+**`ENV` is required**: the backend refuses to start when `ENV` is unset or not one of `local`, `production`, `test`. There is no code default, so forgetting it on a server fails loudly instead of switching on the local admin seed, wildcard CORS and placeholder signing keys. Compose supplies `ENV=local`.
 
 **Safety guard**: the backend refuses to start when `AUTH_DISABLED=true` and either `ENV` is not `local` or `DATABASE_URL` contains `supabase.co` / `supabase.com`. Forgetting to unset the flag on a hosted deployment makes the deploy fail instead of exposing an open admin API. The guard cannot detect a self-hosted server that sets `ENV=local`, so never use `AUTH_DISABLED` outside a personal machine.
 
@@ -134,7 +136,7 @@ The app is deployed on Vercel (frontend and backend as two services, see `vercel
 
 | Variable | Value |
 |---|---|
-| `ENV` | `production` |
+| `ENV` | `production` (required: the backend does not start without a valid `ENV`) |
 | `DB_ENGINE` | `postgres` |
 | `DATABASE_URL` | Supabase **transaction pooler** connection string, port **6543** (`postgresql://postgres.<project-ref>:<password>@<pooler-host>:6543/postgres`) |
 | `SECRET_KEY` | Long random secret used to sign JWTs. The backend refuses to start without one, or with a public placeholder such as `local-dev-not-secret` |
@@ -270,10 +272,11 @@ docker compose logs db
 ### Before Deploying to Production
 
 - [ ] Vercel environment variables set exactly as in the table above
+- [ ] `ENV=production` is set (exact value; the backend refuses to start otherwise)
 - [ ] `AUTH_DISABLED` is NOT set
 - [ ] Strong `SECRET_KEY` (32+ random characters)
 - [ ] `DATABASE_URL` uses the pooler (port 6543)
-- [ ] New migrations applied: `uv run alembic upgrade head` (production is already baselined at `fbdfc6041a6d`)
+- [ ] New migrations applied: `backend/scripts/migrate_prod.sh` (production is already baselined at `fbdfc6041a6d`; `3c1e9a7d2b4f` adds `auth_attempts`, required by login/signup rate limiting)
 - [ ] Correct CORS origin (`FRONTEND_URL`)
 - [ ] Tests pass: `uv run pytest -vv --cov=app`
 - [ ] Frontend lint and build pass: `npm run lint && npm run build`

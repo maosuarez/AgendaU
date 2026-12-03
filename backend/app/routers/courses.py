@@ -394,6 +394,9 @@ def _build_course(db: Session, data: CourseCreate) -> Course:
     return course
 
 
+BULK_UNEXPECTED_ROW_ERROR = "Unexpected error while importing this row."
+
+
 @router.post("/bulk")
 def bulk_create_courses(
     items: List[CourseCreate],
@@ -424,9 +427,15 @@ def bulk_create_courses(
         except HTTPException as e:
             sp.rollback()
             errors.append({"index": idx, "code": getattr(data, "code", None), "detail": e.detail})
-        except Exception as e:
+        except Exception:
             sp.rollback()
-            errors.append({"index": idx, "code": getattr(data, "code", None), "detail": str(e)})
+            # Never return exception text (driver/SQL details); log it server-side.
+            logger.exception("Unexpected error importing bulk row %s", idx)
+            errors.append({
+                "index": idx,
+                "code": getattr(data, "code", None),
+                "detail": BULK_UNEXPECTED_ROW_ERROR,
+            })
 
     db.commit()
     return {

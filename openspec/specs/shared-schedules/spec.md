@@ -13,7 +13,7 @@ The system SHALL require `get_current_user` for every `/shared-schedules` endpoi
 - **THEN** the response is `401 Unauthorized`
 
 ### Requirement: Share a Schedule to a Recipient Identified by Email
-The system SHALL expose `POST /shared-schedules`, accepting `recipient_email`, `schedule_data` (JSON object), and optional `message`. The recipient SHALL be looked up by exact email match among existing profiles; a `SharedSchedule` row is created with `sender_id` = current user, `recipient_id` = recipient. Response is `201 Created` with sender_name, sender_email, schedule_data, message, created_at.
+The system SHALL expose `POST /shared-schedules`, accepting `recipient_email`, `schedule_data` (JSON object, at most 64 KiB when serialized as compact JSON), and optional `message`. The recipient SHALL be looked up by exact email match among existing profiles; a `SharedSchedule` row is created with `sender_id` = current user, `recipient_id` = recipient. Response is `201 Created` with sender_name, sender_email, schedule_data, message, created_at.
 
 #### Scenario: Recipient email not registered
 - **WHEN** `recipient_email` does not match any profile
@@ -26,6 +26,10 @@ The system SHALL expose `POST /shared-schedules`, accepting `recipient_email`, `
 #### Scenario: Valid share
 - **WHEN** `recipient_email` matches a different, existing profile
 - **THEN** a `SharedSchedule` row is created and `201 Created` is returned with the sender's name/email attached
+
+#### Scenario: Oversized schedule data
+- **WHEN** `schedule_data` is larger than 64 KiB once serialized
+- **THEN** the request fails validation (422) and no share is created
 
 ### Requirement: Recipient Can List Schedules Shared With Them
 The system SHALL expose `GET /shared-schedules/received`, returning all `SharedSchedule` rows where `recipient_id` equals the authenticated user's id, ordered by `created_at` descending, each including the sender's name and email.

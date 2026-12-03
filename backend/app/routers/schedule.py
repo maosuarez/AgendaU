@@ -8,6 +8,8 @@ import numpy as np
 
 logger = logging.getLogger("app")
 
+from app.auth import get_current_user
+from app.models.profile import Profile
 from app.schemas.schedule import SubjectPreference, FilteredCourses, CourseInfo, CourseScheduleInfo, ScheduleResponse
 
 # Utilities
@@ -291,9 +293,13 @@ async def generate_schedules(
         description="Number of random schedules to return. Range: 1-50.",
     ),
     db: Session = Depends(get_db),
+    current_user: Profile = Depends(get_current_user),
 ):
     """
     Generates up to `count` **randomized** combinations of valid schedules.
+
+    **Requires authentication** (resolves to the local creator in no-auth mode).
+    Input is bounded: at most 12 subjects, 50 professors and 50 codes per subject.
 
     Each call can return different results thanks to internal course shuffling.
     Useful for exploring different options without generating all possible

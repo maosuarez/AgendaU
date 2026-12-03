@@ -20,17 +20,6 @@ The system SHALL accept `POST /auth/signup` with `name` (1-100 chars, no single 
 - **WHEN** the password lacks an uppercase letter or a digit, or is shorter than 6 characters
 - **THEN** the request fails validation before reaching the database (422)
 
-### Requirement: First Registered User Becomes Creator
-The system SHALL assign the `creator` role automatically to the very first profile ever created (when the profiles table is empty at signup time); every subsequent signup SHALL receive `viewer`. No signup request can request a role directly.
-
-#### Scenario: Bootstrap admin
-- **WHEN** the profiles table is empty and a user signs up
-- **THEN** the new profile is created with role `creator`
-
-#### Scenario: Later signups default to viewer
-- **WHEN** at least one profile already exists and a new user signs up
-- **THEN** the new profile is created with role `viewer`, regardless of any `role` value sent in the request body
-
 ### Requirement: Login Issues a JWT Bearer Token
 The system SHALL accept `POST /auth/login` as an OAuth2 password form (`username`=email, `password`), verify the bcrypt-hashed password, and return a JWT access token (`{"access_token", "token_type": "bearer"}`) with a `sub` (email) and `user_id` claim, expiring after `ACCESS_TOKEN_EXPIRE_MINUTES` (default 30). A failed login SHALL NOT reveal whether the email is registered: an unknown email and a wrong password SHALL return the same status and message, and an unknown email SHALL still perform a bcrypt verification so response timing is comparable.
 
@@ -258,3 +247,29 @@ The password SHALL be read from the `AGENDAU_PASSWORD` environment variable when
 #### Scenario: Reset a forgotten password
 - **WHEN** an operator runs `reset-password --email owner@example.com` with a valid new password
 - **THEN** that profile can log in with the new password and not with the old one
+
+### Requirement: Signup Always Creates a Viewer
+The system SHALL assign the `viewer` role to every profile created through `POST /auth/signup`, including when the profiles table is empty. No signup request can request a role directly. Creators SHALL only come from the operator CLI, the default local admin seed, the no-auth local profile, or a creator changing another user's role.
+
+#### Scenario: Signup on an empty database
+- **WHEN** the profiles table is empty and a user signs up
+- **THEN** the new profile is created with role `viewer`
+
+#### Scenario: Role in the request body is ignored
+- **WHEN** a user signs up sending `"role": "creator"`
+- **THEN** the new profile is created with role `viewer`
+
+### Requirement: Startup Requires an Explicit Environment
+The system SHALL refuse to start, raising an error at application startup, when the `ENV` environment variable is unset, blank, or not one of `local`, `production` or `test` (compared case-insensitively after trimming). There SHALL be no implicit default for `ENV`.
+
+#### Scenario: ENV unset
+- **WHEN** the backend starts without `ENV`
+- **THEN** startup fails with an error naming the accepted values
+
+#### Scenario: Unknown value
+- **WHEN** the backend starts with `ENV=prod`
+- **THEN** startup fails with an error naming the accepted values
+
+#### Scenario: Accepted value
+- **WHEN** the backend starts with `ENV=production`, login enabled and a strong `SECRET_KEY`
+- **THEN** startup succeeds

@@ -749,3 +749,51 @@ def test_valid_5_digit_code():
     resp = client.post("/courses", json=payload)
     assert resp.status_code == 200
     assert resp.json()["course"]["code"] == 10001
+
+
+# ============================================================
+# Bulk import: unexpected row errors expose no internals
+# ============================================================
+
+def test_bulk_unexpected_row_error_is_generic(monkeypatch):
+    from app.routers import courses as courses_router
+
+    real_build = courses_router._build_course
+    secret = "psycopg.OperationalError: host=db.internal user=postgres"
+
+    def flaky_build(db, data):
+        if data.code == 88802:
+            raise RuntimeError(secret)
+        return real_build(db, data)
+
+    monkeypatch.setattr(courses_router, "_build_course", flaky_build)
+    rows = [
+        {"subject": "Bulk A", "code": 88801, "teacher_name": "Bulk Teacher A",
+         "schedules": [{"day": "Monday", "start_time": "07:00", "end_time": "09:00"}]},
+        {"subject": "Bulk B", "code": 88802, "teacher_name": "Bulk Teacher B",
+         "schedules": [{"day": "Tuesday", "start_time": "07:00", "end_time": "09:00"}]},
+        {"subject": "Bulk C", "code": 88803, "teacher_name": "Bulk Teacher C",
+         "schedules": [{"day": "Wednesday", "start_time": "07:00", "end_time": "09:00"}]},
+    ]
+    resp = client.post("/courses/bulk", json=rows)
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["created_count"] == 2
+    assert body["errors"] == [
+        {"index": 1, "code": 88802, "detail": "Unexpected error while importing this row."}
+    ]
+    assert secret not in resp.text
+    assert "OperationalError" not in resp.text
+
+
+def test_bulk_validation_error_keeps_its_message():
+    row = {"subject": "Bulk Dup", "code": 88811, "teacher_name": "Bulk Teacher D",
+           "schedules": [{"day": "Thursday", "start_time": "07:00", "end_time": "09:00"}]}
+    resp = client.post("/courses/bulk", json=[row, dict(row, teacher_name="Bulk Teacher E")])
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["created_count"] == 1
+    assert body["errors"][0]["index"] == 1
+    assert body["errors"][0]["detail"] != "Unexpected error while importing this row."
