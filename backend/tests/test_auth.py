@@ -1,5 +1,20 @@
 import pytest
-from tests.test_database import client
+from tests.test_database import client, TestingSessionLocal
+
+from app.models.profile import Profile, UserRole
+
+
+def login_as_creator(email="test@example.com", password="Password123!"):
+    """Signup always creates a viewer, so tests promote their creator in the DB."""
+    client.post("/auth/signup", json={"name": "Test User", "email": email, "password": password})
+    with TestingSessionLocal() as db:
+        db.query(Profile).filter(Profile.email == email).update({"role": UserRole.creator})
+        db.commit()
+    return client.post("/auth/login", data={
+        "grant_type": "password",
+        "username": email,
+        "password": password,
+    })
 
 @pytest.fixture
 def test_user_data():
@@ -143,8 +158,8 @@ def test_signup_role_field_ignored():
     })
     # El registro debe ser exitoso aunque se mande un role cualquiera
     assert response.status_code == 201
-    # El rol asignado es válido (creator si es el primero, viewer si no)
-    assert response.json()["role"] in ("creator", "viewer")
+    # Signup always creates a viewer, whatever the body says
+    assert response.json()["role"] == "viewer"
 
 # -------------------------
 # Tests de Login
@@ -374,10 +389,7 @@ def test_delete_profile_without_token():
 # Tests de roles
 # -------------------------
 def test_signup_default_role_viewer():
-    """
-    Usuarios registrados después del primero reciben rol viewer.
-    (el primer usuario del test DB es test@example.com, creado por test_signup_success)
-    """
+    """Signup always assigns the viewer role."""
     response = client.post("/auth/signup", json={
         "name": "Default User",
         "email": "default@example.com",
@@ -390,12 +402,7 @@ def test_signup_default_role_viewer():
 
 def test_assign_role_as_creator():
     """Un creator puede asignar el rol creator a un viewer."""
-    # test@example.com fue el primer usuario registrado en los tests → creator
-    login = client.post("/auth/login", data={
-        "grant_type": "password",
-        "username": "test@example.com",
-        "password": "Password123!",
-    })
+    login = login_as_creator()
     assert login.status_code == 200, f"Login falló: {login.json()}"
     creator_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
@@ -445,11 +452,7 @@ def test_assign_role_viewer_cannot_assign():
 
 def test_assign_role_self_change_forbidden():
     """Un creator no puede cambiar su propio rol."""
-    login = client.post("/auth/login", data={
-        "grant_type": "password",
-        "username": "test@example.com",
-        "password": "Password123!",
-    })
+    login = login_as_creator()
     creator_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     creator_id = client.get("/auth/profile", headers=creator_headers).json()["id"]
 
@@ -463,11 +466,7 @@ def test_assign_role_self_change_forbidden():
 
 def test_assign_role_nonexistent_user():
     """Intentar asignar rol a usuario inexistente → 404."""
-    login = client.post("/auth/login", data={
-        "grant_type": "password",
-        "username": "test@example.com",
-        "password": "Password123!",
-    })
+    login = login_as_creator()
     creator_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
     response = client.patch(
@@ -490,3 +489,37 @@ def test_login_unknown_email_runs_password_check(monkeypatch):
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid credentials"
     assert calls == ["Whatever1"]
+
+
+def test_signup_on_empty_database_creates_viewer():
+    """The first signup on an empty database no longer becomes creator."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.database import Base, get_db
+    from app.main import app
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+    EmptySession = sessionmaker(bind=engine)
+
+    def empty_get_db():
+        db = EmptySession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    previous = app.dependency_overrides[get_db]
+    app.dependency_overrides[get_db] = empty_get_db
+    try:
+        response = client.post("/auth/signup", json={
+            "name": "First Ever",
+            "email": "first.ever@example.com",
+            "password": "Password123",
+        })
+    finally:
+        app.dependency_overrides[get_db] = previous
+
+    assert response.status_code == 201
+    assert response.json()["role"] == "viewer"

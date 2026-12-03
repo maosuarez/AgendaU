@@ -1,11 +1,12 @@
 import logging
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from datetime import timedelta
 from app.database import get_db
+from app import rate_limit
 from app.models.profile import Profile, UserRole, burn_password_check
 from app.models.shared_schedule import SharedSchedule
 
@@ -54,7 +55,7 @@ NOT_AVAILABLE_WITHOUT_AUTH = "Not available when authentication is disabled"
 # Signup
 # -------------------------
 @router.post("/signup", response_model=ProfileResponse, status_code=status.HTTP_201_CREATED)
-def signup(user_data: ProfileCreate, db: Session = Depends(get_db)):
+def signup(user_data: ProfileCreate, request: Request, db: Session = Depends(get_db)):
     """
     Registers a new user.
 
@@ -63,11 +64,16 @@ def signup(user_data: ProfileCreate, db: Session = Depends(get_db)):
     - **password**: Password (minimum 6 characters, must contain uppercase letter and digit)
     - **bio**: Optional biography (maximum 255 characters)
 
-    The role is **not** accepted during signup:
-    - The **first** registered user automatically receives the `creator` role.
-    - Subsequent users receive `viewer`.
-    - A `creator` can change other users' roles via `PATCH /auth/users/{id}/role`.
+    The role is **not** accepted during signup: every new account is a `viewer`.
+    The first creator comes from `python -m app.cli create-admin` (or the local
+    admin seed); a `creator` can change roles via `PATCH /auth/users/{id}/role`.
     """
+    # Rate limit per client IP, before touching profiles. Every attempt that
+    # passes the check counts, successful or not.
+    ip = rate_limit.client_ip(request)
+    rate_limit.enforce(db, (rate_limit.SIGNUP_IP, ip))
+    rate_limit.record(db, (rate_limit.SIGNUP_IP, ip))
+
     try:
         # Check if email already exists
         existing_user = db.query(Profile).filter(Profile.email == user_data.email).first()
@@ -77,10 +83,9 @@ def signup(user_data: ProfileCreate, db: Session = Depends(get_db)):
                 detail="Email is already registered"
             )
 
-        # The first registered user becomes creator (admin bootstrap).
-        # All others start as viewer.
-        is_first_user = db.query(Profile).count() == 0
-        assigned_role = UserRole.creator if is_first_user else UserRole.viewer
+        # Signup always creates a viewer. Creators come from the operator CLI
+        # (create-admin), the local admin seed, no-auth mode, or a role change.
+        assigned_role = UserRole.viewer
 
         new_user = Profile(
             name=user_data.name,
@@ -108,13 +113,25 @@ def signup(user_data: ProfileCreate, db: Session = Depends(get_db)):
 # Login
 # -------------------------
 @router.post("/login", response_model=Token)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(
+    request: Request,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
     """
     Logs in and returns a JWT token.
     
     - **email**: User email
     - **password**: Password
     """
+    # Rate limit failed logins per account and per client IP, before any
+    # password check. Same 429 whether or not the account exists.
+    attempt_keys = (
+        (rate_limit.LOGIN_USER, rate_limit.normalize_username(form_data.username)),
+        (rate_limit.LOGIN_IP, rate_limit.client_ip(request)),
+    )
+    rate_limit.enforce(db, *attempt_keys)
+
     try:
         # Find user by email
         username = form_data.username
@@ -129,6 +146,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             burn_password_check(form_data.password)
         # One message for both cases: never reveal whether the email exists
         if user is None or not user.check_password(form_data.password):
+            rate_limit.record(db, *attempt_keys)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid credentials",

@@ -2,10 +2,12 @@ from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.schedule_data import ScheduleData
+
 
 class ShareScheduleRequest(BaseModel):
     recipient_email: str
-    schedule_data: dict  # The serialized ScheduleResponse object
+    schedule_data: ScheduleData  # The serialized ScheduleResponse object (max 64 KiB)
     message: Optional[str] = None
 
 

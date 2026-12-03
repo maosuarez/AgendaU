@@ -90,11 +90,13 @@ Dependencies are managed with [uv](https://docs.astral.sh/uv/): `backend/pyproje
 - `DB_ENGINE=postgres` → PostgreSQL via psycopg3 using `DATABASE_URL` (Supabase pooler in production, the Compose `db` service locally), `NullPool`
 - any other value → startup error
 
-**Default**: `DB_ENGINE` defaults to `sqlite`, so a bare `uvicorn app.main:app` works with no configuration.
+**Default**: `DB_ENGINE` defaults to `sqlite`. `ENV` has **no** default: the backend refuses to start unless it is `local`, `production` or `test` (`app/config.py::get_env`), so a local run needs `ENV=local uv run uvicorn app.main:app` (plus `SECRET_KEY` when login is on).
 
 ### Auth
 
-Roles in `Profile.role`: `creator` (write) and `viewer` (read-only).
+Roles in `Profile.role`: `creator` (write) and `viewer` (read-only). Signup always creates a `viewer`; the first creator comes from `app.cli create-admin` (or the local admin seed).
+
+Login and signup are rate-limited (`app/rate_limit.py`, table `auth_attempts`): `429` + `Retry-After` after 5 failed logins per account or 20 per IP in 15 min, and 5 signups per IP per hour. Disabled in no-auth mode.
 
 - Protected routes: depend on `get_current_user`
 - Creator-only routes: depend on `get_current_creator`
@@ -115,7 +117,7 @@ All fixtures must use `TestingSessionLocal` from that module.
 
 | Var | Default | Notes |
 |---|---|---|
-| `ENV` | `local` | Controls CORS + auto-create tables (`test` forces SQLite in-memory) |
+| `ENV` | — (required) | `local` / `production` / `test`; startup fails otherwise. Controls CORS + auto-create tables (`test` forces SQLite in-memory) |
 | `AUTH_DISABLED` | unset (`true` in docker-compose.yml) | Local no-auth mode. NEVER set in production |
 | `DB_ENGINE` | `sqlite` | `sqlite` or `postgres` (compose and Vercel use `postgres`) |
 | `DATABASE_URL` | — | Required when `DB_ENGINE=postgres` (Supabase pooler, port 6543, in production) |

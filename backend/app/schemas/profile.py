@@ -1,14 +1,5 @@
-from pydantic import BaseModel, Field, EmailStr, constr, model_validator, field_validator
-from typing import List, Optional, Annotated
-from app.schemas.comment import Comment
-
-# -----------------------------
-# BASE MODELS
-# -----------------------------
-class ProfileBase(BaseModel):
-    name: str = Field(..., min_length=1, max_length=100)
-    bio: Optional[str] = None
-    email: Optional[EmailStr] = None
+from pydantic import BaseModel, Field, EmailStr, model_validator, field_validator
+from typing import Optional, Annotated
 
 # -----------------------------
 # MODELS FOR CREATION
@@ -90,16 +81,3 @@ class ProfileResponse(BaseModel):
         # Extracts .value from SQLAlchemy enums (UserRole -> "creator" / "viewer")
         "use_enum_values": True,
     }
-
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
-
-class Profile(ProfileBase):
-    id: int
-    comments: List[Comment] = []
-
-    model_config = {
-        "from_attributes": True
-    }
-

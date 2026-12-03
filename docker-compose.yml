@@ -40,6 +40,7 @@ services:
     container_name: horarios-backend
     restart: unless-stopped
     environment:
+      # Required by the backend (local | production | test); compose supplies local.
       ENV: ${ENV:-local}
       AUTH_DISABLED: ${AUTH_DISABLED:-true}
       DB_ENGINE: postgres
@@ -78,8 +79,13 @@ services:
     ports:
       # Published on 127.0.0.1 only by default: the defaults run with NO login, so a
       # machine started without a .env must not be reachable from the network.
-      # A reverse proxy on the same host still reaches 127.0.0.1:3000. To expose
-      # the port directly (real login only!), set FRONTEND_BIND=0.0.0.0.
+      # A reverse proxy on the same host still reaches 127.0.0.1:3000.
+      # FRONTEND_BIND=0.0.0.0 exposes the port to your network. With login on
+      # (AUTH_DISABLED=false) that is the normal server setup. With the no-auth
+      # default it is allowed on purpose for personal use (e.g. opening AgendaU
+      # from your phone on a home network), but EVERYONE who can reach the port
+      # acts as the creator: they can edit or delete courses and users. Only do
+      # it on a network you trust, never on a public or shared one.
       - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-3000}:3000"
     depends_on:
       - backend

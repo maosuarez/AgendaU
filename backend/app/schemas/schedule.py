@@ -1,5 +1,12 @@
 from typing import List, Optional, Dict
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+# Input bounds for POST /generate-schedules (spec: schedule-generation).
+MAX_SUBJECTS = 12
+MAX_SUBJECT_NAME_LENGTH = 100
+MAX_FILTER_ITEMS = 50
+MAX_FREETIME_DAYS = 6
+MAX_FREETIME_HOURS_PER_DAY = 12
 
 # Pydantic models for request/response
 class SubjectPreference(BaseModel):
@@ -15,12 +22,32 @@ class SubjectPreference(BaseModel):
     - profesores=[], codes=[1001, 1002] -> Only courses 1001 or 1002
     - profesores=["Dr. Juan"], codes=[1001] -> Dr. Juan's courses OR code 1001
     """
-    profesores: Optional[List[str]] = Field(default_factory=list)
-    codes: Optional[List[int]] = Field(default_factory=list)
+    profesores: Optional[List[str]] = Field(default_factory=list, max_length=MAX_FILTER_ITEMS)
+    codes: Optional[List[int]] = Field(default_factory=list, max_length=MAX_FILTER_ITEMS)
 
 class FilteredCourses(BaseModel):
     preferencias: Dict[str, SubjectPreference]
     freetime: Optional[Dict[str, List[int]]] = Field(default_factory=dict)
+
+    @field_validator("preferencias")
+    @classmethod
+    def _bound_preferencias(cls, value: Dict[str, SubjectPreference]):
+        if len(value) > MAX_SUBJECTS:
+            raise ValueError(f"At most {MAX_SUBJECTS} subjects per request")
+        if any(len(name) > MAX_SUBJECT_NAME_LENGTH for name in value):
+            raise ValueError(f"Subject names must be at most {MAX_SUBJECT_NAME_LENGTH} characters")
+        return value
+
+    @field_validator("freetime")
+    @classmethod
+    def _bound_freetime(cls, value: Optional[Dict[str, List[int]]]):
+        if not value:
+            return value
+        if len(value) > MAX_FREETIME_DAYS:
+            raise ValueError(f"Free time can list at most {MAX_FREETIME_DAYS} days")
+        if any(len(hours) > MAX_FREETIME_HOURS_PER_DAY for hours in value.values()):
+            raise ValueError(f"Free time can list at most {MAX_FREETIME_HOURS_PER_DAY} hours per day")
+        return value
     
     class ConfigDict:
         json_schema_extra = {

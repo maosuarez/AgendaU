@@ -8,6 +8,24 @@ from app.models.teacher import Teacher
 from app.models.course_schedule import CourseSchedule
 from app.routers.schedule import ScheduleGenerator
 from tests.test_database import TestingSessionLocal, client
+from app.auth import create_access_token
+from app.models.profile import Profile, UserRole
+
+GENERATOR_EMAIL = "generator.viewer@example.com"
+
+
+def auth_headers():
+    """Bearer header for a viewer: /generate-schedules requires authentication."""
+    with TestingSessionLocal() as db:
+        user = db.query(Profile).filter(Profile.email == GENERATOR_EMAIL).first()
+        if user is None:
+            user = Profile(name="Generator Viewer", email=GENERATOR_EMAIL, role=UserRole.viewer)
+            user.set_password("Password123")
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        token = create_access_token({"sub": user.email, "user_id": user.id})
+    return {"Authorization": f"Bearer {token}"}
 
 @pytest.fixture(scope="session")
 def test_db():
@@ -514,7 +532,7 @@ def test_endpoint_basic_request():
         "freetime": {}
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     assert response.status_code == 200
     data = response.json()
@@ -534,7 +552,7 @@ def test_endpoint_with_teacher_preference():
         "freetime": {}
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     assert response.status_code == 200
     data = response.json()
@@ -556,7 +574,7 @@ def test_endpoint_with_code_preference():
         "freetime": {}
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     assert response.status_code == 200
     data = response.json()
@@ -580,7 +598,7 @@ def test_endpoint_with_freetime():
         }
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     # Debería retornar 404 porque Programación I es viernes 9-13
     assert response.status_code == 404
@@ -607,7 +625,7 @@ def test_endpoint_multiple_subjects_different_preferences():
         }
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     assert response.status_code == 200
     data = response.json()
@@ -643,7 +661,7 @@ def test_endpoint_invalid_subject():
         "freetime": {}
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     assert response.status_code == 400
     assert "No courses found for" in response.json()["detail"]
@@ -655,7 +673,7 @@ def test_endpoint_empty_preferences():
         "freetime": {}
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     # Debería retornar 404 o 400
     assert response.status_code in [400, 404]
@@ -672,7 +690,7 @@ def test_endpoint_response_structure():
         "freetime": {}
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     assert response.status_code == 200
     data = response.json()
@@ -717,7 +735,7 @@ def test_endpoint_union_filter():
         "freetime": {}
     }
     
-    response = client.post("/generate-schedules", json=payload)
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
     
     assert response.status_code == 200
     data = response.json()
@@ -745,3 +763,57 @@ def test_health_check_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
+
+# ---------- Authentication and input bounds (harden-auth-and-api-limits) ----------
+
+BASIC_PAYLOAD = {"preferencias": {"Cálculo I": {"profesores": [], "codes": []}}, "freetime": {}}
+
+
+def test_endpoint_requires_authentication(monkeypatch):
+    monkeypatch.delenv("AUTH_DISABLED", raising=False)
+    response = client.post("/generate-schedules", json=BASIC_PAYLOAD)
+    assert response.status_code == 401
+
+
+def test_endpoint_served_without_token_in_no_auth_mode(monkeypatch):
+    monkeypatch.setenv("AUTH_DISABLED", "true")
+    response = client.post("/generate-schedules", json=BASIC_PAYLOAD)
+    assert response.status_code != 401
+
+
+def test_endpoint_rejects_too_many_subjects(monkeypatch):
+    from app.routers import schedule as schedule_router
+
+    def fail(*args, **kwargs):
+        raise AssertionError("no course lookup may happen for an oversized request")
+
+    monkeypatch.setattr(schedule_router.ScheduleGenerator, "get_filtered_courses_by_subject", fail)
+    payload = {"preferencias": {f"Subject {i}": {"profesores": [], "codes": []} for i in range(13)}}
+    response = client.post("/generate-schedules", json=payload, headers=auth_headers())
+    assert response.status_code == 422
+
+
+def test_endpoint_rejects_oversized_filter_lists():
+    codes = {"preferencias": {"Cálculo I": {"profesores": [], "codes": list(range(1000, 1051))}}}
+    assert client.post("/generate-schedules", json=codes, headers=auth_headers()).status_code == 422
+    teachers = {"preferencias": {"Cálculo I": {"profesores": [f"T{i}" for i in range(51)], "codes": []}}}
+    assert client.post("/generate-schedules", json=teachers, headers=auth_headers()).status_code == 422
+
+
+def test_endpoint_rejects_long_subject_name_and_oversized_freetime():
+    long_name = {"preferencias": {"x" * 101: {"profesores": [], "codes": []}}}
+    assert client.post("/generate-schedules", json=long_name, headers=auth_headers()).status_code == 422
+    too_many_days = dict(BASIC_PAYLOAD, freetime={f"day{i}": [7] for i in range(7)})
+    assert client.post("/generate-schedules", json=too_many_days, headers=auth_headers()).status_code == 422
+    too_many_hours = dict(BASIC_PAYLOAD, freetime={"monday": list(range(7, 20))})
+    assert client.post("/generate-schedules", json=too_many_hours, headers=auth_headers()).status_code == 422
+
+
+def test_endpoint_accepts_request_at_the_limits():
+    prefs = {
+        f"Subject {i}": {"profesores": [f"T{j}" for j in range(50)], "codes": list(range(1000, 1050))}
+        for i in range(12)
+    }
+    response = client.post("/generate-schedules", json={"preferencias": prefs}, headers=auth_headers())
+    # Validation passes; these subjects don't exist, so generation reports a domain error, not 422
+    assert response.status_code not in (401, 422)

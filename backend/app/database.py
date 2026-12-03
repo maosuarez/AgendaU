@@ -4,9 +4,11 @@ from sqlalchemy.pool import NullPool
 import os
 from dotenv import load_dotenv
 
+from app.config import get_env
+
 load_dotenv()
 
-ENV = os.getenv("ENV", "local").lower()
+ENV = get_env()
 DB_ENGINE = os.getenv("DB_ENGINE", "sqlite").lower()
 
 # ==========================================

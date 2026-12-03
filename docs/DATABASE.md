@@ -118,6 +118,21 @@ Table `comments`. User feedback on courses/teachers.
 - `course_id` can be NULL (general comment with no association)
 - `content` non-empty, max 500 characters
 
+### AuthAttempt
+
+Table `auth_attempts`. One row per failed login or per signup attempt, used by the login/signup rate limits (`app/rate_limit.py`). Kept in the database so the limits hold across Vercel instances and uvicorn workers. Not related to any other table.
+
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Row ID |
+| scope | String(20) | — | No | — | `login_user`, `login_ip` or `signup_ip` |
+| key | String(255) | — | No | — | Normalized username (trimmed, lowercased) or client IP |
+| created_at | DateTime (no time zone) | — | No | Set by the app | Naive UTC timestamp of the attempt |
+
+**Indexes**: `ix_auth_attempts_scope_key_created` (`scope`, `key`, `created_at`) for the window counts, `ix_auth_attempts_created_at` for pruning.
+
+**Retention**: rows older than 60 minutes (the longest window) never affect a decision. They are deleted for the same scope and key on every insert, and globally on about 1 in 50 inserts. Added by Alembic revision `3c1e9a7d2b4f`.
+
 ---
 
 ## Conventions

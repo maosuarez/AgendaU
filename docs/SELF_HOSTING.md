@@ -69,8 +69,11 @@ Password change and account deletion return `400`.
 
 **Port exposure.** The frontend port is published on `127.0.0.1` only, so only this
 machine can open the app. To open it from another device (a phone on your Wi-Fi), set
-`FRONTEND_BIND=0.0.0.0`, and switch to real login first (mode b): in no-auth mode,
-anyone who can reach the port is a creator.
+`FRONTEND_BIND=0.0.0.0`. This is allowed in no-auth mode on purpose, because AgendaU is
+designed for personal use, but understand the consequence: **everyone who can reach the
+port acts as the creator** and can edit or delete courses and users. Do it only on a
+network you trust (your home Wi-Fi), never on a public or shared network. If other people
+share that network, switch to real login first (mode b).
 
 ### 2.2 Real login on your machine (mode b)
 
@@ -87,8 +90,8 @@ password must have at least 6 characters, one uppercase letter, and one digit, s
 default password cannot be set again. The seed runs only when the `profiles` table is
 empty and never outside `ENV=local`.
 
-To create more accounts, sign up at http://localhost:3000/signup. Accounts after the
-first one get the `viewer` role; a creator can change roles on the admin users page.
+To create more accounts, sign up at http://localhost:3000/signup. Every signed-up account
+gets the `viewer` role; a creator can change roles on the admin users page.
 
 ### 2.3 Where your data lives, and how to back it up or reset it
 
@@ -136,7 +139,7 @@ Keep `backup.sql` out of git: it contains user emails and password hashes.
 
 | Variable | Code default | Compose default | Required | Meaning and example |
 |---|---|---|---|---|
-| `ENV` | `local` | `local` | No, but set `production` on a server | `local` enables the admin seed, `create_all` in the app, the `admin` login alias, and CORS `*`. `test` forces in-memory SQLite. Any other value (e.g. `production`) restricts CORS to `FRONTEND_URL`, hides the `/debug/routes-markdown` route list, and skips the admin seed. Example: `ENV=production` |
+| `ENV` | none (required) | `local` | **Yes**: the backend refuses to start if it is unset or not `local`, `production` or `test` | `local` enables the admin seed, `create_all` in the app, the `admin` login alias, and CORS `*`. `test` forces in-memory SQLite. `production` restricts CORS to `FRONTEND_URL`, hides the `/debug/routes-markdown` route list, and skips the admin seed. Example: `ENV=production` |
 | `AUTH_DISABLED` | unset (login on) | `true` | No | Only the exact value `true` (case-insensitive) turns on no-auth mode. Rules in section 1. Example: `AUTH_DISABLED=false` |
 | `DB_ENGINE` | `sqlite` | `postgres` (fixed) | No | `sqlite` or `postgres`. Any other value stops startup. |
 | `DATABASE_URL` | none | `postgresql://agendau@db:5432/agendau` (fixed) | Yes when `DB_ENGINE=postgres` | Postgres URL. `postgres://` and `postgresql://` both work; the driver is set automatically. Example: `postgresql://user:pass@db.example.com:5432/agendau` |
@@ -248,9 +251,10 @@ docker compose exec backend python -m app.cli reset-password --email you@example
 
 Notes:
 
-- Signup still works as before: on an **empty** database, the first account signed up
-  becomes `creator`, and every later one `viewer`. Creating the owner with the CLI first
-  means nobody else can claim that role.
+- Signup always creates a `viewer`, even on an empty database, so nobody can claim the
+  owner role by signing up first. `create-admin` is the only way to get the first creator
+  on a server.
+- Login and signup are rate-limited (section 6.5).
 - Creators can change other users' roles on the admin users page
   (`PATCH /auth/users/{id}/role`).
 
@@ -366,6 +370,22 @@ Notes:
   `upgrade head` for later revisions. Without the stamp, `upgrade` tries to create tables that
   already exist.
 - The first migration uses Postgres-only SQL. It does not work on SQLite.
+- Revision `3c1e9a7d2b4f` adds the `auth_attempts` table used by login/signup rate limiting.
+  Login and signup fail with `500` until it is applied on a database managed by Alembic.
+
+### 6.5 Login and signup rate limits
+
+- Login: after 5 failed attempts for one account, or 20 failed attempts from one client IP,
+  within 15 minutes, further logins answer `429 Too Many Requests` with a `Retry-After`
+  header until the window passes. Successful logins are not counted.
+- Signup: at most 5 attempts per client IP per hour.
+- Counters live in the `auth_attempts` table, so they hold across workers and instances.
+  Nothing is limited in no-auth mode.
+- The client IP is the **last** `X-Forwarded-For` entry (the address the frontend proxy
+  saw), or the TCP peer when the header is absent. This is only trustworthy while the
+  backend is reachable solely through the frontend proxy, as in the bundled compose file.
+  If you publish the backend port directly, a client can forge that header and bypass the
+  per-IP limits (the per-account login limit still holds).
 - `alembic/env.py` prefers `MIGRATION_DATABASE_URL` over `DATABASE_URL`. Use a direct Postgres
   connection, not a transaction-mode pooler (port 6543 on Supabase).
 - **Running Alembic from a checkout instead** (outside the container): `alembic/env.py` also
@@ -384,10 +404,12 @@ Notes:
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Backend exits at start: `ENV must be one of local, production, test` | `ENV` is unset, blank, or misspelled (for example `prod`). There is no default. | Set `ENV=production` on a server, `ENV=local` on a personal machine. |
+| Login or signup answers "Too many attempts" (`429`) | A rate limit was reached (section 6.5) | Wait for the time in `Retry-After` (at most 15 minutes for login, 1 hour for signup). |
 | Backend exits at start: `AUTH_DISABLED=true is only allowed when ENV=local` | `ENV` is not `local`, or the database is Supabase, and `AUTH_DISABLED` is `true`. Compose defaults `AUTH_DISABLED` to `true`. | Set `AUTH_DISABLED=false` in `.env` for any server. |
 | Backend exits at start: `SECRET_KEY is required when login is enabled` | Login is on and `SECRET_KEY` is unset | Set `SECRET_KEY` (section 4.1) and restart. |
 | Backend exits at start: `SECRET_KEY is a public placeholder` | `ENV` is not `local` and the key is the compose default or another placeholder | Generate a real key (section 4.1). |
-| The app opens on the server but not from another device | The port is published on `127.0.0.1` (default) | Put a reverse proxy in front (section 4.5), or set `FRONTEND_BIND=0.0.0.0` (real login only). |
+| The app opens on the server but not from another device | The port is published on `127.0.0.1` (default) | Put a reverse proxy in front (section 4.5), or set `FRONTEND_BIND=0.0.0.0` (in no-auth mode, only on a network you trust: everyone who reaches the port is the creator). |
 | Forgot the creator password | No self-service reset | `docker compose exec backend python -m app.cli reset-password --email you@example.com` |
 | An `admin` / `admin` account exists on a server | `ENV` was left at `local` with login on. The seed created that account on an empty database. | Anyone who logs in as `admin` with the default password gets a creator account. Change the password now, and check the user list for accounts you do not recognize. Or run `docker compose down -v`, set `ENV=production`, and start again (deletes all data). |
 | Browser: "Can't reach the server", or `/backend/...` returns 404 or 502 | `NEXT_PUBLIC_API_URL` was set to a Docker service name, or the frontend has not finished building. | Leave `NEXT_PUBLIC_API_URL` empty. Wait for the frontend log to show the server is listening. Then `docker compose up -d --build`. |
@@ -417,15 +439,12 @@ These are limitations of the current code, not features that exist elsewhere:
 
 1. **No self-service password reset** (no email flow). An operator resets passwords with
    the CLI (section 4.4).
-2. **Signup on an empty database still makes the first account a creator.** If you skip
-   `create-admin`, whoever signs up first owns the instance. Create the owner before
-   exposing the URL.
-3. **Compose hard-codes the database settings.** `DATABASE_URL` and `DB_ENGINE` cannot be set
+2. **Compose hard-codes the database settings.** `DATABASE_URL` and `DB_ENGINE` cannot be set
    from `.env`; an override file is needed (section 6.2).
-4. **Migrations are not applied automatically** on start. Run them with
+3. **Migrations are not applied automatically** on start. Run them with
    `docker compose exec backend alembic upgrade head` (section 6.4).
-5. **`ACCESS_TOKEN_EXPIRE_MINUTES` has different defaults**: 30 in the code, 60 in compose.
-6. **Root `.env` is loaded by non-Docker runs** (backend and Alembic), not only by compose.
+4. **`ACCESS_TOKEN_EXPIRE_MINUTES` has different defaults**: 30 in the code, 60 in compose.
+5. **Root `.env` is loaded by non-Docker runs** (backend and Alembic), not only by compose.
 
 ---
 

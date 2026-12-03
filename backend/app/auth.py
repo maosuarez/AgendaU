@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from app.config import get_env
 from app.database import get_db
 from app.models.profile import Profile, UserRole
 from app.schemas.token_data import TokenData
@@ -115,7 +116,7 @@ PASSWORD_CHANGE_REQUIRED = "Password change required"
 
 
 def is_local_env() -> bool:
-    return os.getenv("ENV", "local").strip().lower() == "local"
+    return get_env() == "local"
 
 
 def seed_default_admin(db: Session) -> bool:
