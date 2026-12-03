@@ -204,17 +204,22 @@ export function ScheduleDrop({ className }: { className?: string }) {
                   key={b.id}
                   style={blockStyle(b)}
                   className={cn(
-                    "landing-block absolute overflow-hidden rounded-md px-1.5 py-1 text-[0.6875rem] font-semibold leading-tight text-foreground shadow-md",
+                    "landing-block @container absolute overflow-hidden rounded-md px-1 py-1 text-[0.6875rem] font-semibold leading-tight text-foreground shadow-md sm:px-1.5",
                     b.state === "conflict" && "landing-block-conflict",
                   )}
                 >
-                  <span className="block truncate">{course.name}</span>
-                  <small className="block truncate font-mono text-[0.5938rem] font-medium text-muted-foreground">
+                  {/* Narrow blocks (phones): the code split over two lines, e.g. PHYS / 101 */}
+                  <span className="flex flex-col font-mono text-[0.625rem] leading-tight @min-[4.5rem]:hidden">
+                    <span>{course.code.replace(/\d+$/, "")}</span>
+                    <span className="font-medium text-muted-foreground">{course.code.match(/\d+$/)?.[0]}</span>
+                  </span>
+                  <span className="hidden truncate @min-[4.5rem]:block">{course.name}</span>
+                  <small className="hidden truncate font-mono text-[0.5938rem] font-medium text-muted-foreground @min-[4.5rem]:block">
                     {course.code} · S{b.sec + 1}
                   </small>
                   {b.state === "conflict" && (
                     <span className="absolute bottom-1 right-1 rounded-sm bg-destructive px-1 font-mono text-[0.5625rem] text-destructive-foreground">
-                      ✕ conflict
+                      ✕<span className="hidden @min-[4.5rem]:inline"> conflict</span>
                     </span>
                   )}
                 </div>

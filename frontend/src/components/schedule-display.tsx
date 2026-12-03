@@ -18,6 +18,7 @@ import { Eyebrow } from "@/components/app/page-header"
 import { Notice, Panel } from "@/components/app/panel"
 import { MiniWeek } from "@/components/app/mini-week"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
+import { useMediaQuery } from "@/lib/use-media-query"
 import { abbreviate, blockStyle, columnRuns, courseColor, dayIndex, fmtTime, hourOf, matchCourse, subjectColorIndex, tint } from "@/lib/schedule"
 import { cn } from "@/lib/utils"
 
@@ -58,6 +59,15 @@ interface ScheduleDisplayProps {
   backLabel?: string
 }
 
+interface ClassDetail {
+  subject: string
+  course: CourseInfo | null
+  color: string
+  day: string
+  startHour: number
+  endHour: number
+}
+
 // Day names as the backend sends them → English display names (kept for the Excel export)
 const DAY_DISPLAY_MAP: Record<string, string> = {
   Monday: "Monday",
@@ -80,6 +90,11 @@ export function ScheduleDisplay({
 }: ScheduleDisplayProps) {
   const [currentScheduleIndex, setCurrentScheduleIndex] = useState(0)
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null)
+  // Class tapped below lg: its details open in a dialog (the legend is below the fold there)
+  const [detail, setDetail] = useState<ClassDetail | null>(null)
+  // Phones hide days without classes; below lg a tap opens the details dialog
+  const isPhone = useMediaQuery("(max-width: 639px)")
+  const belowLg = useMediaQuery("(max-width: 1023px)")
 
   // ── State: save schedule ───────────────────────────────────────────────
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
@@ -110,7 +125,7 @@ export function ScheduleDisplay({
   useEffect(() => {
     if (total < 2) return
     const onKey = (e: KeyboardEvent) => {
-      if (saveDialogOpen || shareDialogOpen || e.altKey || e.ctrlKey || e.metaKey) return
+      if (saveDialogOpen || shareDialogOpen || detail || e.altKey || e.ctrlKey || e.metaKey) return
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return
       if (e.key === "ArrowRight") setCurrentScheduleIndex((i) => (i + 1) % total)
@@ -120,7 +135,7 @@ export function ScheduleDisplay({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [total, saveDialogOpen, shareDialogOpen])
+  }, [total, saveDialogOpen, shareDialogOpen, detail])
 
   if (total === 0) return null
 
@@ -318,6 +333,15 @@ export function ScheduleDisplay({
 
   const runs = columnRuns(schedule_matrix)
   const busyCols = new Set(runs.map((r) => r.col))
+  // Only draw the hours this option uses (first class → last class); empty options keep every hour
+  const firstRow = runs.length > 0 ? Math.min(...runs.map((r) => r.start)) : 0
+  const lastRow = runs.length > 0 ? Math.max(...runs.map((r) => r.start + r.length)) : hour_labels.length
+  const visibleRows = hour_labels.slice(firstRow, lastRow)
+  // On phones, days without classes give their width to the others
+  const visibleCols = day_labels
+    .map((_, c) => c)
+    .filter((c) => !isPhone || busyCols.size === 0 || busyCols.has(c))
+  const colPosition = new Map(visibleCols.map((c, i) => [c, i + 2]))
   const optionNumber = Math.min(currentScheduleIndex, total - 1) + 1
 
   const openSave = () => { setSaveDialogOpen(true); setSaveName(""); setSaveError(""); setSaveSuccess(false) }
@@ -406,19 +430,19 @@ export function ScheduleDisplay({
           <div
             role="group"
             aria-label={`Week view of option ${optionNumber}`}
-            className="grid flex-1 gap-x-1"
+            className="grid flex-1 gap-x-1 [--row-min:3.5rem] sm:[--row-min:2.75rem]"
             style={{
-              gridTemplateColumns: `2.25rem repeat(${day_labels.length}, minmax(0, 1fr))`,
-              gridTemplateRows: `auto repeat(${hour_labels.length}, minmax(2.75rem, 1fr))`,
+              gridTemplateColumns: `2.25rem repeat(${visibleCols.length}, minmax(0, 1fr))`,
+              gridTemplateRows: `auto repeat(${visibleRows.length}, minmax(var(--row-min), 1fr))`,
             }}
           >
             <span aria-hidden="true" />
-            {day_labels.map((day, c) => (
+            {visibleCols.map((c) => day_labels[c]).map((day, i) => (
               <span
                 key={day}
                 className={cn(
-                  "pb-2 text-center font-mono text-[0.6875rem] sm:text-xs",
-                  busyCols.has(c) ? "font-semibold text-foreground" : "text-muted-foreground",
+                  "pb-2 text-center font-mono text-xs",
+                  busyCols.has(visibleCols[i]) ? "font-semibold text-foreground" : "text-muted-foreground",
                 )}
               >
                 <span className="sm:hidden">{(DAY_DISPLAY_MAP[day] ?? day).slice(0, 3)}</span>
@@ -427,21 +451,21 @@ export function ScheduleDisplay({
             ))}
 
             {/* Hour labels and grid lines */}
-            {hour_labels.map((label, r) => (
+            {visibleRows.map((label, r) => (
               <React.Fragment key={`h-${r}`}>
                 <span
                   aria-hidden="true"
-                  className="-translate-y-1.5 pr-1 text-right font-mono text-[0.625rem] leading-none text-muted-foreground sm:text-[0.6875rem]"
+                  className="-translate-y-1.5 pr-1 text-right font-mono text-xs leading-none text-muted-foreground"
                   style={{ gridRow: r + 2, gridColumn: 1 }}
                 >
                   {label}
                 </span>
-                {day_labels.map((_, c) => (
+                {visibleCols.map((c, i) => (
                   <span
                     key={`l-${r}-${c}`}
                     aria-hidden="true"
                     className="border-t border-border/50"
-                    style={{ gridRow: r + 2, gridColumn: c + 2 }}
+                    style={{ gridRow: r + 2, gridColumn: i + 2 }}
                   />
                 ))}
               </React.Fragment>
@@ -449,6 +473,8 @@ export function ScheduleDisplay({
 
             {/* Class blocks: one per run of consecutive hours */}
             {runs.map((run) => {
+              const column = colPosition.get(run.col)
+              if (column === undefined) return null
               const course = getCourseInfo(run.cell)
               const subject = course?.subject ?? run.cell
               const color = colorOfSubject(subject)
@@ -464,29 +490,37 @@ export function ScheduleDisplay({
                 <button
                   key={`${run.col}-${run.start}`}
                   type="button"
-                  onClick={() => toggleSubject(subject)}
+                  onClick={() => {
+                    if (!belowLg) return toggleSubject(subject)
+                    setSelectedSubject(subject)
+                    setDetail({ subject, course, color, day: day_labels[run.col], startHour, endHour })
+                  }}
                   aria-pressed={selected}
+                  aria-haspopup={belowLg ? "dialog" : undefined}
                   aria-label={`${subject}, ${DAY_DISPLAY_MAP[day_labels[run.col]] ?? day_labels[run.col]} ${startHour}:00 to ${endHour}:00${location ? `, ${location}` : ""}`}
                   title={[subject, course ? `Code ${course.code} · ${course.teacher_name}` : null, location].filter(Boolean).join("\n")}
                   className={cn(
-                    "relative z-10 m-[2px] flex min-w-0 flex-col items-start overflow-hidden rounded-md p-1.5 text-left shadow-sm transition-[opacity,box-shadow] sm:p-2",
+                    "@container relative z-10 m-[2px] flex min-w-0 flex-col items-start overflow-hidden rounded-md p-1 text-left shadow-sm transition-[opacity,box-shadow] sm:p-2",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected && "ring-2 ring-primary",
                     dimmed && "opacity-40",
                   )}
-                  style={{ ...blockStyle(color, selected ? 34 : 24), gridRow: `${run.start + 2} / span ${run.length}`, gridColumn: run.col + 2 }}
+                  style={{ ...blockStyle(color, selected ? 34 : 24), gridRow: `${run.start - firstRow + 2} / span ${run.length}`, gridColumn: column }}
                 >
-                  <span aria-hidden="true" className="font-mono text-[0.6875rem] font-bold leading-tight text-foreground sm:hidden">
+                  {/* What a block shows depends on its own width (container queries), not the viewport:
+                      narrow → abbreviation + "13–15"; wider → full name + "13:00–15:00"; wide → + room */}
+                  <span aria-hidden="true" className="font-mono text-[0.6875rem] font-bold leading-tight text-foreground @min-[4.5rem]:hidden">
                     {abbreviate(subject)}
                   </span>
-                  <span className="hidden text-[0.8125rem] font-semibold leading-tight text-foreground sm:line-clamp-2">
+                  <span aria-hidden="true" className="hidden max-w-full text-xs font-semibold leading-tight text-foreground [overflow-wrap:anywhere] @min-[4.5rem]:line-clamp-3 sm:text-[0.8125rem]">
                     {subject}
                   </span>
-                  <span className="mt-0.5 hidden font-mono text-[0.625rem] text-muted-foreground sm:block">
-                    {startHour}:00–{endHour}:00
+                  <span aria-hidden="true" className="mt-0.5 font-mono text-[0.625rem] leading-tight text-muted-foreground @min-[4.5rem]:text-[0.6875rem]">
+                    <span className="@min-[6rem]:hidden">{startHour}–{endHour}</span>
+                    <span className="hidden @min-[6rem]:inline">{startHour}:00–{endHour}:00</span>
                   </span>
                   {location && run.length > 1 && (
-                    <span className="mt-auto hidden max-w-full truncate text-[0.6875rem] text-muted-foreground md:block">{location}</span>
+                    <span aria-hidden="true" className="mt-auto hidden max-w-full truncate text-[0.6875rem] text-muted-foreground @min-[7rem]:block">{location}</span>
                   )}
                 </button>
               )
@@ -499,7 +533,7 @@ export function ScheduleDisplay({
           <Panel
             title="Courses"
             meta={courses.length}
-            description="Tap a course or a class to highlight it."
+            description={belowLg ? "Tap a class in the week to see its details." : "Tap a course or a class to highlight it."}
             className="lg:min-h-0 lg:flex-1"
             bodyClassName="flex flex-col gap-1.5 p-2 lg:overflow-y-auto"
           >
@@ -591,6 +625,59 @@ export function ScheduleDisplay({
           )}
         </aside>
       </div>
+
+      {/* ── Dialog: class details (below lg) ── */}
+      <Dialog open={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null) }}>
+        <DialogContent className="max-w-sm">
+          {detail && (
+            <>
+              <DialogHeader className="text-left">
+                <div aria-hidden="true" className="h-1 w-10 rounded-full" style={{ background: detail.color }} />
+                <DialogTitle className="text-lg leading-snug">{detail.subject}</DialogTitle>
+                <DialogDescription>
+                  {DAY_DISPLAY_MAP[detail.day] ?? detail.day} · {detail.startHour}:00–{detail.endHour}:00
+                </DialogDescription>
+              </DialogHeader>
+              {detail.course && (
+                <div className="flex flex-col gap-3 text-sm">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-xs font-semibold" style={{ background: tint(detail.color, 30) }}>
+                      {detail.course.code}
+                    </span>
+                    <span className="min-w-0 text-foreground">{detail.course.teacher_name}</span>
+                  </div>
+                  <ul className="flex flex-col gap-1.5" aria-label="Sessions">
+                    {detail.course.schedules.map((s, i) => {
+                      const current =
+                        dayIndex(s.day) === dayIndex(detail.day) && hourOf(fmtTime(s.start_time)) === detail.startHour
+                      return (
+                        <li
+                          key={i}
+                          aria-current={current ? "true" : undefined}
+                          className={cn(
+                            "flex flex-col gap-0.5 rounded-lg border px-3 py-2",
+                            current ? "border-primary/60 bg-primary/5" : "border-border",
+                          )}
+                        >
+                          <span className="font-mono text-xs text-foreground">
+                            {DAY_DISPLAY_MAP[s.day] ?? s.day} {fmtTime(s.start_time)}–{fmtTime(s.end_time)}
+                          </span>
+                          {s.location && (
+                            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                              <MapPin size={12} aria-hidden="true" className="shrink-0" />
+                              <span className="min-w-0 [overflow-wrap:anywhere]">{s.location}</span>
+                            </span>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* ── Dialog: Save schedule ── */}
       <Dialog open={saveDialogOpen} onOpenChange={(open) => { setSaveDialogOpen(open); if (!open) { setSaveError(""); setSaveSuccess(false) } }}>
