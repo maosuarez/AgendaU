@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useMemo, useRef } from "react"
 import { AppShell } from "@/components/app/app-shell"
 import { PageHeader } from "@/components/app/page-header"
 import { Notice, Panel } from "@/components/app/panel"
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AlertCircle, Plus, Trash2, Pencil, Search, X, Clock, Upload, MapPin } from "lucide-react"
+import { AlertCircle, Plus, Trash2, Pencil, Search, X, Clock, Upload, MapPin, ChevronRight } from "lucide-react"
 import { CommentSection } from "@/components/comment-section"
 import { AutocompleteInput } from "@/components/autocomplete-input"
 import { Textarea } from "@/components/ui/textarea"
@@ -55,6 +55,9 @@ const DAY_LABELS: Record<string, string> = {
   Saturday: "Saturday",
 }
 
+/** Grouping key for a subject: case- and whitespace-insensitive. */
+const groupKeyOf = (subject: string) => subject.trim().replace(/\s+/g, " ").toLocaleUpperCase()
+
 /** 12×6 matrix (7–18 × Mon–Sat) with the course's slots marked, for the detail mini week. */
 function courseMatrix(course: Course): string[][] {
   const m = Array.from({ length: 12 }, () => Array<string>(6).fill(""))
@@ -85,6 +88,7 @@ export default function CoursesPage() {
     errors: { index: number; code: number | null; detail: string }[]
   } | null>(null)
   const [bulkParseError, setBulkParseError] = useState("")
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const detailRef = useRef<HTMLDivElement>(null)
 
   // Below lg the detail panel is not beside the list: bring it into view
@@ -196,8 +200,33 @@ export default function CoursesPage() {
       includesFolded(course.teacher_full_name ?? "", searchTerm),
   )
 
+  // Sections grouped by subject (case/space-insensitive), groups and sections sorted.
+  const groups = useMemo(() => {
+    const map = new Map<string, { key: string; subject: string; courses: Course[] }>()
+    for (const course of filteredCourses) {
+      const key = groupKeyOf(course.subject)
+      const group = map.get(key) ?? { key, subject: course.subject.trim(), courses: [] }
+      group.courses.push(course)
+      map.set(key, group)
+    }
+    return [...map.values()]
+      .map((g) => ({ ...g, courses: g.courses.sort((a, b) => a.code - b.code) }))
+      .sort((a, b) => a.subject.localeCompare(b.subject))
+  }, [filteredCourses])
+
+  const searching = searchTerm.trim() !== ""
+  const toggleGroup = (key: string) =>
+    setOpenGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
   const selectCourse = (course: Course) => {
     setSelectedCourse(course)
+    // Keep its group open once the search is cleared
+    setOpenGroups((prev) => new Set(prev).add(groupKeyOf(course.subject)))
     setShowForm(false)
     revealDetail()
   }
@@ -253,7 +282,7 @@ export default function CoursesPage() {
         {/* ── List ── */}
         <Panel
           title="Sections"
-          meta={loading ? undefined : searchTerm ? `${filteredCourses.length} of ${courses.length}` : courses.length}
+          meta={loading ? undefined : `${groups.length} ${groups.length === 1 ? "course" : "courses"} · ${searching ? `${filteredCourses.length} of ${courses.length}` : courses.length} sections`}
           actions={
             <div className="relative w-full sm:w-72">
               <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -292,62 +321,92 @@ export default function CoursesPage() {
             />
           ) : (
             <ul className="divide-y divide-border">
-              {filteredCourses.map((course) => {
-                const selected = selectedCourse?.id === course.id && !showForm
+              {groups.map((group) => {
+                const expanded = searching || openGroups.has(group.key)
+                const panelId = `group-${group.key.replace(/[^A-Z0-9]+/gi, "-")}`
                 return (
-                  <li
-                    key={course.id}
-                    className={cn("flex items-center gap-2 px-3 py-2.5 transition-colors sm:px-4", selected ? "bg-primary/10" : "hover:bg-muted/50")}
-                    style={selected ? { boxShadow: "inset 3px 0 0 var(--primary)" } : undefined}
-                  >
+                  <li key={group.key}>
                     <button
                       type="button"
-                      onClick={() => selectCourse(course)}
-                      aria-current={selected ? "true" : undefined}
-                      className="flex min-w-0 flex-1 flex-col gap-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => toggleGroup(group.key)}
+                      aria-expanded={expanded}
+                      aria-controls={panelId}
+                      disabled={searching}
+                      className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default sm:px-4"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-foreground">{course.subject}</span>
-                        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
-                          {course.code}
-                        </span>
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">{course.teacher_full_name}</span>
-                      <span className="flex flex-wrap gap-1">
-                        {course.schedules.slice(0, 4).map((schedule, idx) => (
-                          <span key={idx} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground/80">
-                            {(DAY_LABELS[schedule.day] ?? schedule.day).slice(0, 3)} {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
-                          </span>
-                        ))}
-                        {course.schedules.length > 4 && (
-                          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground/80">
-                            +{course.schedules.length - 4}
-                          </span>
-                        )}
+                      <ChevronRight
+                        size={15}
+                        aria-hidden="true"
+                        className={cn("shrink-0 text-muted-foreground transition-transform", expanded && "rotate-90")}
+                      />
+                      <span className="truncate text-sm font-semibold text-foreground">{group.subject}</span>
+                      <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted-foreground">
+                        {group.courses.length} {group.courses.length === 1 ? "section" : "sections"}
                       </span>
                     </button>
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => openForm(course)}
-                        aria-label={`Edit ${course.subject} ${course.code}`}
-                        title="Edit"
-                        className="text-muted-foreground hover:text-primary"
-                      >
-                        <Pencil size={15} aria-hidden="true" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDelete(course.id)}
-                        aria-label={`Delete ${course.subject} ${course.code}`}
-                        title="Delete"
-                        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                      </Button>
-                    </div>
+                    {expanded && (
+                      <ul id={panelId} className="divide-y divide-border border-t border-border bg-muted/20">
+                        {group.courses.map((course) => {
+                          const selected = selectedCourse?.id === course.id && !showForm
+                          return (
+                            <li
+                              key={course.id}
+                              className={cn("flex items-center gap-2 py-2.5 pl-8 pr-3 transition-colors sm:pl-10 sm:pr-4", selected ? "bg-primary/10" : "hover:bg-muted/50")}
+                              style={selected ? { boxShadow: "inset 3px 0 0 var(--primary)" } : undefined}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => selectCourse(course)}
+                                aria-current={selected ? "true" : undefined}
+                                aria-label={`${course.subject} ${course.code}, ${course.teacher_full_name}`}
+                                className="flex min-w-0 flex-1 flex-col gap-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold text-primary">
+                                    {course.code}
+                                  </span>
+                                  <span className="truncate text-xs text-muted-foreground">{course.teacher_full_name}</span>
+                                </span>
+                                <span className="flex flex-wrap gap-1">
+                                  {course.schedules.slice(0, 4).map((schedule, idx) => (
+                                    <span key={idx} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem] text-foreground/80">
+                                      {(DAY_LABELS[schedule.day] ?? schedule.day).slice(0, 3)} {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
+                                    </span>
+                                  ))}
+                                  {course.schedules.length > 4 && (
+                                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem] text-foreground/80">
+                                      +{course.schedules.length - 4}
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => openForm(course)}
+                                  aria-label={`Edit ${course.subject} ${course.code}`}
+                                  title="Edit"
+                                  className="text-muted-foreground hover:text-primary"
+                                >
+                                  <Pencil size={15} aria-hidden="true" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleDelete(course.id)}
+                                  aria-label={`Delete ${course.subject} ${course.code}`}
+                                  title="Delete"
+                                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                >
+                                  <Trash2 size={15} aria-hidden="true" />
+                                </Button>
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
                   </li>
                 )
               })}
@@ -397,7 +456,7 @@ export default function CoursesPage() {
 
               <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
                 <div>
-                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Week</p>
+                  <p className="mb-1.5 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">Week</p>
                   <MiniWeek
                     matrix={courseMatrix(selectedCourse)}
                     colorOf={() => "var(--primary)"}
@@ -406,7 +465,7 @@ export default function CoursesPage() {
                   />
                 </div>
                 <div>
-                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Schedule</p>
+                  <p className="mb-1.5 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">Schedule</p>
                   <ul className="flex flex-col gap-1.5">
                     {selectedCourse.schedules.map((schedule, idx) => (
                       <li

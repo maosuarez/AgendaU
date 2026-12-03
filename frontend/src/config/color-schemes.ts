@@ -64,12 +64,12 @@ export const COLOR_SCHEMES: Record<string, ColorSchemeDefinition> = {
   emerald: {
     name: 'Emerald',
     description: 'Fresh, growth',
-    swatches: ['#059669', '#34D399', '#A7F3D0'],
+    swatches: ['#047857', '#34D399', '#A7F3D0'],
     colors: {
-      primary:             '#059669',  /* emerald-600 — 4.6:1 ✓ */
+      primary:             '#047857',  /* emerald-700 — 5.5:1 with white ✓ */
       'primary-foreground':'#FFFFFF',
-      ring:                '#059669',
-      'chart-1':           '#059669',
+      ring:                '#047857',
+      'chart-1':           '#047857',
       'chart-2':           '#0EA5E9',
       'chart-3':           '#7C3AED',
       'chart-4':           '#D97706',
@@ -142,12 +142,12 @@ export const COLOR_SCHEMES: Record<string, ColorSchemeDefinition> = {
   sky: {
     name: 'Sky',
     description: 'Calm and clarity',
-    swatches: ['#0284C7', '#38BDF8', '#BAE6FD'],
+    swatches: ['#0369A1', '#38BDF8', '#BAE6FD'],
     colors: {
-      primary:             '#0284C7',  /* sky-600 — 5.5:1 ✓ */
+      primary:             '#0369A1',  /* sky-700 — 5.9:1 with white ✓ */
       'primary-foreground':'#FFFFFF',
-      ring:                '#0284C7',
-      'chart-1':           '#0284C7',
+      ring:                '#0369A1',
+      'chart-1':           '#0369A1',
       'chart-2':           '#059669',
       'chart-3':           '#7C3AED',
       'chart-4':           '#D97706',

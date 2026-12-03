@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from 'react'
 import { useSettings } from '@/app/settings-context'
 import type { ColorScheme } from '@/types/settings'
 import { COLOR_SCHEMES } from '@/config/color-schemes'
@@ -17,12 +16,6 @@ import { Panel } from '@/components/app/panel'
 
 export default function SettingsPage() {
   const { settings, updateSettings, resetSettings } = useSettings()
-  const [saved, setSaved] = useState(false)
-
-  const handleSave = () => {
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
-  }
 
   return (
     <AppShell protect={false}>
@@ -30,22 +23,16 @@ export default function SettingsPage() {
         eyebrow="Preferences"
         title="Make it"
         accent="yours."
-        description="Changes apply right away and are kept on this device."
+        description="Changes apply right away and are saved automatically on this device."
         actions={
-          <>
-            <Button
-              onClick={resetSettings}
-              variant="outline"
-              className="gap-2"
-            >
-              <RotateCcw size={15} aria-hidden="true" />
-              Reset
-            </Button>
-            <Button onClick={handleSave} className="min-w-[140px] gap-2 font-semibold" aria-live="polite">
-              {saved ? <Check size={15} aria-hidden="true" /> : null}
-              {saved ? 'Saved' : 'Save changes'}
-            </Button>
-          </>
+          <Button
+            onClick={resetSettings}
+            variant="outline"
+            className="gap-2"
+          >
+            <RotateCcw size={15} aria-hidden="true" />
+            Reset to defaults
+          </Button>
         }
       />
 

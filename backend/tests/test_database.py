@@ -10,6 +10,8 @@ print(">>> DB_ENGINE =", os.getenv("DB_ENGINE"))
 # Forzamos ENV=test para asegurar memoria
 os.environ["ENV"] = "test"
 os.environ["DB_ENGINE"] = "sqlite"
+# Tests sign real JWTs; CI sets its own key, local runs get a test-only one.
+os.environ.setdefault("SECRET_KEY", "test-only-not-secret")
 
 from app.database import Base, get_db   # <-- después de setear ENV
 from app.main import app                # <-- después de setear ENV

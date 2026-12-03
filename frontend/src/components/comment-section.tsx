@@ -65,7 +65,7 @@ export function CommentSection({ courseId }: CommentSectionProps) {
   const loadComments = async (page: number) => {
     try {
       const response = await fetch(
-        getApiUrl(`/comments/?course_id=${courseId}&page=${page}&page_size=${pageSize}`)
+        getApiUrl(`/comments?course_id=${courseId}&page=${page}&page_size=${pageSize}`)
       )
 
       if (response.ok) {

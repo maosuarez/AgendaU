@@ -1,0 +1,14 @@
+# Keep the build context small and host-independent: dependencies and the build
+# output are produced inside the image, and local env files must never be baked in.
+node_modules
+.next
+out
+coverage
+*.tsbuildinfo
+.env*
+npm-debug.log*
+.git
+.gitignore
+Dockerfile
+.dockerignore
+README.md

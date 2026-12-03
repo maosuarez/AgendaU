@@ -71,12 +71,16 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        # Baked into the build (Next evaluates rewrites() at build time).
+        BACKEND_INTERNAL_URL: http://backend:8000
     container_name: horarios-frontend
     restart: unless-stopped
-    environment:
-      BACKEND_INTERNAL_URL: http://backend:8000
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      # Published on 127.0.0.1 only by default: the defaults run with NO login, so a
+      # machine started without a .env must not be reachable from the network.
+      # A reverse proxy on the same host still reaches 127.0.0.1:3000. To expose
+      # the port directly (real login only!), set FRONTEND_BIND=0.0.0.0.
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-3000}:3000"
     depends_on:
       - backend
     networks:

@@ -119,9 +119,12 @@ All fixtures must use `TestingSessionLocal` from that module.
 | `AUTH_DISABLED` | unset (`true` in docker-compose.yml) | Local no-auth mode. NEVER set in production |
 | `DB_ENGINE` | `sqlite` | `sqlite` or `postgres` (compose and Vercel use `postgres`) |
 | `DATABASE_URL` | — | Required when `DB_ENGINE=postgres` (Supabase pooler, port 6543, in production) |
-| `SECRET_KEY` | — | Required in production to sign JWTs |
+| `SECRET_KEY` | — | Signs JWTs. With login on, startup fails if missing, or (outside `ENV=local`) if it is a public placeholder |
 | `ALGORITHM` | `HS256` | JWT algorithm |
 | `FRONTEND_URL` | `http://localhost:3000` | CORS origin in non-local environments |
+| `FRONTEND_BIND` | `127.0.0.1` | Compose only: host address the frontend port is published on (`0.0.0.0` to expose it) |
+
+Operator CLI (admin bootstrap, password reset): `docker compose exec backend python -m app.cli create-admin --email <email>` / `reset-password --email <email>`. Migrations in the container: `docker compose exec backend alembic upgrade head`.
 
 ## Working Principles
 

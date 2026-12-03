@@ -65,8 +65,13 @@ Only port 3000 is published: the browser reaches the API through the
 frontend's `/backend` proxy. For the interactive API docs, run the backend
 without Docker (`uvicorn`, see below) and open http://localhost:8000/docs.
 
-Prefer running services without Docker, or deploying to production? See
-[AGENTS.md](./AGENTS.md) and [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+> **Not for a shared network or a server.** No-login mode gives anyone who can reach
+> port 3000 full creator access. To use real login, or to run AgendaU on your own
+> server, read **[docs/SELF_HOSTING.md](./docs/SELF_HOSTING.md)** first: it covers the
+> modes, every environment variable, HTTPS, backups, and troubleshooting.
+
+Running without Docker: [AGENTS.md](./AGENTS.md). Hosted deployment (Vercel + Supabase):
+[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
 
 ## Tech stack
 
@@ -88,7 +93,7 @@ from **technical reference** (how it is built):
 |---|---|
 | [**AGENTS.md**](./AGENTS.md) | Starting point: project overview, how to run each service, architecture, conventions. |
 | [**openspec/specs/**](./openspec/specs/) | Source of truth for behavior: what each capability must do (auth, courses, schedule generation, saved/shared schedules, comments), as requirements + scenarios. |
-| [**docs/**](./docs/) | Technical reference: [architecture](./docs/ARCHITECTURE.md), [database schema](./docs/DATABASE.md), [technology stack](./docs/TECHNOLOGIES.md), [deployment](./docs/DEPLOYMENT.md). |
+| [**docs/**](./docs/) | Technical reference: [self-hosting guide](./docs/SELF_HOSTING.md), [architecture](./docs/ARCHITECTURE.md), [database schema](./docs/DATABASE.md), [technology stack](./docs/TECHNOLOGIES.md), [deployment](./docs/DEPLOYMENT.md). |
 
 This project uses [OpenSpec](https://github.com/Fission-AI/OpenSpec): any
 behavior change is proposed as a *change* (`openspec/changes/`)

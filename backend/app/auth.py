@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.profile import Profile, UserRole
 from app.schemas.token_data import TokenData
+import logging
 import os
 
 # -------------------------
@@ -48,6 +49,40 @@ def assert_auth_mode_is_safe(env: str, auth_disabled: bool, database_url: str) -
     if "supabase.co" in url or "supabase.com" in url:
         raise RuntimeError(
             "AUTH_DISABLED=true cannot be used with a Supabase database. Unset AUTH_DISABLED."
+        )
+
+
+# Public placeholder keys (compose default, common template values). Signing tokens
+# with any of these lets anyone forge a token for any account.
+PLACEHOLDER_SECRET_KEYS = {
+    "local-dev-not-secret",
+    "change-me",
+    "changeme",
+    "secret",
+    "your-secret-key",
+}
+MIN_SECRET_KEY_LENGTH = 32
+
+
+def assert_secret_key_is_safe(env: str, auth_disabled: bool, secret_key: Optional[str]) -> None:
+    """Refuse to start with login enabled and a missing (or, off-local, public) SECRET_KEY."""
+    if auth_disabled or env == "test":
+        return
+    key = (secret_key or "").strip()
+    if not key:
+        raise RuntimeError(
+            "SECRET_KEY is required when login is enabled (AUTH_DISABLED is not true). "
+            "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+        )
+    if env != "local" and key.lower() in PLACEHOLDER_SECRET_KEYS:
+        raise RuntimeError(
+            f"SECRET_KEY is a public placeholder and cannot be used with ENV={env!r}: "
+            "anyone could forge login tokens. Set a long random SECRET_KEY."
+        )
+    if len(key) < MIN_SECRET_KEY_LENGTH:
+        logging.getLogger("app").warning(
+            "SECRET_KEY is shorter than %d characters; use a long random value.",
+            MIN_SECRET_KEY_LENGTH,
         )
 
 

@@ -5,7 +5,12 @@ from sqlalchemy import text
 
 from app.routers import comment, courses, schedule, auth
 from app.routers import saved_schedules, shared_schedules
-from app.auth import assert_auth_mode_is_safe, auth_disabled, seed_default_admin
+from app.auth import (
+    assert_auth_mode_is_safe,
+    assert_secret_key_is_safe,
+    auth_disabled,
+    seed_default_admin,
+)
 from app.database import Base, engine, SessionLocal
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import get_db
@@ -20,15 +25,21 @@ assert_auth_mode_is_safe(
     auth_disabled(),
     os.getenv("DATABASE_URL", ""),
 )
+# Fail closed: login cannot run with a missing (or, off-local, public) signing key.
+assert_secret_key_is_safe(
+    os.getenv("ENV", "local").lower(),
+    auth_disabled(),
+    os.getenv("SECRET_KEY"),
+)
 if auth_disabled():
     logging.getLogger("app").warning(
         "AUTH_DISABLED=true: authentication is OFF and every request runs as the local "
         "creator. Use only on a personal machine."
     )
 
-# Note: create_all runs in entrypoint.sh (once, before workers start)
-# to avoid race conditions with --workers > 1.
-# In local dev without Docker: run `python -m app.init_db` or use SQLite.
+# Note: in Docker, create_all runs in entrypoint.sh (once, before workers start)
+# to avoid race conditions with --workers > 1. Without Docker it runs here for
+# ENV=local/test.
 ENV_MODE = os.getenv("ENV", "local").lower()
 if ENV_MODE in ("local", "test"):
     Base.metadata.create_all(bind=engine)

@@ -64,7 +64,7 @@ export function Navbar() {
             </Link>
             {authDisabled && (
               <span
-                className="select-none rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                className="select-none rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[0.6875rem] text-muted-foreground"
                 title="Authentication is disabled: this instance runs locally as a single user"
               >
                 local mode
@@ -90,7 +90,7 @@ export function Navbar() {
                     className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card pl-1 pr-2.5 text-sm text-foreground transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-primary/60"
                     aria-label={`Account menu for ${user.name}`}
                   >
-                    <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-full bg-primary/15 font-mono text-[11px] font-semibold text-primary">
+                    <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-full bg-primary/15 font-mono text-[0.6875rem] font-semibold text-primary">
                       {initials(user.name)}
                     </span>
                     <span className="hidden max-w-[10rem] truncate font-medium lg:inline">{user.name}</span>
@@ -104,7 +104,7 @@ export function Navbar() {
                     >
                       <div className="px-2.5 pb-2 pt-1.5">
                         <p className="truncate text-sm font-semibold">{user.name}</p>
-                        <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{user.role}</p>
+                        <p className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{user.role}</p>
                       </div>
                       <DropdownMenu.Separator className="my-1 h-px bg-border" />
                       {accountItems.map(({ href, label, icon: Icon }) => (
@@ -172,7 +172,7 @@ export function Navbar() {
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{user.name}</p>
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{user.role}</p>
+                    <p className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{user.role}</p>
                   </div>
                 </div>
                 {[...items, ...accountItems].map(({ href, label, icon: Icon }) => (

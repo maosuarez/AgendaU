@@ -91,7 +91,7 @@ creacion-horarios/
 │   │   │
 │   │   ├── auth.py                 # JWT (create, verify), dependencies
 │   │   ├── database.py             # Engine selection (SQLite/Postgres), SessionLocal, get_db
-│   │   ├── config.py               # Environment variables + Settings
+│   │   ├── cli.py                  # Operator CLI: create-admin, reset-password
 │   │   ├── main.py                 # FastAPI app, CORS, lifespan (create tables)
 │   │   └── exceptions.py           # Custom exceptions
 │   │
@@ -193,7 +193,7 @@ creacion-horarios/
 | **Schemas** | `app/schemas/*.py` | Pydantic validation and serialization |
 | **Auth** | `app/auth.py` | JWT (create, verify), FastAPI dependencies |
 | **Database** | `app/database.py` | Engine selection, SessionLocal, `get_db()` |
-| **Config** | `app/config.py` | Environment variables, Settings |
+| **Operator CLI** | `app/cli.py` | `python -m app.cli create-admin / reset-password` (admin bootstrap, password reset) |
 | **Main** | `app/main.py` | FastAPI app initialization, CORS, lifespan |
 
 ## Key Patterns

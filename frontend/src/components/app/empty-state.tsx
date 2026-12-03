@@ -23,7 +23,7 @@ export function EmptyState({
           <span key={i} className="h-5 border-b border-r border-border/70" />
         ))}
         <span
-          className="absolute flex items-center justify-center rounded-md border-2 border-dashed border-primary/50 font-mono text-[9px] text-muted-foreground"
+          className="absolute flex items-center justify-center rounded-md border-2 border-dashed border-primary/50 font-mono text-[0.5625rem] text-muted-foreground"
           style={{ left: "calc(33.33% + 2px)", width: "calc(33.33% - 4px)", top: "calc(25% + 2px)", height: "calc(50% - 4px)" }}
         >
           drop here
