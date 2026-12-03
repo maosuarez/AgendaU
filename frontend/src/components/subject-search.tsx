@@ -184,7 +184,7 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
             >
               {subject}
               {alreadyAdded && (
-                <span className="shrink-0 font-mono text-[11px] font-normal">already added</span>
+                <span className="shrink-0 font-mono text-[0.6875rem] font-normal">already added</span>
               )}
             </button>
             )

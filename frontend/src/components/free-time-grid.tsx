@@ -107,20 +107,20 @@ export function FreeTimeGrid({
               aria-label={all ? `Unblock all of ${DAY_NAMES[d]}` : `Keep all of ${DAY_NAMES[d]} free`}
               title={all ? `Unblock ${DAY_NAMES[d]}` : `Keep ${DAY_NAMES[d]} free`}
               className={cn(
-                "flex flex-col items-center rounded-md py-1 font-mono text-[11px] transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex flex-col items-center rounded-md py-1 font-mono text-[0.6875rem] transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 count > 0 ? "text-primary" : "text-muted-foreground",
               )}
             >
               <span className="sm:hidden">{DAY_SHORT[d]}</span>
               <span className="hidden sm:inline">{DAY_NAMES[d]}</span>
-              <span aria-hidden="true" className={cn("text-[10px] opacity-80", count === 0 && "invisible")}>{count}h</span>
+              <span aria-hidden="true" className={cn("text-[0.625rem] opacity-80", count === 0 && "invisible")}>{count}h</span>
             </button>
           )
         })}
 
         {HOURS.map((hour) => (
           <div key={hour} className="contents">
-            <span aria-hidden="true" className="pr-1 pt-0.5 text-right font-mono text-[11px] leading-none text-muted-foreground">
+            <span aria-hidden="true" className="pr-1 pt-0.5 text-right font-mono text-[0.6875rem] leading-none text-muted-foreground">
               {hour}:00
             </span>
             {DAY_KEYS.map((day, d) => {
@@ -150,7 +150,7 @@ export function FreeTimeGrid({
                   }}
                   style={blocked ? BLOCKED_STYLE : undefined}
                   className={cn(
-                    "flex items-center justify-center rounded-md font-mono text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex items-center justify-center rounded-md font-mono text-[0.625rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     blocked
                       ? "font-semibold text-primary"
                       : "border border-border/60 text-transparent hover:border-primary/50 hover:bg-primary/5 hover:text-muted-foreground",

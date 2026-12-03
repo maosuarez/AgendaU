@@ -25,16 +25,16 @@
   --primary-foreground:     #FFFFFF;
 
   /* Secondary — soft tonal surface */
-  --secondary:              #EEF2FF;   /* indigo-50 */
-  --secondary-foreground:   #312E81;   /* indigo-900 — 11:1 on indigo-50 ✓ */
+  --secondary:              color-mix(in oklab, var(--primary) 10%, var(--background));
+  --secondary-foreground:   var(--foreground);
 
   /* Muted */
   --muted:                  #F3F4F6;   /* gray-100 */
   --muted-foreground:       #6B7280;   /* gray-500 — 4.6:1 on white ✓ */
 
-  /* Accent — Emerald (affirmative, success) */
-  --accent:                 #F0FDF4;   /* emerald-50 */
-  --accent-foreground:      #14532D;   /* emerald-900 — 12:1 on emerald-50 ✓ */
+  /* Accent — tint of the user's accent color (hover / selected surfaces) */
+  --accent:                 color-mix(in oklab, var(--primary) 14%, var(--card));
+  --accent-foreground:      var(--foreground);
 
   /* Destructive */
   --destructive:            #DC2626;   /* red-600 — 5.9:1 on white ✓ */
@@ -54,15 +54,12 @@
 
   /* Shape and rhythm */
   --radius:                 0.5rem;
-  --spacing-unit:           1rem;
-  --base-font-size:         16px;
-  --animation-duration:     0.15s;
 
   /* Sidebar */
   --sidebar:                #FFFFFF;
   --sidebar-foreground:     #111827;
-  --sidebar-primary:        #4F46E5;
-  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-primary:        var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent:         #F3F4F6;
   --sidebar-accent-foreground:  #111827;
   --sidebar-border:         #E5E7EB;
@@ -88,14 +85,14 @@
   --primary:                #818CF8;   /* indigo-400 — 6.4:1 on slate-900 ✓ */
   --primary-foreground:     #1E1B4B;
 
-  --secondary:              #1E293B;
-  --secondary-foreground:   #CBD5E1;   /* slate-300 — 8.4:1 on slate-800 ✓ */
+  --secondary:              color-mix(in oklab, var(--primary) 16%, var(--card));
+  --secondary-foreground:   var(--foreground);
 
   --muted:                  #1E293B;
   --muted-foreground:       #94A3B8;   /* slate-400 — 4.7:1 on slate-900 ✓ */
 
-  --accent:                 #1E293B;
-  --accent-foreground:      #34D399;   /* emerald-400 — 8.8:1 on slate-800 ✓ */
+  --accent:                 color-mix(in oklab, var(--primary) 22%, var(--card));
+  --accent-foreground:      var(--foreground);
 
   --destructive:            #F87171;   /* red-400 — 5.3:1 on slate-900 ✓ */
   --destructive-foreground: #450A0A;
@@ -112,8 +109,8 @@
 
   --sidebar:                #0F172A;
   --sidebar-foreground:     #F1F5F9;
-  --sidebar-primary:        #818CF8;
-  --sidebar-primary-foreground: #1E1B4B;
+  --sidebar-primary:        var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent:         #1E293B;
   --sidebar-accent-foreground:  #F1F5F9;
   --sidebar-border:         #334155;
@@ -121,40 +118,46 @@
 }
 
 /* ============================================================
-   HIGH CONTRAST — real theme, not just a filter
+   HIGH CONTRAST — layered on top of light OR dark; keeps the user's accent
+   (primary/ring stay as set by applySettings). Raises text, muted text,
+   borders and focus outline.
    ============================================================ */
 .high-contrast {
+  --background:             #FFFFFF;
+  --foreground:             #000000;
+  --card:                   #FFFFFF;
+  --card-foreground:        #000000;
+  --popover:                #FFFFFF;
+  --popover-foreground:     #000000;
+  --muted:                  #EDEDED;
+  --muted-foreground:       #1F1F1F;
+  --destructive:            #B00020;
+  --destructive-foreground: #FFFFFF;
+  --border:                 #000000;
+  --input:                  #000000;
+  --sidebar:                #FFFFFF;
+  --sidebar-foreground:     #000000;
+  --sidebar-border:         #000000;
+}
+.dark.high-contrast {
   --background:             #000000;
   --foreground:             #FFFFFF;
-  --card:                   #0A0A0A;
+  --card:                   #000000;
   --card-foreground:        #FFFFFF;
-  --popover:                #0A0A0A;
+  --popover:                #000000;
   --popover-foreground:     #FFFFFF;
-
-  --primary:                #FFFF00;   /* Yellow — maximum contrast on black */
-  --primary-foreground:     #000000;
-
-  --secondary:              #1A1A1A;
-  --secondary-foreground:   #FFFFFF;
-
   --muted:                  #1A1A1A;
-  --muted-foreground:       #E5E5E5;
-
-  --accent:                 #1A1A1A;
-  --accent-foreground:      #00FF88;
-
-  --destructive:            #FF6B6B;
+  --muted-foreground:       #EBEBEB;
+  --destructive:            #FF8A8A;
   --destructive-foreground: #000000;
-
   --border:                 #FFFFFF;
-  --input:                  #000000;
-  --ring:                   #FFFF00;
-
+  --input:                  #FFFFFF;
   --sidebar:                #000000;
   --sidebar-foreground:     #FFFFFF;
-  --sidebar-primary:        #FFFF00;
-  --sidebar-primary-foreground: #000000;
   --sidebar-border:         #FFFFFF;
+}
+.high-contrast :focus-visible {
+  outline-width: 3px;
 }
 
 /* ============================================================
@@ -213,7 +216,6 @@
 
   body {
     @apply bg-background text-foreground;
-    font-size: var(--base-font-size);
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -237,6 +239,13 @@
 /* ============================================================
    MOTION — ALWAYS respects system preferences
    ============================================================ */
+/* .no-motion is set on <html> by Animations off / Reduced motion (see lib/apply-settings.ts) */
+.no-motion *, .no-motion *::before, .no-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

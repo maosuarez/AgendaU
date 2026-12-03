@@ -51,7 +51,7 @@ export function ScheduleCard({
         <div className="flex min-w-0 flex-col gap-1 px-1">
           <h2 className="truncate text-sm font-semibold text-foreground">{title}</h2>
           {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
-          <p className="font-mono text-[11px] text-muted-foreground">
+          <p className="font-mono text-[0.6875rem] text-muted-foreground">
             {courses.length} {courses.length === 1 ? "course" : "courses"} · {days} {days === 1 ? "day" : "days"}
           </p>
           {children}

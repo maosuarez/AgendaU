@@ -417,7 +417,7 @@ export function ScheduleDisplay({
               <span
                 key={day}
                 className={cn(
-                  "pb-2 text-center font-mono text-[11px] sm:text-xs",
+                  "pb-2 text-center font-mono text-[0.6875rem] sm:text-xs",
                   busyCols.has(c) ? "font-semibold text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -431,7 +431,7 @@ export function ScheduleDisplay({
               <React.Fragment key={`h-${r}`}>
                 <span
                   aria-hidden="true"
-                  className="-translate-y-1.5 pr-1 text-right font-mono text-[10px] leading-none text-muted-foreground sm:text-[11px]"
+                  className="-translate-y-1.5 pr-1 text-right font-mono text-[0.625rem] leading-none text-muted-foreground sm:text-[0.6875rem]"
                   style={{ gridRow: r + 2, gridColumn: 1 }}
                 >
                   {label}
@@ -476,17 +476,17 @@ export function ScheduleDisplay({
                   )}
                   style={{ ...blockStyle(color, selected ? 34 : 24), gridRow: `${run.start + 2} / span ${run.length}`, gridColumn: run.col + 2 }}
                 >
-                  <span aria-hidden="true" className="font-mono text-[11px] font-bold leading-tight text-foreground sm:hidden">
+                  <span aria-hidden="true" className="font-mono text-[0.6875rem] font-bold leading-tight text-foreground sm:hidden">
                     {abbreviate(subject)}
                   </span>
-                  <span className="hidden text-[13px] font-semibold leading-tight text-foreground sm:line-clamp-2">
+                  <span className="hidden text-[0.8125rem] font-semibold leading-tight text-foreground sm:line-clamp-2">
                     {subject}
                   </span>
-                  <span className="mt-0.5 hidden font-mono text-[10px] text-muted-foreground sm:block">
+                  <span className="mt-0.5 hidden font-mono text-[0.625rem] text-muted-foreground sm:block">
                     {startHour}:00–{endHour}:00
                   </span>
                   {location && run.length > 1 && (
-                    <span className="mt-auto hidden max-w-full truncate text-[11px] text-muted-foreground md:block">{location}</span>
+                    <span className="mt-auto hidden max-w-full truncate text-[0.6875rem] text-muted-foreground md:block">{location}</span>
                   )}
                 </button>
               )
@@ -519,18 +519,18 @@ export function ScheduleDisplay({
                   style={{ background: tint(color, selected ? 18 : 9), borderLeft: `3px solid ${color}` }}
                 >
                   <span className="flex items-baseline gap-2 text-sm font-semibold leading-snug text-foreground">
-                    <span aria-hidden="true" className="font-mono text-[11px] font-bold sm:hidden" style={{ color }}>
+                    <span aria-hidden="true" className="font-mono text-[0.6875rem] font-bold sm:hidden" style={{ color }}>
                       {abbreviate(course.subject)}
                     </span>
                     {course.subject}
                   </span>
                   <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold" style={{ background: tint(color, 30), color: "var(--foreground)" }}>
+                    <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold" style={{ background: tint(color, 30), color: "var(--foreground)" }}>
                       {course.code}
                     </span>
                     <span className="truncate">{course.teacher_name}</span>
                   </span>
-                  <span className="flex flex-col gap-0.5 font-mono text-[11px] text-muted-foreground">
+                  <span className="flex flex-col gap-0.5 font-mono text-[0.6875rem] text-muted-foreground">
                     {course.schedules.map((s, i) => (
                       <span key={i} className="flex min-w-0 items-center gap-1">
                         <span className="shrink-0">{(DAY_DISPLAY_MAP[s.day] ?? s.day).slice(0, 3)} {fmtTime(s.start_time)}–{fmtTime(s.end_time)}</span>
@@ -579,7 +579,7 @@ export function ScheduleDisplay({
                           }}
                           className="p-0.5"
                         />
-                        <span className={cn("font-mono text-[10px]", current ? "font-semibold text-primary" : "text-muted-foreground")}>
+                        <span className={cn("font-mono text-[0.625rem]", current ? "font-semibold text-primary" : "text-muted-foreground")}>
                           #{k + 1}
                         </span>
                       </button>

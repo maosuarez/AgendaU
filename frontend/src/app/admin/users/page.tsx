@@ -145,12 +145,12 @@ export default function AdminUsersPage() {
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-semibold text-foreground truncate">{u.name}</span>
                             {isPrimaryAdmin && (
-                              <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary">
+                              <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[0.6875rem] text-primary">
                                 Primary Admin
                               </span>
                             )}
                             {isCurrentUser && (
-                              <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary">
+                              <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[0.6875rem] text-primary">
                                 You
                               </span>
                             )}

@@ -178,7 +178,7 @@ export function ScheduleDrop({ className }: { className?: string }) {
         aria-label="Animated weekly calendar: class sections drop into place, a clashing section is rejected, and a conflict-free schedule is completed."
         className="aspect-[1/1.02] rounded-2xl border border-border bg-card p-3.5 shadow-2xl"
       >
-        <div className="grid grid-cols-[38px_repeat(6,1fr)] pb-2 font-mono text-[11px] text-muted-foreground">
+        <div className="grid grid-cols-[38px_repeat(6,1fr)] pb-2 font-mono text-[0.6875rem] text-muted-foreground">
           <span />
           {DAYS.map((d) => (
             <span key={d} className="text-center">{d}</span>
@@ -186,7 +186,7 @@ export function ScheduleDrop({ className }: { className?: string }) {
         </div>
 
         <div className="grid h-[calc(100%-26px)] grid-cols-[38px_1fr]">
-          <div className="grid grid-rows-[repeat(12,1fr)] font-mono text-[10px] text-muted-foreground/80">
+          <div className="grid grid-rows-[repeat(12,1fr)] font-mono text-[0.625rem] text-muted-foreground/80">
             {HOURS.map((h) => (
               <span key={h} className="-translate-y-1.5">{h}</span>
             ))}
@@ -204,16 +204,16 @@ export function ScheduleDrop({ className }: { className?: string }) {
                   key={b.id}
                   style={blockStyle(b)}
                   className={cn(
-                    "landing-block absolute overflow-hidden rounded-md px-1.5 py-1 text-[11px] font-semibold leading-tight text-foreground shadow-md",
+                    "landing-block absolute overflow-hidden rounded-md px-1.5 py-1 text-[0.6875rem] font-semibold leading-tight text-foreground shadow-md",
                     b.state === "conflict" && "landing-block-conflict",
                   )}
                 >
                   <span className="block truncate">{course.name}</span>
-                  <small className="block truncate font-mono text-[9.5px] font-medium text-muted-foreground">
+                  <small className="block truncate font-mono text-[0.5938rem] font-medium text-muted-foreground">
                     {course.code} · S{b.sec + 1}
                   </small>
                   {b.state === "conflict" && (
-                    <span className="absolute bottom-1 right-1 rounded-sm bg-destructive px-1 font-mono text-[9px] text-destructive-foreground">
+                    <span className="absolute bottom-1 right-1 rounded-sm bg-destructive px-1 font-mono text-[0.5625rem] text-destructive-foreground">
                       ✕ conflict
                     </span>
                   )}

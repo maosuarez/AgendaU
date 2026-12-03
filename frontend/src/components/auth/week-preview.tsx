@@ -71,7 +71,7 @@ function Block({ slot, color, label, icon, className }: BlockProps) {
       >
         <Icon size={13} strokeWidth={3} />
       </span>
-      <span className="font-mono text-[11px] font-semibold text-foreground">{label}</span>
+      <span className="font-mono text-[0.6875rem] font-semibold text-foreground">{label}</span>
     </div>
   )
 }
@@ -105,7 +105,7 @@ export function WeekPreview(props: WeekPreviewProps) {
       />
 
       <div className="rounded-2xl border border-border bg-card p-3.5 shadow-2xl">
-        <div className="grid grid-cols-[38px_repeat(6,1fr)] pb-2 font-mono text-[11px] text-muted-foreground">
+        <div className="grid grid-cols-[38px_repeat(6,1fr)] pb-2 font-mono text-[0.6875rem] text-muted-foreground">
           <span />
           {DAYS.map((d) => (
             <span key={d} className="text-center">{d}</span>
@@ -113,7 +113,7 @@ export function WeekPreview(props: WeekPreviewProps) {
         </div>
 
         <div className="grid h-[440px] grid-cols-[38px_1fr]">
-          <div className="grid grid-rows-[repeat(8,1fr)] font-mono text-[10px] text-muted-foreground">
+          <div className="grid grid-rows-[repeat(8,1fr)] font-mono text-[0.625rem] text-muted-foreground">
             {HOURS.map((h) => (
               <span key={h}>{h}</span>
             ))}
@@ -153,7 +153,7 @@ export function WeekPreview(props: WeekPreviewProps) {
                   return (
                     <div
                       key={`ghost-${i}`}
-                      className="absolute flex items-center justify-center rounded-lg border-2 border-dashed font-mono text-[10px]"
+                      className="absolute flex items-center justify-center rounded-lg border-2 border-dashed font-mono text-[0.625rem]"
                       style={{ ...position(slot), borderColor: `color-mix(in oklab, ${color} 55%, transparent)`, color: "var(--muted-foreground)" }}
                     >
                       {i === 3 ? "elective" : "drop here"}
