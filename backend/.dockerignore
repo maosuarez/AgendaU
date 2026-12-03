@@ -1,0 +1,16 @@
+# The image installs dependencies from uv.lock into its own venv; never copy the
+# host venv, caches, local databases or env files into the build context.
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.coverage
+htmlcov
+data
+*.db
+.env*
+tests
+scripts
+.git
+Dockerfile
+.dockerignore

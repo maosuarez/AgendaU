@@ -10,7 +10,7 @@
 | Database | `postgres:17-alpine` container (`pg_data` volume, trust auth, port not published) | Supabase Postgres via the transaction pooler (port 6543) |
 | Auth | Disabled by default (`AUTH_DISABLED=true`): no signup/login, one local creator profile | Real JWT auth (`AUTH_DISABLED` unset) |
 | Config | None: `docker compose up --build` runs with no `.env` | Vercel environment variables (below) |
-| Schema | `Base.metadata.create_all` on startup (`ENV=local`) | Alembic (see "Production schema and Alembic") |
+| Schema | `Base.metadata.create_all` on every container start (`backend/entrypoint.sh`) | Alembic (see "Production schema and Alembic") |
 
 ## Local Development
 
@@ -137,7 +137,7 @@ The app is deployed on Vercel (frontend and backend as two services, see `vercel
 | `ENV` | `production` |
 | `DB_ENGINE` | `postgres` |
 | `DATABASE_URL` | Supabase **transaction pooler** connection string, port **6543** (`postgresql://postgres.<project-ref>:<password>@<pooler-host>:6543/postgres`) |
-| `SECRET_KEY` | Long random secret used to sign JWTs |
+| `SECRET_KEY` | Long random secret used to sign JWTs. The backend refuses to start without one, or with a public placeholder such as `local-dev-not-secret` |
 | `ALGORITHM` | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | e.g. `60` |
 | `FRONTEND_URL` | Production frontend origin (CORS), e.g. `https://<your-domain>` |
@@ -182,7 +182,7 @@ Use this separate file rather than `backend/.env`: the app loads `backend/.env` 
 
 ### Self-hosting with Docker
 
-`docker compose up --build` is the local stack and is no-auth by default. To self-host with real auth, set `ENV=production` (so no default `admin` / `admin` is seeded and CORS uses `FRONTEND_URL`), `AUTH_DISABLED=false`, and a real `SECRET_KEY`, and put it behind HTTPS. For a managed database use `DB_ENGINE=postgres` with your own `DATABASE_URL`.
+`docker compose up --build` is the local stack and is no-auth by default. To run it on your own server with real login (`ENV=production`, `AUTH_DISABLED=false`, your own `SECRET_KEY`, HTTPS in front of port 3000, optional external database), follow the step-by-step guide in [SELF_HOSTING.md](./SELF_HOSTING.md). It also lists every environment variable and the known gaps.
 
 ---
 

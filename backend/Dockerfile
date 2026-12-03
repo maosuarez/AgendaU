@@ -24,6 +24,10 @@ RUN uv sync --frozen --no-dev --no-cache
 ENV PATH="/app/.venv/bin:$PATH"
 
 COPY ./app ./app
+# Alembic config + revisions, so migrations run inside the container:
+#   docker compose exec backend alembic upgrade head
+COPY alembic.ini ./
+COPY ./alembic ./alembic
 COPY entrypoint.sh /entrypoint.sh
 
 RUN adduser --disabled-password fastapiuser \
