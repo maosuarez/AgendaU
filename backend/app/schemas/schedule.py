@@ -13,6 +13,22 @@ MAX_FREETIME_HOURS_PER_DAY = 24
 CATALOG_CODE_MAX = 40
 
 
+def validate_freetime(value: Optional[Dict[str, List[int]]]):
+    """Free time: at most 7 English weekdays (any case) -> hours 0-23, at most 24 each."""
+    if not value:
+        return value
+    if len(value) > MAX_FREETIME_DAYS:
+        raise ValueError(f"Free time can list at most {MAX_FREETIME_DAYS} days")
+    if any(len(hours) > MAX_FREETIME_HOURS_PER_DAY for hours in value.values()):
+        raise ValueError(f"Free time can list at most {MAX_FREETIME_HOURS_PER_DAY} hours per day")
+    for day, hours in value.items():
+        if parse_weekday(day) is None:
+            raise ValueError(f"Free time day '{day}' must be an English weekday name")
+        if any(not 0 <= h <= 23 for h in hours):
+            raise ValueError("Free time hours must be between 0 and 23")
+    return value
+
+
 # Pydantic models for request/response
 class SubjectPreference(BaseModel):
     """
@@ -50,18 +66,7 @@ class FilteredCourses(BaseModel):
     @field_validator("freetime")
     @classmethod
     def _bound_freetime(cls, value: Optional[Dict[str, List[int]]]):
-        if not value:
-            return value
-        if len(value) > MAX_FREETIME_DAYS:
-            raise ValueError(f"Free time can list at most {MAX_FREETIME_DAYS} days")
-        if any(len(hours) > MAX_FREETIME_HOURS_PER_DAY for hours in value.values()):
-            raise ValueError(f"Free time can list at most {MAX_FREETIME_HOURS_PER_DAY} hours per day")
-        for day, hours in value.items():
-            if parse_weekday(day) is None:
-                raise ValueError(f"Free time day '{day}' must be an English weekday name")
-            if any(not 0 <= h <= 23 for h in hours):
-                raise ValueError("Free time hours must be between 0 and 23")
-        return value
+        return validate_freetime(value)
 
     class ConfigDict:
         json_schema_extra = {

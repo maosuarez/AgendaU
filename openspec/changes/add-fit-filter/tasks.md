@@ -2,9 +2,9 @@
 
 ## 1. Backend
 
-- [ ] 1.1 Implement group and subject verdicts on `app/scheduling/`; verify unit tests share fixtures with the generator and agree with it
-- [ ] 1.2 Add `POST /catalog/fit` with auth and bounds; verify contract, auth and 422 tests
-- [ ] 1.3 Filter before paginating and cache term meetings; verify a full-term evaluation under 1 s with the real snapshot size
+- [x] 1.1 Implement group and subject verdicts on `app/scheduling/`; verify unit tests share fixtures with the generator and agree with it
+- [x] 1.2 Add `POST /catalog/fit` with auth and bounds; verify contract, auth and 422 tests
+- [x] 1.3 Filter before paginating and cache term meetings; verify a full-term evaluation under 1 s with the real snapshot size
 
 ## 2. Frontend
 

@@ -1,0 +1,94 @@
+"""POST /catalog/fit request and response (openspec change add-fit-filter)."""
+from typing import Dict, List, Literal, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.schedule import validate_freetime
+
+MAX_SELECTED_GROUPS = 20
+MAX_SUBJECT_IDS = 50
+FIT_PAGE_SIZE_MAX = 100
+FIT_QUERY_MAX = 100
+
+Verdict = Literal["fits", "conflicts", "pending"]
+
+
+class FitRequest(BaseModel):
+    """What the student already has, plus which subjects to evaluate.
+
+    Give ``subject_ids`` (at most 50) to evaluate those subjects, or leave it
+    out to evaluate the term's listing filtered by ``q`` and paginated. With
+    ``only_fitting`` the listing is filtered before paginating, so pages are
+    full; pending subjects are kept only with ``include_pending``.
+    """
+    term: Optional[str] = Field(default=None, min_length=1, max_length=20)
+    selected_codes: List[int] = Field(default_factory=list, max_length=MAX_SELECTED_GROUPS)
+    freetime: Optional[Dict[str, List[int]]] = Field(default_factory=dict)
+    subject_ids: Optional[List[int]] = Field(default=None, max_length=MAX_SUBJECT_IDS)
+    q: Optional[str] = Field(default=None, max_length=FIT_QUERY_MAX)
+    only_fitting: bool = False
+    include_pending: bool = False
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=25, ge=1, le=FIT_PAGE_SIZE_MAX)
+
+    @field_validator("freetime")
+    @classmethod
+    def _bound_freetime(cls, value):
+        return validate_freetime(value)
+
+
+class ClashOut(BaseModel):
+    """A meeting of the evaluated group and what it overlaps."""
+    reason: Literal["selected", "blocked"]
+    day: str
+    start_time: str
+    end_time: str
+    # Set when reason == "selected"
+    code: Optional[int] = None
+    subject: Optional[str] = None
+    component: Optional[str] = None
+    with_day: str
+    with_start_time: str
+    with_end_time: str
+
+
+class GroupFit(BaseModel):
+    code: int
+    section: Optional[str] = None
+    component: Optional[str] = None
+    teacher_name: Optional[str] = None
+    selected: bool = False
+    verdict: Verdict
+    clashes: List[ClashOut] = Field(default_factory=list)
+
+
+class SubjectFit(BaseModel):
+    subject_id: int
+    subject: str
+    catalog_code: Optional[str] = None
+    selected: bool = False
+    verdict: Verdict
+    groups: List[GroupFit]
+
+
+class SelectedGroupOut(BaseModel):
+    code: int
+    # False when the code is no longer offered in the term (withdrawn).
+    found: bool
+    subject: Optional[str] = None
+    subject_id: Optional[int] = None
+    catalog_code: Optional[str] = None
+    component: Optional[str] = None
+    section: Optional[str] = None
+    # Against the other selected subjects and the blocked time.
+    verdict: Optional[Verdict] = None
+    clashes: List[ClashOut] = Field(default_factory=list)
+
+
+class FitResponse(BaseModel):
+    term: str
+    total: int
+    page: int
+    page_size: int
+    selection: List[SelectedGroupOut]
+    subjects: List[SubjectFit]
