@@ -28,8 +28,10 @@ BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Revisions whose schema `create_all` could have produced before migrations
 # ran locally, newest first, keyed by a table that revision introduced.
+# (Since the term-aware catalog, local schemas are always versioned, so no
+# newer entry is needed.)
 _STAMP_BY_TABLE = (
-    ("terms", "head"),
+    ("terms", "b8e5f3d02c41"),
     ("auth_attempts", "3c1e9a7d2b4f"),
     ("courses", "fbdfc6041a6d"),
 )
