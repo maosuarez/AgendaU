@@ -10,7 +10,7 @@
 | Database | `postgres:17-alpine` container (`pg_data` volume, trust auth, port not published) | Supabase Postgres via the transaction pooler (port 6543) |
 | Auth | Disabled by default (`AUTH_DISABLED=true`): no signup/login, one local creator profile | Real JWT auth (`AUTH_DISABLED` unset) |
 | Config | None: `docker compose up --build` runs with no `.env` | Vercel environment variables (below) |
-| Schema | `Base.metadata.create_all` on every container start (`backend/entrypoint.sh`) | Alembic (see "Production schema and Alembic") |
+| Schema | Alembic on every container start (`backend/entrypoint.sh` → `python -m app.db_upgrade`; old volumes are stamped, then upgraded) | Alembic (see "Production schema and Alembic") |
 
 ## Local Development
 
@@ -181,6 +181,49 @@ backend/scripts/migrate_prod.sh current   # applied revision only
 ```
 
 Use this separate file rather than `backend/.env`: the app loads `backend/.env` automatically on startup, and a production URL must never end up in a local run.
+
+#### Release: term-aware catalog (revisions `a7d4e2c91b30`, `b8e5f3d02c41`)
+
+These revisions assign every course to term `2027-1`, create one subject per
+course name, copy each course's teacher as the primary instructor of its
+blocks, translate the remaining Spanish day names, make course codes unique
+per term and enable row level security on `terms`, `subjects`,
+`schedule_instructors` and `auth_attempts`. Course ids do not change.
+
+The previous backend cannot create courses once `term_id` is required:
+**do not create or edit courses between step 3 and step 4.**
+
+1. **Back up.** Take a dump of the production database (Supabase dashboard →
+   Database → Backups, or `pg_dump` 17+ / `supabase db dump` against the
+   session pooler URL) and keep it outside the repository.
+2. **Check.** `backend/scripts/migrate_prod.sh check` must list exactly the two
+   pending revisions above on top of `3c1e9a7d2b4f`.
+3. **Migrate.** `backend/scripts/migrate_prod.sh` (upgrade head).
+4. **Deploy** the backend, then the frontend.
+5. **Verify** (Supabase SQL editor or MCP):
+   ```sql
+   select count(*) from courses;                         -- 47
+   select count(*) from course_schedules;                -- 58
+   select count(*) from course_schedules
+    where day not in ('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'); -- 0
+   select code, is_active from terms;                    -- 2027-1 | true
+   select relname, relrowsecurity from pg_class
+    where relname in ('terms','subjects','schedule_instructors','auth_attempts');  -- all true
+   ```
+   The anonymous data API (`/rest/v1/terms` with the publishable key) must
+   return no rows.
+
+**Rollback**, from the least to the most drastic:
+- Redeploy the previous backend and frontend builds. The old backend still
+  reads the migrated schema; only course creation fails.
+- Downgrade: `cd backend && uv run --env-file .env.migration alembic downgrade 3c1e9a7d2b4f`.
+  It refuses when more than one term exists. Day names stay in English.
+- Restore the dump from step 1.
+
+The steps were rehearsed on 2026-12-04 against a PostgreSQL copy built from
+the production rows (catalog tables copied as-is, profiles and schedule
+snapshots replaced by placeholders): upgrade, verification, downgrade and
+upgrade again, plus API reads and schedule generation on the migrated copy.
 
 ### Self-hosting with Docker
 
