@@ -27,6 +27,8 @@ class SubjectPreference(BaseModel):
 
 class FilteredCourses(BaseModel):
     preferencias: Dict[str, SubjectPreference]
+    # Academic term code; the active term when omitted.
+    term: Optional[str] = Field(default=None, min_length=1, max_length=20)
     freetime: Optional[Dict[str, List[int]]] = Field(default_factory=dict)
 
     @field_validator("preferencias")

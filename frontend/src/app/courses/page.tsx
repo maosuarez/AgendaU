@@ -24,7 +24,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
-import { includesFolded } from "@/lib/text"
+import { useActiveTerm } from "@/lib/terms"
 
 interface Schedule {
   day: string
@@ -39,7 +39,21 @@ interface Course {
   code: number
   teacher_full_name: string
   schedules: Schedule[]
+  term?: string | null
+  section?: string | null
+  component?: string | null
 }
+
+interface CoursePage {
+  term: string
+  total: number
+  page: number
+  page_size: number
+  items: Course[]
+}
+
+/** Sections per page of the catalog listing (backend maximum: 100). */
+const PAGE_SIZE = 50
 
 // The backend returns days in Spanish without accents (Monday, Wednesday, Saturday).
 // This map translates them for UI display.
@@ -97,37 +111,55 @@ export default function CoursesPage() {
     requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
   }
 
-  // Fetch without setting loading/error synchronously, so it is safe to call from an effect
-  // (loading starts as true and error as "" on mount).
-  const loadCourses = async () => {
-    try {
-      const response = await fetch(getApiUrl("/courses/all"))
-      if (response.ok) {
-        const data = await response.json()
-        setCourses(data)
-      } else {
-        setError(await apiErrorMessage(response, "Couldn't load the course list."))
-      }
-    } catch (err) {
-      setError(getErrorMessage(err, "Couldn't load the course list."))
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  const [reloadKey, setReloadKey] = useState(0)
+  const activeTerm = useActiveTerm()
+  const requestRef = useRef(0)
 
-  // Reload with spinner and cleared error (after create/edit/delete/import)
-  const fetchCourses = async () => {
-    setLoading(true)
-    setError("")
-    await loadCourses()
-  }
-
+  // Search runs on the server; wait for a pause in typing and restart at page 1.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data fetch; setState only runs after the awaited request
-    loadCourses()
-    // loadCourses is recreated every render; fetch only once on mount
-  }, [])
+    const id = setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(id)
+  }, [searchTerm])
+
+  // Fetch one page of the active term. Only the latest request may update state.
+  useEffect(() => {
+    const requestId = ++requestRef.current
+    const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) })
+    if (debouncedSearch) params.set("q", debouncedSearch)
+    const load = async () => {
+      setLoading(true)
+      setError("")
+      try {
+        const response = await fetch(getApiUrl(`/courses?${params}`))
+        if (requestId !== requestRef.current) return
+        if (response.ok) {
+          const data: CoursePage = await response.json()
+          setCourses(data.items)
+          setTotal(data.total)
+        } else {
+          setError(await apiErrorMessage(response, "Couldn't load the course list."))
+        }
+      } catch (err) {
+        if (requestId !== requestRef.current) return
+        setError(getErrorMessage(err, "Couldn't load the course list."))
+        console.error(err)
+      } finally {
+        if (requestId === requestRef.current) setLoading(false)
+      }
+    }
+    load()
+  }, [page, debouncedSearch, reloadKey])
+
+  // Reload the current page (after create/edit/delete/import)
+  const fetchCourses = () => setReloadKey((k) => k + 1)
+
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   const handleBulkImport = async () => {
     setBulkParseError("")
@@ -180,8 +212,8 @@ export default function CoursesPage() {
         },
       })
       if (response.ok) {
-        setCourses(courses.filter((c) => c.id !== id))
         if (selectedCourse?.id === id) setSelectedCourse(null)
+        fetchCourses()
       } else {
         setError(await apiErrorMessage(response, "Couldn't delete the course.", {
           403: "Only creators can delete courses.",
@@ -193,12 +225,8 @@ export default function CoursesPage() {
     }
   }
 
-  const filteredCourses = courses.filter(
-    (course) =>
-      includesFolded(course.subject, searchTerm) ||
-      course.code.toString().includes(searchTerm.trim()) ||
-      includesFolded(course.teacher_full_name ?? "", searchTerm),
-  )
+  // The server already filtered by the search text.
+  const filteredCourses = courses
 
   // Sections grouped by subject (case/space-insensitive), groups and sections sorted.
   const groups = useMemo(() => {
@@ -245,7 +273,7 @@ export default function CoursesPage() {
   return (
     <AppShell fit>
       <PageHeader
-        eyebrow="Catalog"
+        eyebrow={activeTerm ? `Catalog · Term ${activeTerm}` : "Catalog"}
         title="Course"
         accent="management."
         description="Every section students can drop into their week."
@@ -282,7 +310,7 @@ export default function CoursesPage() {
         {/* ── List ── */}
         <Panel
           title="Sections"
-          meta={loading ? undefined : `${groups.length} ${groups.length === 1 ? "course" : "courses"} · ${searching ? `${filteredCourses.length} of ${courses.length}` : courses.length} sections`}
+          meta={loading ? undefined : `${total} ${total === 1 ? "section" : "sections"}${searching ? " found" : ""}${pageCount > 1 ? ` · page ${page} of ${pageCount}` : ""}`}
           actions={
             <div className="relative w-full sm:w-72">
               <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -411,6 +439,29 @@ export default function CoursesPage() {
                 )
               })}
             </ul>
+          )}
+          {pageCount > 1 && (
+            <nav aria-label="Course pages" className="flex items-center justify-between gap-2 border-t border-border px-3 py-2 sm:px-4">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={loading || page <= 1}
+              >
+                Previous
+              </Button>
+              <span className="font-mono text-xs text-muted-foreground" aria-live="polite">
+                Page {page} of {pageCount}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                disabled={loading || page >= pageCount}
+              >
+                Next
+              </Button>
+            </nav>
           )}
         </Panel>
 

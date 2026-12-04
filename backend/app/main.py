@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 
 from app.routers import comment, courses, schedule, auth
-from app.routers import saved_schedules, shared_schedules
+from app.routers import saved_schedules, shared_schedules, terms
 from app.auth import (
     assert_auth_mode_is_safe,
     assert_secret_key_is_safe,
@@ -117,6 +117,7 @@ app.add_middleware(StripPathPrefixMiddleware, prefix="/backend")
 
 app.include_router(auth.router)
 app.include_router(courses.router)
+app.include_router(terms.router)
 app.include_router(comment.router)
 app.include_router(schedule.router)
 app.include_router(saved_schedules.router)

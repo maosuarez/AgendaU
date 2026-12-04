@@ -18,17 +18,17 @@
 
 ## 3. API
 
-- [ ] 3.1 Scope course reads and search endpoints to a term; verify tests for default, explicit and unknown term
-- [ ] 3.2 Apply per-term code uniqueness to create, update and bulk import; verify with tests
-- [ ] 3.3 Add `GET /terms` and creator-only activation; verify role and single-active tests
-- [ ] 3.4 Add paginated `GET /courses`; verify page limits, accent-insensitive query and query count independent of page size
-- [ ] 3.5 Include new fields in course responses without removing existing ones; verify existing tests pass unmodified
-- [ ] 3.6 Filter schedule generation to the active term; verify a group from another term is never returned
+- [x] 3.1 Scope course reads and search endpoints to a term; verify tests for default, explicit and unknown term
+- [x] 3.2 Apply per-term code uniqueness to create, update and bulk import; verify with tests
+- [x] 3.3 Add `GET /terms` and creator-only activation; verify role and single-active tests
+- [x] 3.4 Add paginated `GET /courses`; verify page limits, accent-insensitive query and query count independent of page size
+- [x] 3.5 Include new fields in course responses without removing existing ones; verify existing tests pass unmodified
+- [x] 3.6 Filter schedule generation to the active term; verify a group from another term is never returned
 
 ## 4. Frontend
 
-- [ ] 4.1 Move the courses page to the paginated listing; verify with 3,000 seeded groups that only one page is requested
-- [ ] 4.2 Show the active term in the courses page and generator; verify lint and build pass
+- [x] 4.1 Move the courses page to the paginated listing; verify with 3,000 seeded groups that only one page is requested
+- [x] 4.2 Show the active term in the courses page and generator; verify lint and build pass
 
 ## 5. Release
 

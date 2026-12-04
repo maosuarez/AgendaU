@@ -16,8 +16,13 @@ class CourseBase(BaseModel):
     # To limit maximum code (for example 6 digits), add:
     # code: Annotated[int, Field(strict=True, gt=0, le=999999)]
 
+TERM_CODE_MAX = 20
+
+
 # Schema for course creation requests
 class CourseCreate(CourseBase):
+    # Academic term code (e.g. "2027-1"); the active term when omitted.
+    term: Optional[Annotated[str, Field(min_length=1, max_length=TERM_CODE_MAX)]] = None
     teacher_name: Annotated[str, Field(min_length=1, max_length=TEACHER_MAX)]
     schedules: Annotated[
         List[CourseScheduleCreate],
@@ -71,3 +76,14 @@ class LocationSuggestion(BaseModel):
     """Location/classroom suggestion for autocomplete"""
     location: str
 
+
+
+class TermOut(BaseModel):
+    code: str
+    name: Optional[str] = None
+    is_active: bool
+
+
+class TermList(BaseModel):
+    active: Optional[str]
+    terms: List[TermOut]

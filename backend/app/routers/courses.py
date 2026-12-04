@@ -1,10 +1,10 @@
 import logging
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from typing import Annotated
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.exc import SQLAlchemyError
 from datetime import time, datetime
 from sqlalchemy import func
@@ -12,12 +12,14 @@ from sqlalchemy import func
 from app.models.course import Course
 from app.models.course_schedule import CourseSchedule
 from app.models.teacher import Teacher
+from app.models.schedule_instructor import ScheduleInstructor
+from app.catalog import get_or_create_subject_by_name, resolve_term
 from app.schemas.course import CourseCreate, CourseUpdate, CodeOption, TeacherOption, SubjectOption, TeacherNameSuggestion, LocationSuggestion
 from app.schemas.course_schedule import CourseSchedule as SchemaSchedule
 from app.database import get_db
 from app.auth import get_current_creator
 from app.models.profile import Profile
-from app.text_search import matches
+from app.text_search import fold, matches
 
 # Route prefix
 logger = logging.getLogger("app")
@@ -26,6 +28,77 @@ router = APIRouter(prefix="/courses", tags=["Courses"])
 
 # Max suggestions returned by the typeahead search endpoints
 SEARCH_LIMIT = 20
+
+# Paginated listing (GET /courses)
+PAGE_SIZE_DEFAULT = 25
+PAGE_SIZE_MAX = 100
+LISTING_QUERY_MAX = 100
+
+TermQuery = Annotated[
+    Optional[str],
+    Query(min_length=1, max_length=20, description="Academic term code; the active term when omitted"),
+]
+
+
+def _course_load_options():
+    """Eager loads for serializing courses with a fixed number of queries."""
+    return (
+        joinedload(Course.teacher),
+        joinedload(Course.term),
+        joinedload(Course.subject_ref),
+        selectinload(Course.schedules)
+        .selectinload(CourseSchedule.instructors)
+        .joinedload(ScheduleInstructor.teacher),
+    )
+
+
+def serialize_course(course: Course, *, time_as_str: bool = False, schedule_ids: bool = False) -> dict:
+    """Course group as returned by the API.
+
+    Keeps the historical fields (id, subject, code, teacher_full_name,
+    schedules[day, start_time, end_time, location]) and adds term, subject
+    catalog code, section, component, status, is_active and the instructors
+    of each block.
+    """
+    schedules = []
+    for s in course.schedules or []:
+        item = {
+            "day": s.day,
+            "start_time": str(s.start_time) if time_as_str else s.start_time,
+            "end_time": str(s.end_time) if time_as_str else s.end_time,
+            "location": s.location,
+            "instructors": [i.teacher.full_name for i in s.instructors if i.teacher],
+        }
+        if schedule_ids:
+            item = {"id": s.id, **item}
+        schedules.append(item)
+    return {
+        "id": course.id,
+        "subject": course.subject,
+        "code": course.code,
+        "teacher_full_name": course.teacher.full_name if course.teacher else None,
+        "schedules": schedules,
+        "term": course.term.code if course.term else None,
+        "catalog_code": course.subject_ref.catalog_code if course.subject_ref else None,
+        "section": course.section,
+        "component": course.component,
+        "status": course.status,
+        "is_active": course.is_active,
+    }
+
+
+def _code_taken(db: Session, term_id: int, code: int, exclude_id: Optional[int] = None) -> bool:
+    q = db.query(Course.id).filter(Course.term_id == term_id, Course.code == code)
+    if exclude_id is not None:
+        q = q.filter(Course.id != exclude_id)
+    return q.first() is not None
+
+
+def _set_primary_instructor(block: CourseSchedule, teacher_id: Optional[int]) -> None:
+    """Make ``teacher_id`` the primary (position 0) instructor of a block."""
+    block.instructors[:] = [i for i in block.instructors if i.position != 0 and i.teacher_id != teacher_id]
+    if teacher_id is not None:
+        block.instructors.insert(0, ScheduleInstructor(teacher_id=teacher_id, position=0))
 
 # ------------------------------
 # Route Helper Functions
@@ -76,226 +149,20 @@ def create_course(
     current_user: Profile = Depends(get_current_creator),
 ):
     try:
-        # -----------------------------
-        # Basic field validations
-        # -----------------------------
-        if not data.code or len(str(data.code)) not in (4, 5):
-            raise HTTPException(status_code=400, detail="Code must be a 4- or 5-digit number.")
-
-        if not data.teacher_name or data.teacher_name.strip() == "":
-            raise HTTPException(status_code=400, detail="A teacher name must be provided.")
-
-        if not data.subject or data.subject.strip() == "":
-            raise HTTPException(status_code=400, detail="A subject must be provided.")
-
-        if not data.schedules or len(data.schedules) == 0:
-            raise HTTPException(status_code=400, detail="At least one schedule block must be provided.")
-
-        # Validate days
-        valid_days = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
-        for s in data.schedules:
-            if s.day not in valid_days:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"The day '{s.day}' is not valid. Use: {', '.join(valid_days)}."
-                )
-
-        # Normalize teacher name
-        teacher_name = data.teacher_name.strip()
-
-        # -----------------------------
-        # Get or create teacher
-        # -----------------------------
-        teacher = get_or_create_teacher(db, teacher_name)
-
-        if not teacher:
-            raise HTTPException(
-                status_code=500,
-                detail="Teacher could not be created properly"
-            )
-        
-        schedule_teacher = (
-            db.query(Course)
-            .options(joinedload(Course.schedules))  # eager load
-            .filter(Course.teacher_id == teacher.id)
-            .all()
-        )
-
-        por_sche: Dict[str, List[Tuple[time, time]]] = {}
-        for c in schedule_teacher:
-            for s in c.schedules:
-                por_sche.setdefault(s.day, []).append((
-                    s.start_time,
-                    s.end_time
-                ))
-        for day in por_sche:
-            por_sche[day].sort(key=lambda x: x[0])
-
-        # -----------------------------
-        # Validate Unique Code
-        # -----------------------------
-        existing = (
-            db.query(Course)
-            .filter(Course.code == data.code)
-            .first()
-        )
-
-        if existing:
-            raise HTTPException(
-                status_code=400,
-                detail="Course code already exists"
-            )
-
-        # -----------------------------
-        # Create course
-        # -----------------------------
-        course = Course(
-            subject=data.subject.strip(),
-            code=data.code,
-            teacher_id=teacher.id,
-        )
-
-        db.add(course)
-        db.flush()  # get course.id before creating schedules
-
-        # -----------------------------
-        # Create schedules
-        # -----------------------------
-        # Allowed range
-        START_MIN = time(7, 0)   # 7:00 AM
-        START_MAX = time(18, 0)  # 6:00 PM
-
-        END_MIN = time(8, 0)     # 8:00 AM
-        END_MAX = time(19, 0)    # 7:00 PM
-
-        # Internal overlap validation
-        por_dia: Dict[str, List[Tuple[time, time, SchemaSchedule]]] = {}
-
-        for s in data.schedules:
-
-            # Validate day
-            if s.day not in valid_days:
-                raise HTTPException(
-                    400,
-                    f"The day '{s.day}' is not valid. Must be: {', '.join(valid_days)}"
-                )
-
-            # -------------------------
-            # Validate time format
-            # -------------------------
-            try:
-                start_t = datetime.strptime(s.start_time, "%H:%M").time()
-                end_t   = datetime.strptime(s.end_time, "%H:%M").time()
-            except Exception:
-                raise HTTPException(
-                    400,
-                    f"Invalid time format: '{s.start_time}' -> '{s.end_time}'. Must be 'HH:MM'."
-                )
-            
-            # -------------------------
-            # Validate no overlap with same teacher
-            # -------------------------
-            for (s_exist, e_exist) in por_sche.get(s.day, []):
-                # Overlap if max(start) < min(end) — [start, end) semantics
-                if max(start_t, s_exist) < min(end_t, e_exist):
-                    raise HTTPException(
-                        400,
-                        f"Overlap with the teacher's existing schedule."
-                    )
-
-            # -------------------------
-            # Validate allowed range
-            # -------------------------
-            if not (START_MIN <= start_t <= START_MAX):
-                raise HTTPException(
-                    400,
-                    f"Start time '{s.start_time}' is outside the allowed range (07:00 - 18:00)."
-                )
-
-            if not (END_MIN <= end_t <= END_MAX):
-                raise HTTPException(
-                    400,
-                    f"End time '{s.end_time}' is outside the allowed range (08:00 - 19:00)."
-                )
-
-            # -------------------------
-            # Validate consistency (end > start)
-            # -------------------------
-            if end_t <= start_t:
-                raise HTTPException(
-                    400,
-                    f"End time '{s.end_time}' must be greater than start time '{s.start_time}'."
-                )
-            
-            # -------------------------
-            # Validate no overlap across multiple blocks
-            # -------------------------
-            por_dia.setdefault(s.day, []).append((start_t, end_t, s))
-            
-            # -------------------------
-            # Store converted datetime.time
-            # -------------------------
-            course.schedules.append(
-                CourseSchedule(
-                    day=s.day,
-                    start_time=start_t,
-                    end_time=end_t,
-                    location=s.location,
-                )
-            )
-
-        # Check each day
-        for _, slots in por_dia.items():
-            # Sort by start time
-            slots.sort(key=lambda x: x[0])
-
-            # Check adjacent overlaps
-            for i in range(1, len(slots)):
-                _ , prev_end, _ = slots[i - 1]
-                curr_start, _ , _ = slots[i]
-
-                # Overlap condition for intervals [a,b) and [c,d):
-                # overlap if curr_start < prev_end (since sorted by curr_start >= prev_start)
-                if curr_start < prev_end:
-                    raise HTTPException(
-                        400,
-                        f"Overlap between the course's own schedule blocks."
-                    )
-        # -----------------------------
-        # Save all
-        # -----------------------------
+        course = _build_course(db, data)
         db.commit()
-        db.refresh(course)
-
-        # Final response HTTP 200 with updated object
+        course = db.query(Course).options(*_course_load_options()).filter(Course.id == course.id).one()
         return JSONResponse(
             status_code=200,
-            content={
+            content=jsonable_encoder({
                 "message": "Schedules updated successfully",
-                "course": {
-                    "id": course.id,
-                    "subject": course.subject,
-                    "code": course.code,
-                    "teacher_full_name": teacher.full_name,
-                    "schedules": [
-                        {
-                            "id": s.id,
-                            "day": s.day,
-                            "start_time": str(s.start_time),
-                            "end_time": str(s.end_time),
-                            "location": s.location,
-                        }
-                        for s in course.schedules
-                    ]
-                }
-            }
+                "course": serialize_course(course, time_as_str=True, schedule_ids=True),
+            }),
         )
-
     except HTTPException as e:
         db.rollback()
         raise e
-
-    except Exception as e:
+    except Exception:
         db.rollback()
         logger.exception("Unhandled internal error")
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -345,11 +212,18 @@ def _build_course(db: Session, data: CourseCreate) -> Course:
     for day in por_sche:
         por_sche[day].sort(key=lambda x: x[0])
 
-    existing = db.query(Course).filter(Course.code == data.code).first()
-    if existing:
+    term = resolve_term(db, data.term)
+    if _code_taken(db, term.id, data.code):
         raise HTTPException(status_code=400, detail="Course code already exists")
 
-    course = Course(subject=data.subject.strip(), code=data.code, teacher_id=teacher.id)
+    subject_name = data.subject.strip()
+    course = Course(
+        subject=subject_name,
+        code=data.code,
+        teacher_id=teacher.id,
+        term=term,
+        subject_ref=get_or_create_subject_by_name(db, subject_name),
+    )
     db.add(course)
     db.flush()
 
@@ -378,9 +252,9 @@ def _build_course(db: Session, data: CourseCreate) -> Course:
             raise HTTPException(400, f"End time '{s.end_time}' must be greater than start time '{s.start_time}'.")
 
         por_dia.setdefault(s.day, []).append((start_t, end_t, s))
-        course.schedules.append(
-            CourseSchedule(day=s.day, start_time=start_t, end_time=end_t, location=s.location)
-        )
+        block = CourseSchedule(day=s.day, start_time=start_t, end_time=end_t, location=s.location)
+        block.instructors.append(ScheduleInstructor(teacher_id=teacher.id, position=0))
+        course.schedules.append(block)
 
     for _, slots in por_dia.items():
         slots.sort(key=lambda x: x[0])
@@ -465,6 +339,7 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
             if data.subject.strip() == "":
                 raise HTTPException(400, "Subject cannot be empty.")
             course.subject = data.subject.strip()
+            course.subject_ref = get_or_create_subject_by_name(db, course.subject)
 
         if data.code is not None and data.code != course.code:
             code_str = str(data.code)
@@ -472,12 +347,7 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
                 raise HTTPException(400, "Code must be a 4- or 5-digit number.")
 
             # Validate unique code (avoid collision with other courses)
-            existing = (
-                db.query(Course)
-                .filter(Course.code == data.code, Course.id != course_id)
-                .first()
-            )
-            if existing:
+            if _code_taken(db, course.term_id, data.code, exclude_id=course_id):
                 raise HTTPException(400, "Course code is already used by another course")
 
             course.code = data.code
@@ -491,7 +361,10 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
                 raise HTTPException(400, "Teacher name cannot be empty.")
 
             teacher = get_or_create_teacher(db, name)
+            teacher_changed = teacher.id != course.teacher_id
             course.teacher_id = teacher.id
+        else:
+            teacher_changed = False
 
         try:
             # Get current schedules from DB
@@ -566,8 +439,9 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
             END_MIN   = time(8, 0)
             END_MAX   = time(19, 0)
 
-            # Delete old schedules properly
-            db.query(CourseSchedule).filter(CourseSchedule.course_id == course_id).delete()
+            # Delete old schedules through the ORM so their instructor rows
+            # go with them (delete-orphan), also on SQLite without FK checks.
+            course.schedules.clear()
             db.flush()
 
             # Internal overlap validation
@@ -629,14 +503,15 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
                 por_dia.setdefault(s.day, []).append((start_t, end_t, s))
 
                 # Save
-                course.schedules.append(
-                    CourseSchedule(
-                        day=s.day,
-                        start_time=start_t,
-                        end_time=end_t,
-                        location=s.location,
-                    )
+                block = CourseSchedule(
+                    day=s.day,
+                    start_time=start_t,
+                    end_time=end_t,
+                    location=s.location,
                 )
+                if course.teacher_id is not None:
+                    block.instructors.append(ScheduleInstructor(teacher_id=course.teacher_id, position=0))
+                course.schedules.append(block)
             # Check each day
             for _, slots in por_dia.items():
                 # Sort by start time
@@ -655,30 +530,18 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
                             f"Overlap between the course's own schedule blocks."
                         )
 
+        # Blocks recreated above already carry the new primary instructor.
+        if teacher_changed and not (data.schedules is not None and schedules_changed):
+            for block in course.schedules:
+                _set_primary_instructor(block, course.teacher_id)
+
         # Save changes and reload relationships
         db.commit()
-        db.refresh(course)
-        teacher_full_name = course.teacher.full_name if course.teacher else None
-
-        return {
+        course = db.query(Course).options(*_course_load_options()).filter(Course.id == course_id).one()
+        return jsonable_encoder({
             "message": "Course updated successfully",
-            "course": {
-                "id": course.id,
-                "subject": course.subject,
-                "code": course.code,
-                "teacher_full_name": teacher_full_name,
-                "schedules": [
-                    {
-                        "id": s.id,
-                        "day": s.day,
-                        "start_time": str(s.start_time),
-                        "end_time": str(s.end_time),
-                        "location": s.location,
-                    }
-                    for s in course.schedules
-                ]
-            }
-        }
+            "course": serialize_course(course, time_as_str=True, schedule_ids=True),
+        })
 
     except HTTPException as e:
         db.rollback()
@@ -688,115 +551,89 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
         logger.exception("Unhandled internal error")
         raise HTTPException(500, "Internal server error")
 
+@router.get("")
+def list_courses(
+    term: TermQuery = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=PAGE_SIZE_MAX)] = PAGE_SIZE_DEFAULT,
+    q: Annotated[Optional[str], Query(max_length=LISTING_QUERY_MAX)] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Paginated catalog listing of the active groups of a term (public).
+
+    ``q`` matches subject name, code or primary teacher, ignoring case and
+    accents. Matching runs in Python over light rows (see app/text_search.py),
+    then only the requested page is loaded, so the number of queries does not
+    depend on ``page_size``.
+    """
+    selected = resolve_term(db, term)
+    rows = (
+        db.query(Course.id, Course.subject, Course.code, Teacher.full_name)
+        .outerjoin(Teacher, Course.teacher_id == Teacher.id)
+        .filter(Course.term_id == selected.id, Course.is_active.is_(True))
+        .order_by(Course.subject, Course.code)
+        .all()
+    )
+    if q and q.strip():
+        needle = fold(q)
+        rows = [
+            r for r in rows
+            if needle in fold(r.subject) or needle in str(r.code) or (r.full_name and needle in fold(r.full_name))
+        ]
+    total = len(rows)
+    page_ids = [r.id for r in rows[(page - 1) * page_size: page * page_size]]
+    courses = []
+    if page_ids:
+        by_id = {
+            c.id: c
+            for c in db.query(Course).options(*_course_load_options()).filter(Course.id.in_(page_ids))
+        }
+        courses = [by_id[i] for i in page_ids]
+    return JSONResponse(content=jsonable_encoder({
+        "term": selected.code,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "items": [serialize_course(c) for c in courses],
+    }))
+
+
 @router.get("/all")
-def get_all_courses(db: Session = Depends(get_db)):
+def get_all_courses(term: TermQuery = None, db: Session = Depends(get_db)):
+    """All active groups of a term (the active term by default)."""
+    selected = resolve_term(db, term)
     try:
-        # Query with eager loads
         courses = (
             db.query(Course)
-            .options(
-                joinedload(Course.teacher),
-                joinedload(Course.schedules)
-            )
+            .options(*_course_load_options())
+            .filter(Course.term_id == selected.id, Course.is_active.is_(True))
+            .order_by(Course.id)
             .all()
         )
-
-        payload = []
-        for course in courses:
-            # Safe teacher name
-            teacher_full_name = course.teacher.full_name if course.teacher else None
-
-            # Safe schedules
-            schedules = []
-            for s in (course.schedules or []):
-                schedules.append({
-                    "day": s.day,
-                    "start_time": s.start_time,
-                    "end_time": s.end_time,
-                    "location": s.location,
-                })
-
-            payload.append({
-                "id": course.id,
-                "subject": course.subject,
-                "code": course.code,
-                "teacher_full_name": teacher_full_name,
-                "schedules": schedules
-            })
-
+        payload = [serialize_course(c) for c in courses]
         return JSONResponse(content=jsonable_encoder(payload), status_code=200)
-
     except SQLAlchemyError:
-        raise HTTPException(
-            status_code=500,
-            detail="Database error while querying courses"
-        )
+        raise HTTPException(status_code=500, detail="Database error while querying courses")
 
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail="Internal server error"
-        )
 
 @router.get("/{course_id}")
 def get_course(course_id: Annotated[int, Path(title="Course ID", description="Must be a positive integer", ge=1)], db: Session = Depends(get_db)):
     try:
-        # Query with eager loads
         course = (
             db.query(Course)
-            .options(
-                joinedload(Course.teacher),
-                joinedload(Course.schedules)
-            )
+            .options(*_course_load_options())
             .filter(Course.id == course_id)
             .first()
         )
-
         if not course:
             raise HTTPException(status_code=404, detail="Course not found")
-
-        # Safe teacher field handling
-        teacher_full_name = None
-        if course.teacher:
-            teacher_full_name = course.teacher.full_name
-
-        # Safe schedule handling
-        schedules = []
-        for s in (course.schedules or []):
-            schedules.append({
-                "day": s.day,
-                "start_time": s.start_time,
-                "end_time": s.end_time,
-                "location": s.location,
-            })
-
-        payload = {
-            "id": course.id,
-            "subject": course.subject,
-            "code": course.code,
-            "teacher_full_name": teacher_full_name,
-            "schedules": schedules
-        }
-
-        return JSONResponse(content=jsonable_encoder(payload), status_code=200)
-
+        return JSONResponse(content=jsonable_encoder(serialize_course(course)), status_code=200)
     except HTTPException:
-        # Re-raise expected errors (e.g. 404)
         raise
-
     except SQLAlchemyError:
-        # Database errors
-        raise HTTPException(
-            status_code=500,
-            detail="Database error while querying the course"
-        )
+        raise HTTPException(status_code=500, detail="Database error while querying the course")
 
-    except Exception as e:
-        # Any unexpected error: serialization, null attributes, etc.
-        raise HTTPException(
-            status_code=500,
-            detail="Internal server error"
-        )
 
 # Delete course by ID
 @router.delete("/{course_id}")
@@ -822,15 +659,18 @@ def delete_course(course_id: Annotated[int, Path(title="Course ID", description=
 @router.get("/search/subjects", response_model=List[SubjectOption])
 def search_subjects(
     query: str = Query(..., min_length=1, description="Partial text to search subjects"),
+    term: TermQuery = None,
     db: Session = Depends(get_db)
 ):
     """
     Typeahead search for subjects (prefix match, ignoring case and accents:
     "calculo" finds "Cálculo"). Matching runs in Python; see app/text_search.py.
     """
+    selected = resolve_term(db, term)
     try:
         rows = (
             db.query(Course.subject, func.count(Course.id).label("count"))
+            .filter(Course.term_id == selected.id, Course.is_active.is_(True))
             .group_by(Course.subject)
             .order_by(Course.subject)
             .all()
@@ -846,15 +686,19 @@ def search_subjects(
 @router.get("/search/codes", response_model=List[CodeOption])
 def get_codes_by_subject(
     subject: str = Query(..., description="Selected subject"),
+    term: TermQuery = None,
     db: Session = Depends(get_db)
 ):
     """
     Gets all available course codes for a specific subject.
     Does not use typeahead search, returns all options.
     """
+    selected = resolve_term(db, term)
     try:
         courses = db.query(Course).filter(
-            Course.subject == subject
+            Course.subject == subject,
+            Course.term_id == selected.id,
+            Course.is_active.is_(True),
         ).order_by(Course.code).all()
 
         if not courses:
@@ -871,15 +715,19 @@ def get_codes_by_subject(
 @router.get("/search/teachers", response_model=List[TeacherOption])
 def get_teachers_by_subject(
     subject: str = Query(..., description="Selected subject"),
+    term: TermQuery = None,
     db: Session = Depends(get_db)
 ):
     """
     Gets all teachers who teach a specific subject.
     Does not use typeahead search, returns all options.
     """
+    selected = resolve_term(db, term)
     try:
         teachers = db.query(Teacher).join(Course).filter(
-            Course.subject == subject
+            Course.subject == subject,
+            Course.term_id == selected.id,
+            Course.is_active.is_(True),
         ).distinct().order_by(Teacher.full_name).all()
 
         if not teachers:
@@ -915,15 +763,19 @@ def search_teacher_names(
 @router.get("/search/locations", response_model=List[LocationSuggestion])
 def search_locations(
     query: str = Query(..., min_length=1, description="Partial text to search locations"),
+    term: TermQuery = None,
     db: Session = Depends(get_db)
 ):
     """
     Typeahead search for locations/classrooms (for autocomplete in form).
     Distinct locations containing the input text, ignoring case and accents.
     """
+    selected = resolve_term(db, term)
     try:
         rows = (
             db.query(CourseSchedule.location)
+            .join(Course, CourseSchedule.course_id == Course.id)
+            .filter(Course.term_id == selected.id, Course.is_active.is_(True))
             .filter(CourseSchedule.location.isnot(None), CourseSchedule.location != "")
             .distinct()
             .order_by(CourseSchedule.location)
