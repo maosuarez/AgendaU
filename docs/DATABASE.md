@@ -16,6 +16,7 @@ Teacher  1──< * Course (primary instructor)
                    └──< * Comment (optional)
 
 Profile  1──< * Comment
+Term     1──< * CatalogPublication (snapshot publications, revertible)
 ```
 
 ## Entities
@@ -181,6 +182,24 @@ Table `auth_attempts`. One row per failed login or per signup attempt, used by t
 
 **Retention**: rows older than 60 minutes (the longest window) never affect a decision. They are deleted for the same scope and key on every insert, and globally on about 1 in 50 inserts. Added by Alembic revision `3c1e9a7d2b4f`.
 
+
+### CatalogPublication
+
+Table `catalog_publications`. One row per catalog snapshot published with `python -m app.catalog_publish publish` (openspec change `add-siga-ingestion`). It stores what the publication created and the previous state of everything it changed, so `revert` can undo it. Added by Alembic revision `d4b7e1f90a52`.
+
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Run id shown by `runs` |
+| term_id | Integer | FK → terms.id | No | — | Term the snapshot belongs to |
+| created_at | DateTime (time zone) | — | No | NOW() | When it was published |
+| source | String(40) | — | No | — | Snapshot's `source` field (free text: where the data came from) |
+| snapshot_sha256 | String(64) | — | No | — | Hash of the snapshot file |
+| extracted_at | String(40) | — | Yes | NULL | When the snapshot's data was read from its source |
+| counts | JSON | — | No | — | `new`, `changed`, `unchanged`, `inactivated`, subjects/teachers created, warnings |
+| previous_state | JSON | — | No | — | Ids created (courses, subjects, teachers) and the previous rows of changed subjects and courses, blocks and instructors included |
+| reverted_at | DateTime (time zone) | — | Yes | NULL | Set by `revert` |
+
+Published groups may have no primary instructor (`courses.teacher_id` NULL), no scheduled time and more than 10 blocks; the manual creation rules still apply to `POST/PUT /courses`.
 ---
 
 ## Conventions

@@ -225,6 +225,63 @@ the production rows (catalog tables copied as-is, profiles and schedule
 snapshots replaced by placeholders): upgrade, verification, downgrade and
 upgrade again, plus API reads and schedule generation on the migrated copy.
 
+### Catalog import from a snapshot (operator runbook)
+
+Loads a term's offering into the catalog from a snapshot JSON (openspec change
+`add-siga-ingestion`). AgendaU does not read any university's registrar: each
+installation builds its own snapshot (an export, a converted spreadsheet, a
+script of its own) following the format documented in
+`backend/app/catalog_snapshot.py`; `backend/tests/fixtures/sample_snapshot.json`
+is a complete example. Keep snapshots outside the repository.
+
+**Once per database:** apply revision `d4b7e1f90a52` (table
+`catalog_publications`) with `backend/scripts/migrate_prod.sh check` and then
+`backend/scripts/migrate_prod.sh`, after a backup.
+
+**1. Review**
+
+```bash
+cd backend
+uv run python -m app.catalog_publish validate /path/to/snapshot.json
+```
+
+Errors (areas marked failed or pending, duplicate class numbers, malformed
+values, blocks without a group, area counts that disagree) refuse
+publication. Warnings (a block whose end is not after its start, a day without
+time, a group without meetings) are stored "to be determined".
+
+**2. Back up production** (Supabase dashboard → Database → Backups, or
+`pg_dump` 17+ against the session pooler URL) and keep the dump outside the
+repository.
+
+**3. Dry run, then publish**
+
+```bash
+backend/scripts/catalog_prod.sh publish /path/to/snapshot.json --dry-run
+backend/scripts/catalog_prod.sh publish /path/to/snapshot.json
+```
+
+Locally (Docker stack or a backend run with its own `DATABASE_URL`) use
+`uv run python -m app.catalog_publish publish ...` instead. The publisher
+shows new / changed / unchanged / disappearing groups and new subjects and
+teachers, then waits for you to type `publish`. If more than 20 % of the
+term's active groups would stop being offered, it also asks you to type
+`drop <n>`. It applies everything in one transaction, keeps existing ids,
+marks disappeared groups inactive (comments stay), creates the term inactive
+if it is new (it never switches the active term), and records the run.
+Publishing the same snapshot again changes nothing. Existing subjects and
+teachers keep their spelling when it matches the snapshot ignoring case and
+accents.
+
+**4. Verify:** `backend/scripts/catalog_prod.sh runs --term 2027-1`, then in the
+app list the term's catalog and generate a schedule with an imported subject.
+
+**Revert:** `backend/scripts/catalog_prod.sh revert --term 2027-1` undoes the
+last live publication of the term (type `revert`). New groups are removed,
+unless they already have comments, in which case they stay inactive. Changed
+groups get their previous data back. For anything worse, restore the dump
+from step 2.
+
 ### Self-hosting with Docker
 
 `docker compose up --build` is the local stack and is no-auth by default. To run it on your own server with real login (`ENV=production`, `AUTH_DISABLED=false`, your own `SECRET_KEY`, HTTPS in front of port 3000, optional external database), follow the step-by-step guide in [SELF_HOSTING.md](./SELF_HOSTING.md). It also lists every environment variable and the known gaps.
