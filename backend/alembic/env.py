@@ -2,7 +2,7 @@ import os
 import sys
 from logging.config import fileConfig
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 
@@ -12,7 +12,17 @@ from alembic import context
 # convention -- see AGENTS.md).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-load_dotenv()
+# The migration target comes only from the real environment plus backend/.env,
+# captured here BEFORE importing app.database (whose load_dotenv() walks up and
+# would pull a repo-root .env, which may hold the production
+# MIGRATION_DATABASE_URL and silently win over a local DATABASE_URL).
+# Production runs go through scripts/migrate_prod.sh, which injects
+# .env.migration explicitly. Real environment variables win over backend/.env.
+_BACKEND_ENV = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+_URL_ENV = {
+    **{k: v for k, v in dotenv_values(_BACKEND_ENV).items() if v is not None},
+    **os.environ,
+}
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -54,7 +64,7 @@ def _migration_database_url() -> str:
     decision). Falls back to DATABASE_URL if no direct URL is configured
     (e.g. local Postgres in Docker, which has no pooler).
     """
-    raw_url = os.getenv("MIGRATION_DATABASE_URL") or os.getenv("DATABASE_URL")
+    raw_url = _URL_ENV.get("MIGRATION_DATABASE_URL") or _URL_ENV.get("DATABASE_URL")
     if not raw_url:
         raise RuntimeError(
             "MIGRATION_DATABASE_URL (or DATABASE_URL) must be set to run Alembic migrations"
