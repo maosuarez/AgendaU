@@ -45,7 +45,8 @@ case "$ACTION" in
       echo "Up to date: no pending migrations."
     else
       echo "Pending migrations:"
-      alembic history -r "${current_rev:-base}:head" | grep -v "^${current_rev:-__none__} " || true
+      # `history -r A:head` includes the step that produced A ("X -> A"); drop it.
+      alembic history -r "${current_rev:-base}:head" | grep -v -- "-> ${current_rev:-__none__}[ ,]" || true
     fi
     ;;
   upgrade)

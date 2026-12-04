@@ -8,9 +8,10 @@
 ## Relationship Diagram
 
 ```
-Teacher  1──< * Course
+Term     1──< * Course >── 1 Subject
+Teacher  1──< * Course (primary instructor)
                    │
-                   ├──< * CourseSchedule
+                   ├──< * CourseSchedule ──< * ScheduleInstructor >── 1 Teacher
                    │
                    └──< * Comment (optional)
 
@@ -56,25 +57,70 @@ Table `teachers`. Represents an instructor/professor.
 
 ---
 
-### Course
+### Term
 
-Table `courses`. Represents a course/section.
+Table `terms`. An academic period such as `2027-1`.
 
 | Column | Type | Constraint | Nullable | Default | Description |
 |---|---|---|---|---|---|
-| id | Integer | PRIMARY KEY | No | Auto | Unique course ID |
-| subject | String(100) | — | No | — | Subject name (e.g., "Cálculo I") |
-| code | Integer | UNIQUE | No | — | Section code (4 digits, unique) |
-| teacher_id | Integer | FOREIGN KEY | Yes | NULL | Reference to the instructor teaching it |
+| id | Integer | PRIMARY KEY | No | Auto | Term ID |
+| code | String(20) | UNIQUE | No | — | Term code, e.g. `2027-1` |
+| name | String(100) | — | Yes | NULL | Optional label |
+| is_active | Boolean | — | No | false | At most one term is active; reads default to it |
+
+---
+
+### Subject
+
+Table `subjects`. The catalog entity (asignatura) that course groups belong to.
+
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Subject ID |
+| catalog_code | String(40) | UNIQUE | Yes | NULL | SIGA area + catalog number, e.g. `MATFISEI21302`; NULL for subjects created from manual data until ingestion reconciles them |
+| name | String(255) | — | No | — | Full name; **not** unique (several catalog codes share a name) |
+| career | String(20) | — | Yes | NULL | Academic career, e.g. `PREG` |
+
+---
+
+### Course
+
+Table `courses`. A course **group**: one offering (class number) of a subject
+within a term. The table keeps its historical name and every existing id, so
+comments keep pointing at their course.
+
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Group ID |
+| subject | String(255) | — | No | — | Subject name, denormalized from `subjects.name` for existing queries |
+| code | Integer | UNIQUE with `term_id` | No | — | Class number (4-5 digits), unique within a term |
+| teacher_id | Integer | FOREIGN KEY | Yes | NULL | Primary instructor |
+| term_id | Integer | FOREIGN KEY | No | — | Term of the group |
+| subject_id | Integer | FOREIGN KEY | No | — | Subject of the group |
+| section | String(20) | — | Yes | NULL | Section as published, e.g. `1-LEC` |
+| component | String(10) | — | Yes | NULL | `LEC`, `LAB`, `PRA`, `TAL`, `SEM` |
+| status | String(20) | — | Yes | NULL | Offering status, e.g. `Abierta` |
+| is_active | Boolean | — | No | true | False when the group is no longer offered |
 
 **Constraints**:
-- `code` is unique across the entire database (each section has a unique code)
-- `teacher_id` can be NULL (theoretical possibility; in practice always present)
-- `code` must be exactly 4 digits
+- `uq_course_term_code`: `(term_id, code)` is unique; the same class number may exist in another term
+- A group created without explicit term or subject is assigned the active term and a subject matched by exact name (`app/catalog.py`)
 
-**Relationship with Teacher**:
-- A teacher can teach multiple courses (different subjects)
-- A course has exactly one teacher
+---
+
+### ScheduleInstructor
+
+Table `schedule_instructors`. Instructors of a schedule block; a block may have several.
+
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Row ID |
+| schedule_id | Integer | FOREIGN KEY (`ON DELETE CASCADE`) | No | — | Block |
+| teacher_id | Integer | FOREIGN KEY | No | — | Instructor |
+| position | Integer | — | No | 0 | Order as published; 0 = primary |
+
+`(schedule_id, teacher_id)` is unique. `courses.teacher_id` remains the primary
+instructor returned as `teacher_full_name`.
 
 ---
 
@@ -248,13 +294,15 @@ production started from an empty database; no MySQL data was carried over.
 
 ## Table Creation
 
-Tables are automatically created only if:
-- `ENV` is `local` or `test`
-- In the FastAPI `lifespan`, upon application startup
-
-**In production** (`ENV=production`):
-- Tables must already exist (prior manual migration)
-- Nothing is created automatically (for safety)
+- `ENV=test`: `Base.metadata.create_all` builds the schema from the models.
+- `ENV=local`: `app/db_upgrade.py` brings the schema to the latest Alembic
+  revision (`entrypoint.sh` in Docker, `app/main.py` without Docker). An empty
+  database is migrated from scratch; a database created by an older version
+  with `create_all` (no `alembic_version` table) is stamped with the revision
+  matching its tables and then upgraded. Run it by hand with
+  `python -m app.db_upgrade`.
+- `ENV=production`: nothing is created automatically; run
+  `backend/scripts/migrate_prod.sh`.
 
 ---
 
@@ -320,8 +368,9 @@ To change the schema in production:
 4. `alembic upgrade head` against the target database
 5. Add new dependencies with `uv add <pkg>` (updates `pyproject.toml` and `uv.lock`)
 
-SQLite (`ENV=test` / `DB_ENGINE=sqlite`) and the local Docker Postgres
-(`ENV=local`) keep using `Base.metadata.create_all` in `app/main.py` /
-`entrypoint.sh` for convenience. Alembic targets the Supabase production
-database, which was baselined at revision `fbdfc6041a6d` with
+Revisions must run on both SQLite and PostgreSQL: `env.py` enables batch
+mode on SQLite, and `tests/test_migrations.py` upgrades an empty database to
+head and compares it with the models. Local databases (`ENV=local`) are
+upgraded at startup (see "Table Creation"); tests (`ENV=test`) use
+`create_all`. The Supabase production database was baselined at revision `fbdfc6041a6d` with
 `alembic stamp head` on 2026-12-02 (see `docs/DEPLOYMENT.md`, "Production schema and Alembic").

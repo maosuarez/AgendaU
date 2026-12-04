@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import List, Dict, Tuple
+from typing import List, Dict, Optional, Tuple
 from datetime import time
 import logging
 import random
@@ -9,6 +9,7 @@ import numpy as np
 logger = logging.getLogger("app")
 
 from app.auth import get_current_user
+from app.catalog import resolve_term
 from app.models.profile import Profile
 from app.schemas.schedule import SubjectPreference, FilteredCourses, CourseInfo, CourseScheduleInfo, ScheduleResponse
 
@@ -48,8 +49,10 @@ class NoCoursesForSubjectError(ValueError):
 
 
 class ScheduleGenerator:
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, term_id: Optional[int] = None):
         self.db = db
+        # Only groups of this term are considered (spec: academic-terms).
+        self.term_id = term_id
     
     def get_filtered_courses_by_subject(
         self, 
@@ -67,7 +70,11 @@ class ScheduleGenerator:
         from app.models.teacher import Teacher
         from sqlalchemy import or_
         
-        base_query = self.db.query(Course).join(Teacher).filter(Course.subject == subject)
+        base_query = self.db.query(Course).join(Teacher).filter(
+            Course.subject == subject, Course.is_active.is_(True)
+        )
+        if self.term_id is not None:
+            base_query = base_query.filter(Course.term_id == self.term_id)
         
         # If both filters are present, perform UNION (OR)
         if preference.profesores and preference.codes:
@@ -331,7 +338,8 @@ async def generate_schedules(
                 detail="No valid preferences were provided",
             )
 
-        generator = ScheduleGenerator(db)
+        term = resolve_term(db, filters.term)
+        generator = ScheduleGenerator(db, term_id=term.id)
         schedules = generator.generate_schedules(filters, max_results=count)
 
         if not schedules:
@@ -351,7 +359,9 @@ async def generate_schedules(
             courses_info = []
             for subject, code, teacher_name in codes:
                 from app.models.course import Course
-                course = db.query(Course).filter(Course.code == code).first()
+                course = db.query(Course).filter(
+                    Course.code == code, Course.term_id == term.id
+                ).first()
 
                 schedules_list = []
                 for schedule in course.schedules:

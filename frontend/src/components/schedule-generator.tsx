@@ -9,6 +9,7 @@ import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { ScheduleDisplay, type ScheduleResponse } from "@/components/schedule-display"
 import { FreeTimeGrid, type FreeTime } from "@/components/free-time-grid"
 import { PageHeader } from "@/components/app/page-header"
+import { useActiveTerm } from "@/lib/terms"
 import { Notice, Panel } from "@/components/app/panel"
 import { courseColor, HOURS } from "@/lib/schedule"
 
@@ -70,6 +71,7 @@ function loadSavedSchedulesBanner(): ScheduleResponse[] | null {
 }
 
 export function ScheduleGenerator() {
+  const activeTerm = useActiveTerm()
   const [initialDraft] = useState(loadSelectionDraft)
   const [courses, setCourses] = useState<CoursePreference[]>(initialDraft.courses)
   const [freeTime, setFreeTime] = useState<FreeTime>(initialDraft.freeTime)
@@ -324,7 +326,7 @@ export function ScheduleGenerator() {
   return (
     <>
       <PageHeader
-        eyebrow="Schedule generator"
+        eyebrow={activeTerm ? `Schedule generator · Term ${activeTerm}` : "Schedule generator"}
         title="Pick your courses,"
         accent="keep your hours free."
         actions={
