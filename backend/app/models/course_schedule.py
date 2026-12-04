@@ -28,3 +28,11 @@ class CourseSchedule(Base):
     # ORM relationship with Course model
     # back_populates indicates Course has a 'schedules' attribute completing bidirectional relationship
     course = relationship("Course", back_populates="schedules")
+
+    # All instructors of this block, primary first.
+    instructors = relationship(
+        "ScheduleInstructor",
+        back_populates="schedule",
+        cascade="all, delete-orphan",
+        order_by="ScheduleInstructor.position",
+    )

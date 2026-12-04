@@ -20,7 +20,7 @@ config = context.config
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
-if config.config_file_name is not None:
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
 # Import all models so they register on Base.metadata, then use that
@@ -34,7 +34,10 @@ if config.config_file_name is not None:
 # harmless in-memory SQLite branch for this import -- it's created and never
 # used, avoiding a crash/real connection attempt if the ambient DB_ENGINE
 # env vars aren't fully set the way the app runtime expects.
-os.environ["ENV"] = "test"
+# When called from app.db_upgrade the app is already imported with its real
+# ENV and passes its own connection, so leave ENV alone in that case.
+if "connection" not in config.attributes:
+    os.environ["ENV"] = "test"
 from app.database import Base  # noqa: E402
 import app.models  # noqa: E402,F401
 
@@ -66,7 +69,10 @@ def _migration_database_url() -> str:
 # Override the alembic.ini placeholder with the real URL from env vars.
 # configparser treats "%" as interpolation syntax, so URL-encoded passwords
 # (e.g. "%40" for "@") must be escaped as "%%" here.
-config.set_main_option("sqlalchemy.url", _migration_database_url().replace("%", "%%"))
+# A caller may hand over an open connection (app.db_upgrade); then no URL
+# is needed.
+if "connection" not in config.attributes:
+    config.set_main_option("sqlalchemy.url", _migration_database_url().replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
@@ -100,19 +106,29 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    def run(connection) -> None:
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            # SQLite cannot ALTER constraints in place; batch mode recreates
+            # the table instead (used by the term-aware catalog revisions).
+            render_as_batch=connection.dialect.name == "sqlite",
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+
+    given = config.attributes.get("connection")
+    if given is not None:
+        run(given)
+        return
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
-
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
-
-        with context.begin_transaction():
-            context.run_migrations()
+        run(connection)
 
 
 if context.is_offline_mode():

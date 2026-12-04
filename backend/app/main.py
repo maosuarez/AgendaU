@@ -41,10 +41,15 @@ if auth_disabled():
         "creator. Use only on a personal machine."
     )
 
-# Note: in Docker, create_all runs in entrypoint.sh (once, before workers start)
-# to avoid race conditions with --workers > 1. Without Docker it runs here for
-# ENV=local/test.
-if ENV in ("local", "test"):
+# Local schemas are brought to the latest migration. In Docker this already
+# ran in entrypoint.sh (once, before workers start), so here it is a no-op at
+# head; without Docker it upgrades ./data/dev.db. Tests build the schema
+# directly from the models.
+if ENV == "local":
+    from app.db_upgrade import upgrade_database
+
+    upgrade_database(engine)
+elif ENV == "test":
     Base.metadata.create_all(bind=engine)
 
 # Local auth mode: seed admin / admin on an empty database (no-op elsewhere).
