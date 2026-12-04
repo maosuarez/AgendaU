@@ -10,4 +10,5 @@ from app.models.comment import Comment  # noqa: F401
 from app.models.saved_schedule import SavedSchedule  # noqa: F401
 from app.models.shared_schedule import SharedSchedule  # noqa: F401
 from app.models.auth_attempt import AuthAttempt  # noqa: F401
+from app.models.catalog_publication import CatalogPublication  # noqa: F401
 import app.catalog  # noqa: E402,F401  (registers the before_flush listener)

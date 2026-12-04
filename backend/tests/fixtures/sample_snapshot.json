@@ -1,0 +1,24 @@
+{
+ "schema_version": 1,
+ "source": "example",
+ "term": "2027-1",
+ "career": "PREG",
+ "extracted_at": "2026-12-04T15:12:56+00:00",
+ "complete": true,
+ "areas": [
+  {"code": "MATFIS", "status": "done", "reported_count": 3, "parsed_count": 3, "error": null},
+  {"code": "HISTOR", "status": "empty", "reported_count": 0, "parsed_count": 0, "error": null}
+ ],
+ "groups": [
+  {"class_number": 1001, "area": "MATFIS", "catalog_number": "EI21302", "name": "CALCULO DIFERENCIAL", "section": "1-LEC", "component": "LEC", "status": "Abierta"},
+  {"class_number": 1002, "area": "MATFIS", "catalog_number": "EI21302", "name": "CALCULO DIFERENCIAL", "section": "1001-LAB", "component": "LAB", "status": "Cerrada"},
+  {"class_number": 1003, "area": "MATFIS", "catalog_number": "EI21401", "name": "FISICA MECANICA", "section": "1-LEC", "component": "LEC", "status": "Abierta"}
+ ],
+ "blocks": [
+  {"class_number": 1001, "position": 1, "day": "Monday", "start_time": "07:00", "end_time": "09:00", "start_date": "2027-01-25", "end_date": "2027-05-29", "location": "AULA 101", "instructors": ["ANA MARIA PEREZ GOMEZ", "LUIS CARLOS ROJAS"]},
+  {"class_number": 1001, "position": 2, "day": "Wednesday", "start_time": "07:00", "end_time": "09:00", "start_date": "2027-01-25", "end_date": "2027-05-29", "location": "AULA 101", "instructors": ["ANA MARIA PEREZ GOMEZ", "LUIS CARLOS ROJAS"]},
+  {"class_number": 1002, "position": 1, "day": "Friday", "start_time": "14:00", "end_time": "16:00", "start_date": "2027-01-25", "end_date": "2027-05-29", "location": "LAB 3", "instructors": ["LUIS CARLOS ROJAS"]},
+  {"class_number": 1003, "position": 1, "day": null, "start_time": null, "end_time": null, "start_date": null, "end_date": null, "location": "Por Determinar", "instructors": ["Personal"]},
+  {"class_number": 1003, "position": 2, "day": "Tuesday", "start_time": "00:00", "end_time": "00:00", "start_date": "2027-01-25", "end_date": "2027-05-29", "location": "AULA 205", "instructors": ["Personal"]}
+ ]
+}
