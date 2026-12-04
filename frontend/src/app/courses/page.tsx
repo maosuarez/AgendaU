@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AlertCircle, Plus, Trash2, Pencil, Search, X, Clock, Upload, MapPin, ChevronRight } from "lucide-react"
+import { AlertCircle, Plus, Trash2, Pencil, Search, X, Clock, Upload, MapPin, ChevronRight, CalendarPlus, CalendarCheck } from "lucide-react"
+import { Switch } from "@/components/ui/switch"
 import { CommentSection } from "@/components/comment-section"
 import { AutocompleteInput } from "@/components/autocomplete-input"
 import { Textarea } from "@/components/ui/textarea"
@@ -25,6 +26,8 @@ import {
 } from "@/components/ui/dialog"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { useActiveTerm } from "@/lib/terms"
+import { MY_WEEK_MAX_GROUPS, useMyWeek, weekIsSet } from "@/lib/my-week"
+import { clashText, fetchFit, VERDICT_LABEL, type FitResponse, type GroupFit, type SelectedGroupFit, type SubjectFit, type Verdict } from "@/lib/fit"
 
 interface Schedule {
   /** null for catalog meetings still "to be determined" */
@@ -40,6 +43,8 @@ interface Schedule {
 interface Course {
   id: number
   subject: string
+  subject_id?: number | null
+  catalog_code?: string | null
   code: number
   teacher_full_name: string
   schedules: Schedule[]
@@ -58,6 +63,55 @@ interface CoursePage {
 
 /** Sections per page of the catalog listing (backend maximum: 100). */
 const PAGE_SIZE = 50
+/** Subjects per page when listing only what fits (backend maximum: 100). */
+const FIT_PAGE_SIZE = 25
+
+interface FitState {
+  subjects: Map<number, SubjectFit>
+  groups: Map<number, GroupFit>
+  selection: SelectedGroupFit[]
+}
+
+function toFitState(data: FitResponse): FitState {
+  return {
+    subjects: new Map(data.subjects.map((s) => [s.subject_id, s])),
+    groups: new Map(data.subjects.flatMap((s) => s.groups.map((g) => [g.code, g] as const))),
+    selection: data.selection,
+  }
+}
+
+/** A group from /catalog/fit as a catalog row. */
+function fitGroupToCourse(s: SubjectFit, g: GroupFit, term: string): Course {
+  return {
+    id: g.course_id,
+    subject: s.subject,
+    subject_id: s.subject_id,
+    catalog_code: s.catalog_code,
+    code: g.code,
+    teacher_full_name: g.teacher_name ?? "",
+    schedules: g.schedules,
+    term,
+    section: g.section,
+    component: g.component,
+  }
+}
+
+const VERDICT_CLASS: Record<Verdict, string> = {
+  fits: "border-chart-3/40 bg-chart-3/15 text-foreground",
+  conflicts: "border-destructive/30 bg-destructive/10 text-destructive",
+  pending: "border-border bg-muted text-muted-foreground",
+}
+
+function VerdictBadge({ verdict, title }: { verdict: Verdict; title?: string }) {
+  return (
+    <span
+      title={title}
+      className={cn("shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide", VERDICT_CLASS[verdict])}
+    >
+      {VERDICT_LABEL[verdict]}
+    </span>
+  )
+}
 
 /** Truncates "HH:MM:SS" → "HH:MM"; leaves "HH:MM" intact */
 const fmtTime = (t?: string | null) => (t ? t.slice(0, 5) : "")
@@ -118,6 +172,13 @@ export default function CoursesPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const activeTerm = useActiveTerm()
   const requestRef = useRef(0)
+  // "My week" (add-fit-filter): verdicts for the listed subjects and the "only what fits" filter
+  const myWeek = useMyWeek(activeTerm)
+  const weekKey = JSON.stringify(myWeek.week)
+  const [onlyFitting, setOnlyFitting] = useState(false)
+  const [includePending, setIncludePending] = useState(false)
+  const [fit, setFit] = useState<FitState | null>(null)
+  const [fitError, setFitError] = useState("")
 
   // Search runs on the server; wait for a pause in typing and restart at page 1.
   useEffect(() => {
@@ -129,22 +190,57 @@ export default function CoursesPage() {
   }, [searchTerm])
 
   // Fetch one page of the active term. Only the latest request may update state.
+  // With "only what fits" the page comes from /catalog/fit (filtered before paginating);
+  // otherwise from /courses, plus the verdicts of its subjects when "My week" is set.
   useEffect(() => {
+    if (onlyFitting && !activeTerm) return
     const requestId = ++requestRef.current
-    const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) })
-    if (debouncedSearch) params.set("q", debouncedSearch)
+    const week = JSON.parse(weekKey)
     const load = async () => {
       setLoading(true)
       setError("")
+      setFitError("")
       try {
+        if (onlyFitting && activeTerm) {
+          const data = await fetchFit(week, {
+            term: activeTerm,
+            q: debouncedSearch || undefined,
+            only_fitting: true,
+            include_pending: includePending,
+            page,
+            page_size: FIT_PAGE_SIZE,
+          })
+          if (requestId !== requestRef.current) return
+          setCourses(data.subjects.flatMap((s) => s.groups.map((g) => fitGroupToCourse(s, g, activeTerm))))
+          setTotal(data.total)
+          setFit(toFitState(data))
+          return
+        }
+        const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) })
+        if (debouncedSearch) params.set("q", debouncedSearch)
         const response = await fetch(getApiUrl(`/courses?${params}`))
         if (requestId !== requestRef.current) return
-        if (response.ok) {
-          const data: CoursePage = await response.json()
-          setCourses(data.items)
-          setTotal(data.total)
-        } else {
+        if (!response.ok) {
           setError(await apiErrorMessage(response, "Couldn't load the course list."))
+          return
+        }
+        const data: CoursePage = await response.json()
+        setCourses(data.items)
+        setTotal(data.total)
+        const subjectIds = [...new Set(data.items.map((c) => c.subject_id).filter((id): id is number => typeof id === "number"))]
+        if (!weekIsSet(week) || subjectIds.length === 0) {
+          setFit(null)
+          return
+        }
+        try {
+          const verdicts = await fetchFit(week, { term: activeTerm, subject_ids: subjectIds.slice(0, 50) })
+          if (requestId === requestRef.current) setFit(toFitState(verdicts))
+        } catch (err) {
+          // The listing still works without verdicts
+          if (requestId === requestRef.current) {
+            setFit(null)
+            setFitError(getErrorMessage(err, "Couldn't check what fits your week."))
+          }
         }
       } catch (err) {
         if (requestId !== requestRef.current) return
@@ -155,12 +251,28 @@ export default function CoursesPage() {
       }
     }
     load()
-  }, [page, debouncedSearch, reloadKey])
+  }, [page, debouncedSearch, reloadKey, onlyFitting, includePending, weekKey, activeTerm])
 
   // Reload the current page (after create/edit/delete/import)
   const fetchCourses = () => setReloadKey((k) => k + 1)
 
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const pageSize = onlyFitting ? FIT_PAGE_SIZE : PAGE_SIZE
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const unit = onlyFitting ? (total === 1 ? "subject" : "subjects") : total === 1 ? "section" : "sections"
+  const blockedHours = Object.values(myWeek.week.freetime).reduce((n, h) => n + h.length, 0)
+  const selectionByCode = new Map((fit?.selection ?? []).map((s) => [s.code, s]))
+  const toggleWeek = (course: Course) => {
+    if (myWeek.has(course.code)) myWeek.remove(course.code)
+    else
+      myWeek.add({
+        code: course.code,
+        subject: course.subject,
+        subject_id: course.subject_id ?? null,
+        catalog_code: course.catalog_code ?? null,
+        component: course.component ?? null,
+        section: course.section ?? null,
+      })
+  }
 
   const handleBulkImport = async () => {
     setBulkParseError("")
@@ -311,7 +423,7 @@ export default function CoursesPage() {
         {/* ── List ── */}
         <Panel
           title="Sections"
-          meta={loading ? undefined : `${total} ${total === 1 ? "section" : "sections"}${searching ? " found" : ""}${pageCount > 1 ? ` · page ${page} of ${pageCount}` : ""}`}
+          meta={loading ? undefined : `${total} ${unit}${onlyFitting ? " fit" : searching ? " found" : ""}${pageCount > 1 ? ` · page ${page} of ${pageCount}` : ""}`}
           actions={
             <div className="relative w-full sm:w-72">
               <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -326,6 +438,79 @@ export default function CoursesPage() {
           }
           bodyClassName="lg:overflow-y-auto"
         >
+          {/* ── My week: selection, blocked hours and the fit filter ── */}
+          <div className="flex flex-col gap-2 border-b border-border px-3 py-2.5 sm:px-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="only-fitting"
+                  checked={onlyFitting}
+                  onCheckedChange={(v) => {
+                    setOnlyFitting(v)
+                    setPage(1)
+                  }}
+                  disabled={!activeTerm}
+                />
+                <Label htmlFor="only-fitting" className="text-sm font-medium">Only what fits my week</Label>
+              </div>
+              {onlyFitting && (
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="include-pending"
+                    checked={includePending}
+                    onCheckedChange={(v) => {
+                      setIncludePending(v)
+                      setPage(1)
+                    }}
+                  />
+                  <Label htmlFor="include-pending" className="text-sm text-muted-foreground">Include time TBD</Label>
+                </div>
+              )}
+              <span className="ml-auto font-mono text-xs text-muted-foreground">
+                My week: {myWeek.week.groups.length} {myWeek.week.groups.length === 1 ? "group" : "groups"} · {blockedHours} h kept free
+              </span>
+            </div>
+            {myWeek.week.groups.length > 0 && (
+              <ul className="flex flex-wrap items-center gap-1.5" aria-label="My week">
+                {myWeek.week.groups.map((g) => {
+                  const state = selectionByCode.get(g.code)
+                  const withdrawn = state?.found === false
+                  const clashing = state?.verdict === "conflicts"
+                  const note = withdrawn ? "No longer offered this term" : clashing ? state.clashes.map(clashText).join("\n") : undefined
+                  return (
+                    <li
+                      key={g.code}
+                      title={note}
+                      className={cn(
+                        "flex items-center gap-1 rounded-full border py-0.5 pl-2 pr-0.5 text-xs",
+                        withdrawn ? "border-border text-muted-foreground line-through" : clashing ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-primary/30 bg-primary/10 text-foreground",
+                      )}
+                    >
+                      <span className="font-mono font-semibold">{g.code}</span>
+                      <span className="max-w-40 truncate">{g.subject}</span>
+                      {g.component && <span className="font-mono text-[0.625rem] opacity-80">{g.component}</span>}
+                      {withdrawn && <span className="sr-only">(no longer offered)</span>}
+                      {clashing && <span className="sr-only">(clashes with another group or your free time)</span>}
+                      <button
+                        type="button"
+                        onClick={() => myWeek.remove(g.code)}
+                        aria-label={`Remove ${g.subject} ${g.code} from my week`}
+                        className="rounded-full p-0.5 hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    </li>
+                  )
+                })}
+                <li>
+                  <Button variant="ghost" size="sm" onClick={myWeek.clearGroups} className="h-6 px-2 text-xs text-muted-foreground">
+                    Clear
+                  </Button>
+                </li>
+              </ul>
+            )}
+            {fitError && <p className="text-xs text-destructive">{fitError}</p>}
+          </div>
           {loading ? (
             <ul aria-hidden="true" className="divide-y divide-border">
               {Array.from({ length: 6 }, (_, i) => (
@@ -337,10 +522,14 @@ export default function CoursesPage() {
             </ul>
           ) : filteredCourses.length === 0 ? (
             <EmptyState
-              title={searchTerm ? "No course matches that search" : "No courses yet"}
-              description={searchTerm ? "Try the course name, its code or the professor." : "Create one or import many at once."}
+              title={onlyFitting ? "Nothing fits your week" : searchTerm ? "No course matches that search" : "No courses yet"}
+              description={
+                onlyFitting
+                  ? "Remove a group from My week, free some hours or include subjects whose time is still TBD."
+                  : searchTerm ? "Try the course name, its code or the professor." : "Create one or import many at once."
+              }
               action={
-                !searchTerm && (
+                !searchTerm && !onlyFitting && (
                   <Button onClick={() => openForm(null)} className="gap-2">
                     <Plus size={16} aria-hidden="true" />
                     New course
@@ -351,7 +540,9 @@ export default function CoursesPage() {
           ) : (
             <ul className="divide-y divide-border">
               {groups.map((group) => {
-                const expanded = searching || openGroups.has(group.key)
+                const expanded = searching || onlyFitting || openGroups.has(group.key)
+                const subjectId = group.courses[0]?.subject_id
+                const subjectFit = typeof subjectId === "number" ? fit?.subjects.get(subjectId) : undefined
                 const panelId = `group-${group.key.replace(/[^A-Z0-9]+/gi, "-")}`
                 return (
                   <li key={group.key}>
@@ -360,7 +551,7 @@ export default function CoursesPage() {
                       onClick={() => toggleGroup(group.key)}
                       aria-expanded={expanded}
                       aria-controls={panelId}
-                      disabled={searching}
+                      disabled={searching || onlyFitting}
                       className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default sm:px-4"
                     >
                       <ChevronRight
@@ -369,6 +560,12 @@ export default function CoursesPage() {
                         className={cn("shrink-0 text-muted-foreground transition-transform", expanded && "rotate-90")}
                       />
                       <span className="truncate text-sm font-semibold text-foreground">{group.subject}</span>
+                      {subjectFit && (
+                        <VerdictBadge
+                          verdict={subjectFit.verdict}
+                          title={subjectFit.verdict === "fits" ? "A section of every component fits your week" : subjectFit.verdict === "pending" ? "Fits only with sections whose time is still TBD" : "No combination of its sections fits your week"}
+                        />
+                      )}
                       <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted-foreground">
                         {group.courses.length} {group.courses.length === 1 ? "section" : "sections"}
                       </span>
@@ -377,6 +574,9 @@ export default function CoursesPage() {
                       <ul id={panelId} className="divide-y divide-border border-t border-border bg-muted/20">
                         {group.courses.map((course) => {
                           const selected = selectedCourse?.id === course.id && !showForm
+                          const groupFit = fit?.groups.get(course.code)
+                          const inWeek = myWeek.has(course.code)
+                          const weekFull = !inWeek && myWeek.week.groups.length >= MY_WEEK_MAX_GROUPS
                           return (
                             <li
                               key={course.id}
@@ -395,6 +595,7 @@ export default function CoursesPage() {
                                     {course.code}
                                   </span>
                                   <span className="truncate text-xs text-muted-foreground">{course.teacher_full_name}</span>
+                                  {groupFit && <VerdictBadge verdict={groupFit.verdict} />}
                                 </span>
                                 <span className="flex flex-wrap gap-1">
                                   {course.schedules.slice(0, 4).map((schedule, idx) => (
@@ -408,8 +609,26 @@ export default function CoursesPage() {
                                     </span>
                                   )}
                                 </span>
+                                {groupFit?.verdict === "conflicts" && groupFit.clashes[0] && (
+                                  <span className="text-xs text-destructive">
+                                    {clashText(groupFit.clashes[0])}
+                                    {groupFit.clashes.length > 1 && ` (+${groupFit.clashes.length - 1} more)`}
+                                  </span>
+                                )}
                               </button>
                               <div className="flex shrink-0 items-center gap-0.5">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => toggleWeek(course)}
+                                  disabled={!myWeek.ready || weekFull}
+                                  aria-pressed={inWeek}
+                                  aria-label={`${inWeek ? "Remove" : "Add"} ${course.subject} ${course.code} ${inWeek ? "from" : "to"} my week`}
+                                  title={weekFull ? `My week holds at most ${MY_WEEK_MAX_GROUPS} groups` : inWeek ? "In my week (click to remove)" : "Add to my week"}
+                                  className={inWeek ? "text-primary" : "text-muted-foreground hover:text-primary"}
+                                >
+                                  {inWeek ? <CalendarCheck size={15} aria-hidden="true" /> : <CalendarPlus size={15} aria-hidden="true" />}
+                                </Button>
                                 <Button
                                   variant="ghost"
                                   size="icon"

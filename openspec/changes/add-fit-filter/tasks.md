@@ -8,10 +8,10 @@
 
 ## 2. Frontend
 
-- [ ] 2.1 "My week" selection persisted per term; verify it survives reload and flags withdrawn groups
-- [ ] 2.2 Verdict badges with the clash reason and the "only what fits" switch; verify keyboard use and mobile width
-- [ ] 2.3 Send the selection to the generator as fixed groups; verify results always contain them
+- [x] 2.1 "My week" selection persisted per term; verify it survives reload and flags withdrawn groups
+- [x] 2.2 Verdict badges with the clash reason and the "only what fits" switch; verify keyboard use and mobile width
+- [x] 2.3 Send the selection to the generator as fixed groups; verify results always contain them
 
 ## 3. Documentation
 
-- [ ] 3.1 Describe the endpoint and selection in `docs/ARCHITECTURE.md`; verify tests, lint and build pass
+- [x] 3.1 Describe the endpoint and selection in `docs/ARCHITECTURE.md`; verify tests, lint and build pass

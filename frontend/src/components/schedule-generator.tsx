@@ -1,8 +1,11 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from "react"
 import { Button } from "@/components/ui/button"
-import { AlertCircle, Plus, X, Loader, Pencil, Check, ArrowRight, History } from "lucide-react"
+import { AlertCircle, Plus, X, Loader, Pencil, Check, ArrowRight, History, CalendarCheck } from "lucide-react"
+import Link from "next/link"
+import { useMyWeek, type WeekGroup } from "@/lib/my-week"
+import { clashText, fetchFit, type SelectedGroupFit } from "@/lib/fit"
 import { MultiSelect } from "@/components/multi-select"
 import { SubjectSearch } from "@/components/subject-search"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
@@ -12,6 +15,7 @@ import { PageHeader } from "@/components/app/page-header"
 import { useActiveTerm } from "@/lib/terms"
 import { Notice, Panel } from "@/components/app/panel"
 import { courseColor } from "@/lib/schedule"
+import { cn } from "@/lib/utils"
 
 interface CoursePreference {
   id: string
@@ -28,7 +32,30 @@ interface SelectionDraft {
 }
 
 // Request shape of /generate-schedules: subject -> chosen professors and codes
-type PreferencesPayload = Record<string, { profesores: string[]; codes: number[] }>
+type PreferencesPayload = Record<string, { profesores: string[]; codes: number[]; catalog_code?: string }>
+
+/**
+ * Request preferences: the chosen courses, then the groups of "My week" as
+ * fixed choices (their subject is generated with exactly those codes).
+ */
+function buildPreferences(courses: CoursePreference[], fixed: WeekGroup[]): PreferencesPayload {
+  const prefs: PreferencesPayload = {}
+  for (const course of courses) {
+    if (!course.subject) continue
+    prefs[course.subject] = {
+      profesores: course.teachers,
+      codes: course.codes.map((c) => Number.parseInt(c as string)),
+    }
+  }
+  for (const g of fixed) {
+    prefs[g.subject] = {
+      profesores: [],
+      codes: fixed.filter((f) => f.subject === g.subject).map((f) => f.code),
+      ...(g.catalog_code ? { catalog_code: g.catalog_code } : {}),
+    }
+  }
+  return prefs
+}
 
 // Restore the selection draft (courses + free hours) saved by a previous session.
 // Safe to read localStorage here: this component only renders client-side, behind ProtectedRoute.
@@ -74,7 +101,37 @@ export function ScheduleGenerator() {
   const activeTerm = useActiveTerm()
   const [initialDraft] = useState(loadSelectionDraft)
   const [courses, setCourses] = useState<CoursePreference[]>(initialDraft.courses)
-  const [freeTime, setFreeTime] = useState<FreeTime>(initialDraft.freeTime)
+  // Free time and fixed groups live in "My week" (per term, shared with the catalog).
+  // Until the term is known, the draft's free time is shown.
+  const myWeek = useMyWeek(activeTerm)
+  const [draftFreeTime, setDraftFreeTime] = useState<FreeTime>(initialDraft.freeTime)
+  const freeTime: FreeTime = activeTerm ? myWeek.week.freetime : draftFreeTime
+  const setFreeTime: Dispatch<SetStateAction<FreeTime>> = activeTerm ? myWeek.setFreetime : setDraftFreeTime
+  // Free time drawn before "My week" existed moves into it once
+  const migratedFreeTime = useRef(false)
+  useEffect(() => {
+    if (!activeTerm || migratedFreeTime.current) return
+    migratedFreeTime.current = true
+    if (Object.keys(myWeek.week.freetime).length === 0 && Object.keys(draftFreeTime).length > 0) {
+      myWeek.setFreetime(draftFreeTime)
+    }
+  }, [activeTerm, myWeek, draftFreeTime])
+
+  // Which fixed groups are still offered (and whether they clash among themselves)
+  const [fixedState, setFixedState] = useState<Map<number, SelectedGroupFit>>(new Map())
+  const fixedKey = JSON.stringify({ g: myWeek.week.groups.map((g) => g.code), f: myWeek.week.freetime })
+  useEffect(() => {
+    if (!activeTerm || myWeek.week.groups.length === 0) return
+    const controller = new AbortController()
+    fetchFit(myWeek.week, { term: activeTerm, subject_ids: [] }, controller.signal)
+      .then((data) => setFixedState(new Map(data.selection.map((s) => [s.code, s]))))
+      .catch(() => {
+        // Informative only: generation reports unknown codes itself
+      })
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fixedKey summarizes the week
+  }, [activeTerm, fixedKey])
+  const fixedGroups = myWeek.week.groups.filter((g) => fixedState.get(g.code)?.found !== false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [generatedSchedules, setGeneratedSchedules] = useState<ScheduleResponse[]>([])
@@ -185,15 +242,7 @@ export function ScheduleGenerator() {
 
     try {
       const payload = {
-        preferencias: courses.reduce((acc, course) => {
-          if (course.subject) {
-            acc[course.subject] = {
-              profesores: course.teachers,
-              codes: course.codes.map((c) => Number.parseInt(c as string)),
-            }
-          }
-          return acc
-        }, {} as PreferencesPayload),
+        preferencias: buildPreferences(courses, fixedGroups),
         freetime: freeTime,
       }
 
@@ -229,15 +278,7 @@ export function ScheduleGenerator() {
     setLoading(true)
     try {
       const payload = {
-        preferencias: courses.reduce((acc, course) => {
-          if (course.subject) {
-            acc[course.subject] = {
-              profesores: course.teachers,
-              codes: course.codes.map((c) => Number.parseInt(c as string)),
-            }
-          }
-          return acc
-        }, {} as PreferencesPayload),
+        preferencias: buildPreferences(courses, fixedGroups),
         freetime: freeTime,
       }
 
@@ -270,7 +311,7 @@ export function ScheduleGenerator() {
 
   const chosenCourses = courses.filter((c) => c.subject)
   const blockedHours = Object.values(freeTime).reduce((n, hours) => n + hours.length, 0)
-  const canGenerate = chosenCourses.length > 0 && !loading
+  const canGenerate = (chosenCourses.length > 0 || fixedGroups.length > 0) && !loading
 
   if (showingScheduleDisplay && generatedSchedules.length > 0) {
     return (
@@ -294,11 +335,12 @@ export function ScheduleGenerator() {
   const generateBar = (
     <div className="flex items-center gap-3">
       <p className="min-w-0 flex-1 font-mono text-xs text-muted-foreground">
-        {chosenCourses.length === 0 ? (
+        {chosenCourses.length === 0 && fixedGroups.length === 0 ? (
           "Add at least one course"
         ) : (
           <>
             {chosenCourses.length} {chosenCourses.length === 1 ? "course" : "courses"}
+            {fixedGroups.length > 0 && <> + {fixedGroups.length} fixed</>}
             <span aria-hidden="true"> · </span>
             {blockedHours} h free
           </>
@@ -383,6 +425,46 @@ export function ScheduleGenerator() {
           footerClassName="hidden lg:block"
           bodyClassName="flex flex-col gap-3 p-3 sm:p-4 lg:overflow-y-auto"
         >
+          {myWeek.week.groups.length > 0 && (
+            <section aria-labelledby="fixed-groups" className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3">
+              <div className="flex items-center gap-2">
+                <CalendarCheck size={15} aria-hidden="true" className="text-primary" />
+                <h3 id="fixed-groups" className="flex-1 text-sm font-semibold text-foreground">Fixed from My week</h3>
+                <Link href="/courses" className="text-xs font-medium text-primary hover:underline">Edit in Courses</Link>
+              </div>
+              <p className="text-xs text-muted-foreground">Every schedule includes these sections.</p>
+              <ul className="flex flex-wrap gap-1.5">
+                {myWeek.week.groups.map((g) => {
+                  const state = fixedState.get(g.code)
+                  const withdrawn = state?.found === false
+                  const clashing = state?.verdict === "conflicts"
+                  return (
+                    <li
+                      key={g.code}
+                      title={withdrawn ? "No longer offered this term: left out" : clashing ? state.clashes.map(clashText).join("\n") : undefined}
+                      className={cn(
+                        "flex items-center gap-1 rounded-full border py-0.5 pl-2 pr-0.5 text-xs",
+                        withdrawn ? "border-border text-muted-foreground line-through" : clashing ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-primary/30 bg-background text-foreground",
+                      )}
+                    >
+                      <span className="font-mono font-semibold">{g.code}</span>
+                      <span className="max-w-36 truncate">{g.subject}</span>
+                      {g.component && <span className="font-mono text-[0.625rem] opacity-80">{g.component}</span>}
+                      {withdrawn && <span className="sr-only">(no longer offered, left out)</span>}
+                      <button
+                        type="button"
+                        onClick={() => myWeek.remove(g.code)}
+                        aria-label={`Remove ${g.subject} ${g.code} from my week`}
+                        className="rounded-full p-0.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )}
           {courses.map((course) => {
             const colorIdx = chosenCourses.findIndex((c) => c.id === course.id)
             const color = colorIdx >= 0 ? courseColor(colorIdx) : "var(--border)"

@@ -78,6 +78,7 @@ def serialize_course(course: Course, *, time_as_str: bool = False, schedule_ids:
     return {
         "id": course.id,
         "subject": course.subject,
+        "subject_id": course.subject_id,
         "code": course.code,
         "teacher_full_name": course.teacher.full_name if course.teacher else None,
         "schedules": schedules,

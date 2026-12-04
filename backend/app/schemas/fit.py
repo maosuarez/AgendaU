@@ -1,4 +1,5 @@
 """POST /catalog/fit request and response (openspec change add-fit-filter)."""
+from datetime import date
 from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -52,7 +53,17 @@ class ClashOut(BaseModel):
     with_end_time: str
 
 
+class BlockOut(BaseModel):
+    day: Optional[str] = None
+    start_time: Optional[str] = None
+    end_time: Optional[str] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    location: Optional[str] = None
+
+
 class GroupFit(BaseModel):
+    course_id: int
     code: int
     section: Optional[str] = None
     component: Optional[str] = None
@@ -60,6 +71,7 @@ class GroupFit(BaseModel):
     selected: bool = False
     verdict: Verdict
     clashes: List[ClashOut] = Field(default_factory=list)
+    schedules: List[BlockOut] = Field(default_factory=list)
 
 
 class SubjectFit(BaseModel):

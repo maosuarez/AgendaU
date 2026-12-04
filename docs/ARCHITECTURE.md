@@ -156,6 +156,7 @@ creacion-horarios/
 │  /courses       ← CRUD, search/subjects, search/codes, search/  │
 │  /comments      ← CRUD                                          │
 │  /generate-schedules ← interval engine (conflict-free combos)   │
+│  /catalog/fit   ← fit verdicts against "My week" (same engine)  │
 │  /health        ← Health check                                  │
 │                                                                   │
 │  Routers (Business Logic)                                       │
@@ -233,6 +234,10 @@ creacion-horarios/
 
 ### 5. Dated Time Intervals for Schedules
 **Why**: The offering has half hours, evening and Sunday classes, blocks that meet only part of the term and groups with several components (LEC + LAB). Meetings are compared as intervals (weekday, `[start, end)` minutes, date range) in a pure module, `app/scheduling/`, with a 5-minute weekly bitmask as a quick rejection. The response keeps the weekly grid for display and for schedules saved before exact `blocks` existed.
+
+### 5b. Fit Verdicts Server-Side, Selection on the Device
+**Why**: "Does this fit my week?" must give the generator's answer, so it reuses `app/scheduling/` (`fit.py`) instead of repeating the rules in TypeScript. `POST /catalog/fit` (authenticated) receives the student's "My week" (at most 20 selected group codes plus blocked free time) and either up to 50 `subject_ids` or the listing filter `q` with pagination; it answers `fits` / `conflicts` (naming the selected group or the blocked time and the times) / `pending` per group and per subject. A subject fits only when one group of each component fits; its own selected groups count as replaceable. With `only_fitting` the term is evaluated in full and filtered before paginating, so pages stay full. The term's groups and meetings are cached per process and reloaded when a fingerprint of the term's catalog changes or after 5 minutes (a synthetic full term of 3,049 groups: ~0.45 s cold, ~50 ms warm).
+"My week" lives in `localStorage` per term (`src/lib/my-week.ts`), never on the server: the catalog adds/removes groups and shows verdicts and the "Only what fits my week" switch; the generator shares its free time and sends the groups as fixed codes, so every result contains them.
 
 ### 6. Roles in Profile (creator|viewer)
 **Why**: Simple permission control; creators write the catalog, viewers consume it.

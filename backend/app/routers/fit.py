@@ -25,7 +25,7 @@ from app.models.subject import Subject
 from app.models.teacher import Teacher
 from app.scheduling import WEEKDAYS, Group, Meeting, blocked_meetings, parse_weekday, to_minutes
 from app.scheduling.fit import CONFLICTS, FITS, PENDING, Clash, FitContext, GroupVerdict
-from app.schemas.fit import ClashOut, FitRequest, FitResponse, GroupFit, SelectedGroupOut, SubjectFit
+from app.schemas.fit import BlockOut, ClashOut, FitRequest, FitResponse, GroupFit, SelectedGroupOut, SubjectFit
 from app.text_search import fold
 
 logger = logging.getLogger("app")
@@ -43,6 +43,7 @@ class GroupInfo:
     component: Optional[str]
     section: Optional[str]
     teacher_name: Optional[str]
+    blocks: Tuple[BlockOut, ...] = ()
 
 
 @dataclass
@@ -90,10 +91,12 @@ def _load(db: Session, term_id: int) -> TermCatalog:
         .all()
     )
     meetings: Dict[int, List[Meeting]] = {}
+    shown: Dict[int, List[BlockOut]] = {}
     blocks = (
         db.query(
             CourseSchedule.course_id, CourseSchedule.day, CourseSchedule.start_time,
             CourseSchedule.end_time, CourseSchedule.start_date, CourseSchedule.end_date,
+            CourseSchedule.location,
         )
         .join(Course, CourseSchedule.course_id == Course.id)
         .filter(Course.term_id == term_id, Course.is_active.is_(True))
@@ -104,12 +107,19 @@ def _load(db: Session, term_id: int) -> TermCatalog:
         meetings.setdefault(b.course_id, []).append(
             Meeting(parse_weekday(b.day), to_minutes(b.start_time), to_minutes(b.end_time), b.start_date, b.end_date)
         )
+        shown.setdefault(b.course_id, []).append(BlockOut(
+            day=b.day,
+            start_time=b.start_time.strftime("%H:%M") if b.start_time else None,
+            end_time=b.end_time.strftime("%H:%M") if b.end_time else None,
+            start_date=b.start_date, end_date=b.end_date, location=b.location,
+        ))
 
     groups, by_code, by_subject = [], {}, {}
     names: Dict[int, str] = {}
     texts: Dict[int, List[str]] = {}
     for r in rows:
-        info = GroupInfo(r.id, r.code, r.subject_id, r.subject, r.catalog_code, r.component, r.section, r.full_name)
+        info = GroupInfo(r.id, r.code, r.subject_id, r.subject, r.catalog_code, r.component, r.section,
+                         r.full_name, tuple(shown.get(r.id, ())))
         g = Group(code=r.code, subject=r.subject_id, component=r.component or "",
                   meetings=tuple(meetings.get(r.id, ())), payload=info)
         groups.append(g)
@@ -162,6 +172,7 @@ def _clash_out(c: Clash) -> ClashOut:
 def _group_out(v: GroupVerdict, selected_codes) -> GroupFit:
     info: GroupInfo = v.group.payload
     return GroupFit(
+        course_id=info.course_id, schedules=list(info.blocks),
         code=info.code, section=info.section, component=info.component, teacher_name=info.teacher_name,
         selected=info.code in selected_codes, verdict=v.verdict,
         clashes=[_clash_out(c) for c in v.clashes],
