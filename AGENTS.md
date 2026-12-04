@@ -126,6 +126,8 @@ All fixtures must use `TestingSessionLocal` from that module.
 | `FRONTEND_URL` | `http://localhost:3000` | CORS origin in non-local environments |
 | `FRONTEND_BIND` | `127.0.0.1` | Compose only: host address the frontend port is published on (`0.0.0.0` to expose it) |
 
+Catalog import: each installation loads its own university's offering as a snapshot JSON (format in `app/catalog_snapshot.py`); `python -m app.catalog_publish validate|publish|runs|revert` validates and publishes it (diff, typed confirmation, one transaction, revertible). Against production use `backend/scripts/catalog_prod.sh`. Runbook: `docs/DEPLOYMENT.md` → "Catalog import from a snapshot". The project ships no scraper for any university; `tools/` is gitignored for local helpers.
+
 Operator CLI (admin bootstrap, password reset): `docker compose exec backend python -m app.cli create-admin --email <email>` / `reset-password --email <email>`. Migrations in the container: `docker compose exec backend alembic upgrade head`.
 
 ## Working Principles

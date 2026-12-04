@@ -92,6 +92,8 @@ creacion-horarios/
 │   │   ├── auth.py                 # JWT (create, verify), dependencies
 │   │   ├── database.py             # Engine selection (SQLite/Postgres), SessionLocal, get_db
 │   │   ├── cli.py                  # Operator CLI: create-admin, reset-password
+│   │   ├── catalog_snapshot.py     # Catalog snapshot format + validation
+│   │   ├── catalog_publish.py      # Operator CLI: validate / publish / runs / revert
 │   │   ├── main.py                 # FastAPI app, CORS, lifespan (create tables)
 │   │   └── exceptions.py           # Custom exceptions
 │   │
@@ -238,6 +240,9 @@ creacion-horarios/
 ### 5b. Fit Verdicts Server-Side, Selection on the Device
 **Why**: "Does this fit my week?" must give the generator's answer, so it reuses `app/scheduling/` (`fit.py`) instead of repeating the rules in TypeScript. `POST /catalog/fit` (authenticated) receives the student's "My week" (at most 20 selected group codes plus blocked free time) and either up to 50 `subject_ids` or the listing filter `q` with pagination; it answers `fits` / `conflicts` (naming the selected group or the blocked time and the times) / `pending` per group and per subject. A subject fits only when one group of each component fits; its own selected groups count as replaceable. With `only_fitting` the term is evaluated in full and filtered before paginating, so pages stay full. The term's groups and meetings are cached per process and reloaded when a fingerprint of the term's catalog changes or after 5 minutes (a synthetic full term of 3,049 groups: ~0.45 s cold, ~50 ms warm).
 "My week" lives in `localStorage` per term (`src/lib/my-week.ts`), never on the server: the catalog adds/removes groups and shows verdicts and the "Only what fits my week" switch; the generator shares its free time and sends the groups as fixed codes, so every result contains them.
+
+### 5c. Catalog Import From a Snapshot File
+**Why**: The platform must work for any university, so it does not scrape any registrar. Each installation produces a snapshot JSON of its offering however it can (an export, a converted spreadsheet, a script of its own kept outside the repository) and publishes it. `backend/app/catalog_snapshot.py` defines and validates the format; `python -m app.catalog_publish` publishes it with the backend's models: diff by `(term, class number)`, explicit typed confirmation (a second one when more than 20 % of active groups would disappear), one transaction, ids kept, missing groups inactivated, a `catalog_publications` record that makes `revert` possible. Manual entry (`POST /courses`, bulk) keeps working alongside.
 
 ### 6. Roles in Profile (creator|viewer)
 **Why**: Simple permission control; creators write the catalog, viewers consume it.

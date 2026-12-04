@@ -68,3 +68,9 @@ backend/data/
 # ===========================================================
 _backup-*.zip
 Cursos-Semestre/
+# ===========================================================
+# HERRAMIENTAS LOCALES (fuera del proyecto)
+# ===========================================================
+# Extracción automatizada del catálogo de una universidad concreta: cada
+# instalación carga sus propios datos (snapshot JSON + app.catalog_publish).
+tools/
