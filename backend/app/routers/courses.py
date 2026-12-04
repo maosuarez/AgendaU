@@ -20,6 +20,7 @@ from app.database import get_db
 from app.auth import get_current_creator
 from app.models.profile import Profile
 from app.text_search import fold, matches
+from app.scheduling import WEEKDAYS, Meeting, meetings_conflict, parse_weekday, to_minutes
 
 # Route prefix
 logger = logging.getLogger("app")
@@ -64,9 +65,11 @@ def serialize_course(course: Course, *, time_as_str: bool = False, schedule_ids:
     for s in course.schedules or []:
         item = {
             "day": s.day,
-            "start_time": str(s.start_time) if time_as_str else s.start_time,
-            "end_time": str(s.end_time) if time_as_str else s.end_time,
+            "start_time": str(s.start_time) if time_as_str and s.start_time is not None else s.start_time,
+            "end_time": str(s.end_time) if time_as_str and s.end_time is not None else s.end_time,
             "location": s.location,
+            "start_date": s.start_date,
+            "end_date": s.end_date,
             "instructors": [i.teacher.full_name for i in s.instructors if i.teacher],
         }
         if schedule_ids:
@@ -139,6 +142,68 @@ def get_or_create_teacher(db: Session, full_name: str):
         raise e
 
 # ------------------------------
+# Schedule block rules (manual create/update/bulk)
+# ------------------------------
+VALID_DAYS = WEEKDAYS  # Monday ... Sunday, English only
+
+
+def _check_days(schedules) -> None:
+    for s in schedules:
+        if s.day not in VALID_DAYS:
+            raise HTTPException(status_code=400, detail=f"The day '{s.day}' is not valid. Use: {', '.join(VALID_DAYS)}.")
+
+
+def _parse_block(s) -> Tuple[time, time, Meeting]:
+    """Validate one block's times and dates; return its times and meeting."""
+    try:
+        start_t = datetime.strptime(s.start_time, "%H:%M").time()
+        end_t = datetime.strptime(s.end_time, "%H:%M").time()
+    except Exception:
+        raise HTTPException(400, f"Invalid time format: '{s.start_time}' -> '{s.end_time}'. Must be 'HH:MM'.")
+    if end_t <= start_t:
+        raise HTTPException(400, f"End time '{s.end_time}' must be greater than start time '{s.start_time}'.")
+    if (s.start_date is None) != (s.end_date is None):
+        raise HTTPException(400, "Give both start_date and end_date for a block, or neither.")
+    if s.start_date is not None and s.end_date < s.start_date:
+        raise HTTPException(400, "A block's end_date cannot be before its start_date.")
+    meeting = Meeting(parse_weekday(s.day), to_minutes(start_t), to_minutes(end_t), s.start_date, s.end_date)
+    return start_t, end_t, meeting
+
+
+def _teacher_meetings(db: Session, teacher_id: int, term_id: int, exclude_course_id: Optional[int] = None) -> List[Meeting]:
+    """Meetings of the teacher's other courses in the same term."""
+    q = (
+        db.query(CourseSchedule)
+        .join(Course, CourseSchedule.course_id == Course.id)
+        .filter(Course.teacher_id == teacher_id, Course.term_id == term_id)
+    )
+    if exclude_course_id is not None:
+        q = q.filter(Course.id != exclude_course_id)
+    return [
+        Meeting(parse_weekday(b.day), to_minutes(b.start_time), to_minutes(b.end_time), b.start_date, b.end_date)
+        for b in q.all()
+    ]
+
+
+def _validated_blocks(schedules, teacher_meetings: List[Meeting]) -> List[Tuple[time, time, Meeting]]:
+    """Parse every block, then reject overlaps with the teacher and among themselves.
+
+    Overlap uses [start, end) on the same weekday within overlapping date ranges.
+    """
+    parsed = []
+    for s in schedules:
+        start_t, end_t, meeting = _parse_block(s)
+        if any(meetings_conflict(meeting, other) for other in teacher_meetings):
+            raise HTTPException(400, "Overlap with the teacher's existing schedule.")
+        parsed.append((start_t, end_t, meeting))
+    for i in range(len(parsed)):
+        for j in range(i + 1, len(parsed)):
+            if meetings_conflict(parsed[i][2], parsed[j][2]):
+                raise HTTPException(400, "Overlap between the course's own schedule blocks.")
+    return parsed
+
+
+# ------------------------------
 # Routes
 # ------------------------------
 # Create a new course
@@ -190,31 +255,16 @@ def _build_course(db: Session, data: CourseCreate) -> Course:
     if not data.schedules or len(data.schedules) == 0:
         raise HTTPException(status_code=400, detail="At least one schedule block must be provided.")
 
-    valid_days = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
-    for s in data.schedules:
-        if s.day not in valid_days:
-            raise HTTPException(status_code=400, detail=f"The day '{s.day}' is not valid. Use: {', '.join(valid_days)}.")
+    _check_days(data.schedules)
 
     teacher = get_or_create_teacher(db, data.teacher_name.strip())
     if not teacher:
         raise HTTPException(status_code=500, detail="Teacher could not be created properly")
 
-    schedule_teacher = (
-        db.query(Course)
-        .options(joinedload(Course.schedules))
-        .filter(Course.teacher_id == teacher.id)
-        .all()
-    )
-    por_sche: Dict[str, List[Tuple[time, time]]] = {}
-    for c in schedule_teacher:
-        for s in c.schedules:
-            por_sche.setdefault(s.day, []).append((s.start_time, s.end_time))
-    for day in por_sche:
-        por_sche[day].sort(key=lambda x: x[0])
-
     term = resolve_term(db, data.term)
     if _code_taken(db, term.id, data.code):
         raise HTTPException(status_code=400, detail="Course code already exists")
+    blocks = _validated_blocks(data.schedules, _teacher_meetings(db, teacher.id, term.id))
 
     subject_name = data.subject.strip()
     course = Course(
@@ -224,46 +274,12 @@ def _build_course(db: Session, data: CourseCreate) -> Course:
         term=term,
         subject_ref=get_or_create_subject_by_name(db, subject_name),
     )
-    db.add(course)
-    db.flush()
-
-    START_MIN = time(7, 0)
-    START_MAX = time(18, 0)
-    END_MIN = time(8, 0)
-    END_MAX = time(19, 0)
-    por_dia: Dict[str, List[Tuple[time, time, SchemaSchedule]]] = {}
-
-    for s in data.schedules:
-        try:
-            start_t = datetime.strptime(s.start_time, "%H:%M").time()
-            end_t = datetime.strptime(s.end_time, "%H:%M").time()
-        except Exception:
-            raise HTTPException(400, f"Invalid time format: '{s.start_time}' -> '{s.end_time}'. Must be 'HH:MM'.")
-
-        for (s_exist, e_exist) in por_sche.get(s.day, []):
-            if max(start_t, s_exist) < min(end_t, e_exist):
-                raise HTTPException(400, "Overlap with the teacher's existing schedule.")
-
-        if not (START_MIN <= start_t <= START_MAX):
-            raise HTTPException(400, f"Start time '{s.start_time}' is outside the allowed range (07:00 - 18:00).")
-        if not (END_MIN <= end_t <= END_MAX):
-            raise HTTPException(400, f"End time '{s.end_time}' is outside the allowed range (08:00 - 19:00).")
-        if end_t <= start_t:
-            raise HTTPException(400, f"End time '{s.end_time}' must be greater than start time '{s.start_time}'.")
-
-        por_dia.setdefault(s.day, []).append((start_t, end_t, s))
-        block = CourseSchedule(day=s.day, start_time=start_t, end_time=end_t, location=s.location)
+    for s, (start_t, end_t, _) in zip(data.schedules, blocks):
+        block = CourseSchedule(day=s.day, start_time=start_t, end_time=end_t, location=s.location,
+                               start_date=s.start_date, end_date=s.end_date)
         block.instructors.append(ScheduleInstructor(teacher_id=teacher.id, position=0))
         course.schedules.append(block)
-
-    for _, slots in por_dia.items():
-        slots.sort(key=lambda x: x[0])
-        for i in range(1, len(slots)):
-            _, prev_end, _ = slots[i - 1]
-            curr_start, _, _ = slots[i]
-            if curr_start < prev_end:
-                raise HTTPException(400, "Overlap between the course's own schedule blocks.")
-
+    db.add(course)
     db.flush()
     return course
 
@@ -366,172 +382,41 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
         else:
             teacher_changed = False
 
-        try:
-            # Get current schedules from DB
-            old_schedules = (
-                db.query(CourseSchedule)
-                .filter(CourseSchedule.course_id == course_id)
-                .all()
-            )
-
-            def normalize_time_any(t):
-                # Accepts datetime.time or string
-                if isinstance(t, str):
-                    h, m = t.split(":")[:2]
-                    return f"{h.zfill(2)}:{m.zfill(2)}"
-
-                # Is datetime.time
-                return f"{str(t.hour).zfill(2)}:{str(t.minute).zfill(2)}"
-
-            # Normalize old schedules
-            old_list = [
-                (s.day,
-                normalize_time_any(s.start_time),
-                normalize_time_any(s.end_time))
-                for s in old_schedules
-            ]
-
-            # Normalize new schedules (from data)
-            new_list = [
-                (s.day,
-                normalize_time_any(s.start_time),
-                normalize_time_any(s.end_time))
-                for s in data.schedules
-            ]
-
-            # Sorted comparison to avoid false positives
-            old_list_sorted = sorted(old_list)
-            new_list_sorted = sorted(new_list)
-
-            schedules_changed = old_list_sorted != new_list_sorted
-
-        except:
-            schedules_changed = True
-
         # -----------------------------
-        # Update schedules
+        # Update schedules (only when they actually change)
         # -----------------------------
-        if data.schedules is not None and schedules_changed:
+        def block_key(day, start, end, location, start_date, end_date):
+            # Clients often send back the "HH:MM:SS" they read; compare as HH:MM.
+            hhmm = lambda t: t[:5] if isinstance(t, str) else (t.strftime("%H:%M") if t else None)  # noqa: E731
+            return (day, hhmm(start), hhmm(end), location or None, start_date, end_date)
 
-            # Teacher's schedules already established
-            schedule_teacher = (
-                db.query(Course)
-                .options(joinedload(Course.schedules))  # eager load
-                .filter(Course.teacher_id == course.teacher_id)
-                .filter(Course.id != course.id)
-                .all()
+        schedules_changed = data.schedules is not None and sorted(
+            block_key(b.day, b.start_time, b.end_time, b.location, b.start_date, b.end_date) for b in course.schedules
+        ) != sorted(
+            block_key(b.day, b.start_time, b.end_time, b.location, b.start_date, b.end_date) for b in data.schedules
+        )
+
+        if schedules_changed:
+            _check_days(data.schedules)
+            teacher_meetings = (
+                _teacher_meetings(db, course.teacher_id, course.term_id, exclude_course_id=course.id)
+                if course.teacher_id is not None else []
             )
+            blocks = _validated_blocks(data.schedules, teacher_meetings)
 
-            por_sche: Dict[str, List[Tuple[time, time]]] = {}
-            for c in schedule_teacher:
-                for s in c.schedules:
-                    por_sche.setdefault(s.day, []).append((
-                        s.start_time,
-                        s.end_time
-                    ))
-            for day in por_sche:
-                por_sche[day].sort(key=lambda x: x[0])
-
-            valid_days = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
-
-            START_MIN = time(7, 0)
-            START_MAX = time(18, 0)
-            END_MIN   = time(8, 0)
-            END_MAX   = time(19, 0)
-
-            # Delete old schedules through the ORM so their instructor rows
-            # go with them (delete-orphan), also on SQLite without FK checks.
+            # Replace through the ORM so instructor rows go with the old blocks
+            # (delete-orphan), also on SQLite without FK checks.
             course.schedules.clear()
             db.flush()
-
-            # Internal overlap validation
-            por_dia: Dict[str, List[Tuple[time, time, SchemaSchedule]]] = {}
-
-            for s in data.schedules:
-
-                # Validate day
-                if s.day not in valid_days:
-                    raise HTTPException(
-                        400,
-                        f"The day '{s.day}' is not valid. Must be: {', '.join(valid_days)}"
-                    )
-
-                # Validate format HH:MM
-                try:
-                    start_t = datetime.strptime(s.start_time, "%H:%M").time()
-                    end_t   = datetime.strptime(s.end_time, "%H:%M").time()
-                except:
-                    raise HTTPException(
-                        400,
-                        f"Invalid time format: '{s.start_time}' -> '{s.end_time}'. Must be 'HH:MM'."
-                    )
-                
-                # -------------------------
-                # Validate no overlap with same teacher
-                # -------------------------
-                for (s_exist, e_exist) in por_sche.get(s.day, []):
-                    # Overlap if max(start) < min(end) — [start, end) semantics
-                    if max(start_t, s_exist) < min(end_t, e_exist):
-                        raise HTTPException(
-                            400,
-                            f"Overlap with the teacher's existing schedule."
-                        )
-
-                # Validate range
-                if not (START_MIN <= start_t <= START_MAX):
-                    raise HTTPException(
-                        400,
-                        f"Start time '{s.start_time}' is outside the allowed range (07:00 - 18:00)."
-                    )
-
-                if not (END_MIN <= end_t <= END_MAX):
-                    raise HTTPException(
-                        400,
-                        f"End time '{s.end_time}' is outside the allowed range (08:00 - 19:00)."
-                    )
-
-                # Validate consistency
-                if end_t <= start_t:
-                    raise HTTPException(
-                        400,
-                        f"End time '{s.end_time}' must be greater than start time '{s.start_time}'."
-                    )
-                
-                # -------------------------
-                # Validate no overlap across multiple blocks
-                # -------------------------
-                por_dia.setdefault(s.day, []).append((start_t, end_t, s))
-
-                # Save
-                block = CourseSchedule(
-                    day=s.day,
-                    start_time=start_t,
-                    end_time=end_t,
-                    location=s.location,
-                )
+            for b, (start_t, end_t, _) in zip(data.schedules, blocks):
+                block = CourseSchedule(day=b.day, start_time=start_t, end_time=end_t, location=b.location,
+                                       start_date=b.start_date, end_date=b.end_date)
                 if course.teacher_id is not None:
                     block.instructors.append(ScheduleInstructor(teacher_id=course.teacher_id, position=0))
                 course.schedules.append(block)
-            # Check each day
-            for _, slots in por_dia.items():
-                # Sort by start time
-                slots.sort(key=lambda x: x[0])
-
-                # Check adjacent overlaps
-                for i in range(1, len(slots)):
-                    _ , prev_end, _ = slots[i - 1]
-                    curr_start, _ , _ = slots[i]
-
-                    # Overlap condition for intervals [a,b) and [c,d):
-                    # overlap if curr_start < prev_end (since sorted by curr_start >= prev_start)
-                    if curr_start < prev_end:
-                        raise HTTPException(
-                            400,
-                            f"Overlap between the course's own schedule blocks."
-                        )
 
         # Blocks recreated above already carry the new primary instructor.
-        if teacher_changed and not (data.schedules is not None and schedules_changed):
+        if teacher_changed and not schedules_changed:
             for block in course.schedules:
                 _set_primary_instructor(block, course.teacher_id)
 

@@ -10,12 +10,12 @@
 - [x] 2.1 Create `app/scheduling/` with meeting types and the overlap function, free of FastAPI and SQLAlchemy; verify unit tests for every scenario in the delta spec
 - [x] 2.2 Build options per subject across components and links; verify LEC+LAB and no-compatible-pair tests
 - [x] 2.3 Replace the matrix generator, keeping caps and shuffle; verify golden cases give the same valid set
-- [ ] 2.4 Benchmark 8 subjects with the most groups; verify one request finishes under 2 s on a development machine, then remove `numpy` if unused
+- [x] 2.4 Benchmark 8 subjects with the most groups; verify one request finishes under 2 s on a development machine, then remove `numpy` if unused
 
 ## 3. Persistence and API
 
 - [x] 3.1 Alembic revision for block dates and nullable day and times; verify upgrade and downgrade on SQLite and Postgres
-- [ ] 3.2 Apply the new day, time and overlap rules to create, update and bulk import; verify tests and update `docs/DATABASE.md`
+- [x] 3.2 Apply the new day, time and overlap rules to create, update and bulk import; verify tests and update `docs/DATABASE.md`
 - [x] 3.3 Add `catalog_code`, `blocks`, `notices` and dynamic labels; verify contract tests keep all previous fields
 - [x] 3.4 Update input bounds; verify the 422 tests
 
