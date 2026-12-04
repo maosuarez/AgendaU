@@ -27,41 +27,27 @@ The system SHALL require a non-blank `subject` (1-100 chars), a non-blank `teach
 - **WHEN** `teacher_name` is an empty or whitespace-only string
 - **THEN** the response is `400 Bad Request` ("A teacher name must be provided.")
 
-### Requirement: Schedule Day Must Be a Spanish, Accent-Free Enum Value
-The system SHALL only accept `day` values from `{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}` for each schedule block (create, update, and bulk import). Spanish day names are no longer accepted.
-
-#### Scenario: Invalid or accented day value
-- **WHEN** a schedule's `day` is `"Miercoles"` (Spanish) or any value outside the allowed English set
-- **THEN** the response is `400 Bad Request` listing the valid day values
-
-### Requirement: Schedule Time Window Must Fall Within 07:00-19:00 with End After Start
-The system SHALL require each schedule's `start_time` and `end_time` to be parseable as `HH:MM`, `start_time` to be within `07:00`-`18:00` inclusive, `end_time` to be within `08:00`-`19:00` inclusive, and `end_time` strictly greater than `start_time`.
-
-#### Scenario: Malformed time string
-- **WHEN** `start_time` or `end_time` cannot be parsed as `HH:MM`
-- **THEN** the response is `400 Bad Request` describing the invalid format
-
-#### Scenario: Start time outside allowed range
-- **WHEN** `start_time` is before `07:00` or after `18:00`
-- **THEN** the response is `400 Bad Request` ("... outside the allowed range (07:00 - 18:00)")
-
-#### Scenario: End time not after start time
-- **WHEN** `end_time` is less than or equal to `start_time`
-- **THEN** the response is `400 Bad Request` ("End time ... must be greater than start time ...")
-
 ### Requirement: Schedule Blocks for the Same Course Must Not Overlap on the Same Day
-The system SHALL reject a course whose own schedule blocks overlap in time on the same day, using interval semantics `[start, end)`.
+The system SHALL reject a manually created or updated course whose own blocks overlap in time on the same day within overlapping date ranges, using `[start, end)` semantics.
 
 #### Scenario: Two blocks on the same day overlap
-- **WHEN** a course's schedules include two entries on "Monday" whose time ranges intersect
+- **WHEN** two Monday blocks without dates have intersecting times
 - **THEN** the response is `400 Bad Request` ("Overlap between the course's own schedule blocks.")
 
+#### Scenario: Same time in different weeks
+- **WHEN** two such blocks have non-overlapping date ranges
+- **THEN** the course is accepted
+
 ### Requirement: A Teacher Cannot Have Overlapping Schedules Across Different Courses
-The system SHALL reject a new or updated schedule block that overlaps, on the same day, with any existing schedule block already assigned to the same teacher on a different course (semantics: `max(start) < min(end)` counts as overlap).
+The system SHALL reject a manually created or updated block that overlaps, on the same day, term and date range, with a block of the same teacher on a different course.
 
 #### Scenario: New course overlaps an existing course by the same teacher
-- **WHEN** creating or updating a course whose teacher already teaches an overlapping time slot on the same day in another course
+- **WHEN** the teacher already teaches an overlapping slot in the same term and dates
 - **THEN** the response is `400 Bad Request` ("Overlap with the teacher's existing schedule.")
+
+#### Scenario: Overlap across terms
+- **WHEN** the only overlapping block belongs to another term
+- **THEN** the course is accepted
 
 ### Requirement: Course Update Accepts Partial Fields and Requires at Least One
 The system SHALL allow `PUT /courses/{course_id}` to update any subset of `subject`, `code`, `teacher_name`, `schedules`; the request body must include at least one non-null field. When `schedules` is provided and differs (after normalization) from the stored schedules, all existing schedule rows for the course are deleted and replaced, re-running the same day/time/overlap validations (excluding the course being updated from the teacher-overlap check).
@@ -174,3 +160,25 @@ Course responses SHALL include the subject catalog code when known, the section,
 #### Scenario: Block with two instructors
 - **WHEN** a block has two instructors
 - **THEN** both are returned for that block and `teacher_full_name` still holds the primary one
+
+### Requirement: Schedule Day Is an English Weekday Name
+The system SHALL accept only `Monday` through `Sunday` as the day of a manually created or updated schedule block.
+
+#### Scenario: Sunday block
+- **WHEN** a course is created with a Sunday block
+- **THEN** it is accepted
+
+#### Scenario: Spanish value
+- **WHEN** a block's day is `Miercoles`
+- **THEN** the response is `400 Bad Request` listing the valid values
+
+### Requirement: Schedule Times and Dates Must Be Consistent
+The system SHALL require `start_time` and `end_time` as `HH:MM` with the end after the start. Dates are optional; when given, both SHALL be present and the end date SHALL not precede the start date.
+
+#### Scenario: Evening class
+- **WHEN** a block runs 20:00-22:00
+- **THEN** it is accepted
+
+#### Scenario: Inverted times
+- **WHEN** `end_time` is not after `start_time`
+- **THEN** the response is `400 Bad Request`

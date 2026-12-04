@@ -40,3 +40,10 @@ The system SHALL expose `DELETE /saved-schedules/{schedule_id}`, deleting the ro
 #### Scenario: Non-owner attempts deletion
 - **WHEN** `schedule_id` belongs to a different user (or does not exist)
 - **THEN** the response is `404 Not Found` ("Schedule not found") — ownership is not distinguished from non-existence
+
+### Requirement: Previously Saved Schedules Remain Viewable
+The system SHALL display schedules saved or shared before the response format gained exact blocks, using the data they stored.
+
+#### Scenario: Old saved schedule
+- **WHEN** a user opens a schedule saved with only the 12x6 grid
+- **THEN** it renders with the same courses and times as before

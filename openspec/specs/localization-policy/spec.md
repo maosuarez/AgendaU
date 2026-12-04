@@ -17,11 +17,11 @@ The system SHALL present all user-facing text — frontend UI copy, toasts/error
 - **THEN** all visible labels, buttons, messages, and toasts are in English
 
 ### Requirement: Day-of-Week Values Are English
-The system SHALL accept, store, and return day-of-week values using English names (`Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`) across the `CourseSchedule.day` column, course create/update/bulk-import payloads, and the schedule-generation `freetime` keys and `day_labels` response field. Spanish day names (`Lunes`..`Sabado`) SHALL no longer be accepted or produced.
+The system SHALL accept, store, and return day-of-week values using English names (`Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, `Sunday`) across stored schedule blocks, course create/update/bulk-import payloads, and the schedule-generation `freetime` keys and `day_labels` response field. Spanish day names SHALL not be accepted or produced.
 
 #### Scenario: Existing Spanish day values migrated
-- **WHEN** the translation change is deployed
-- **THEN** every existing `course_schedules.day` row has already been rewritten from its Spanish value to the corresponding English value, with no Spanish values remaining in the table
+- **WHEN** the system is upgraded
+- **THEN** no stored schedule block holds a Spanish day name
 
 ### Requirement: Documentation and Code Comments Are English
 The system's documentation (`README.md`, `AGENTS.md`, `docs/*.md`, `openspec/specs/*/spec.md`, `openspec/config.yaml` context) and source code comments (`frontend/**`, `backend/**`) SHALL be written in English.
