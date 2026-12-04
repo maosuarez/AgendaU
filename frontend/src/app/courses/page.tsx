@@ -46,7 +46,8 @@ interface Course {
   subject_id?: number | null
   catalog_code?: string | null
   code: number
-  teacher_full_name: string
+  // Null for imported groups without an assigned instructor.
+  teacher_full_name: string | null
   schedules: Schedule[]
   term?: string | null
   section?: string | null
@@ -65,6 +66,8 @@ interface CoursePage {
 const PAGE_SIZE = 50
 /** Subjects per page when listing only what fits (backend maximum: 100). */
 const FIT_PAGE_SIZE = 25
+// Shown for imported groups without an assigned instructor.
+const NO_INSTRUCTOR = "Instructor to be announced"
 
 interface FitState {
   subjects: Map<number, SubjectFit>
@@ -88,7 +91,7 @@ function fitGroupToCourse(s: SubjectFit, g: GroupFit, term: string): Course {
     subject_id: s.subject_id,
     catalog_code: s.catalog_code,
     code: g.code,
-    teacher_full_name: g.teacher_name ?? "",
+    teacher_full_name: g.teacher_name ?? null,
     schedules: g.schedules,
     term,
     section: g.section,
@@ -587,14 +590,14 @@ export default function CoursesPage() {
                                 type="button"
                                 onClick={() => selectCourse(course)}
                                 aria-current={selected ? "true" : undefined}
-                                aria-label={`${course.subject} ${course.code}, ${course.teacher_full_name}`}
+                                aria-label={`${course.subject} ${course.code}, ${course.teacher_full_name ?? NO_INSTRUCTOR}`}
                                 className="flex min-w-0 flex-1 flex-col gap-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               >
                                 <span className="flex min-w-0 items-center gap-2">
                                   <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold text-primary">
                                     {course.code}
                                   </span>
-                                  <span className="truncate text-xs text-muted-foreground">{course.teacher_full_name}</span>
+                                  <span className="truncate text-xs text-muted-foreground">{course.teacher_full_name ?? NO_INSTRUCTOR}</span>
                                   {groupFit && <VerdictBadge verdict={groupFit.verdict} />}
                                 </span>
                                 <span className="flex flex-wrap gap-1">
@@ -723,7 +726,7 @@ export default function CoursesPage() {
               className="lg:flex-1"
               bodyClassName="flex flex-col gap-5 p-4 sm:p-5 lg:overflow-y-auto"
             >
-              <p className="text-sm text-muted-foreground">{selectedCourse.teacher_full_name}</p>
+              <p className="text-sm text-muted-foreground">{selectedCourse.teacher_full_name ?? NO_INSTRUCTOR}</p>
 
               <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
                 <div>
