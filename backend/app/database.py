@@ -2,11 +2,18 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from sqlalchemy.pool import NullPool
 import os
-from dotenv import load_dotenv
+from dotenv import dotenv_values, find_dotenv
 
 from app.config import get_env
 
-load_dotenv()
+# Same lookup as load_dotenv() (nearest .env walking up), without overriding
+# real variables. MIGRATION_DATABASE_URL is never exported: the app does not
+# use it, and leaking it into the process would make an in-process Alembic run
+# (app.db_upgrade, tests, scripts) target that database instead of DATABASE_URL.
+_NOT_EXPORTED = {"MIGRATION_DATABASE_URL"}
+for _key, _value in dotenv_values(find_dotenv(usecwd=False)).items():
+    if _value is not None and _key not in _NOT_EXPORTED and _key not in os.environ:
+        os.environ[_key] = _value
 
 ENV = get_env()
 DB_ENGINE = os.getenv("DB_ENGINE", "sqlite").lower()

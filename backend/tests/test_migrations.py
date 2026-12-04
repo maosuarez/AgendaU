@@ -22,6 +22,7 @@ import app.models  # noqa: F401
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRE_TERM_REVISION = "3c1e9a7d2b4f"
+HEAD = "c3a9d5e71f20"
 
 
 @pytest.fixture
@@ -136,7 +137,7 @@ def test_revision_to_stamp():
     assert revision_to_stamp(set()) is None
     assert revision_to_stamp({"courses", "teachers"}) == "fbdfc6041a6d"
     assert revision_to_stamp({"courses", "auth_attempts"}) == PRE_TERM_REVISION
-    assert revision_to_stamp({"courses", "auth_attempts", "terms"}) == "head"
+    assert revision_to_stamp({"courses", "auth_attempts", "terms"}) == "b8e5f3d02c41"
 
 
 def test_upgrade_database_on_empty_database(sqlite_url):
@@ -144,7 +145,7 @@ def test_upgrade_database_on_empty_database(sqlite_url):
     upgrade_database(engine)
     with engine.connect() as conn:
         ctx = MigrationContext.configure(conn)
-        assert ctx.get_current_revision() == "b8e5f3d02c41"
+        assert ctx.get_current_revision() == HEAD
     engine.dispose()
 
 
@@ -157,7 +158,24 @@ def test_upgrade_database_on_unversioned_previous_schema(sqlite_url):
         conn.execute(text("DROP TABLE alembic_version"))
     upgrade_database(engine)
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "b8e5f3d02c41"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == HEAD
         assert conn.execute(text("SELECT COUNT(*) FROM courses WHERE term_id IS NOT NULL")).scalar() == 3
         assert conn.execute(text("SELECT course_id FROM comments WHERE id = 31")).scalar() == 11
     engine.dispose()
+
+
+def test_block_dates_downgrade_refuses_with_unscheduled_blocks(sqlite_url):
+    cfg = _config()
+    command.upgrade(cfg, "head")
+    engine = create_engine(sqlite_url)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO teachers (id, full_name) VALUES (1, 'A')"))
+        conn.execute(text(
+            "INSERT INTO courses (id, subject, code, teacher_id, term_id, subject_id, is_active) "
+            "VALUES (1, 'S', 1234, 1, (SELECT id FROM terms), 1, 1)"
+        ))
+        conn.execute(text("INSERT INTO subjects (id, name) VALUES (1, 'S')"))
+        conn.execute(text("INSERT INTO course_schedules (course_id, day) VALUES (1, NULL)"))
+    engine.dispose()
+    with pytest.raises(RuntimeError, match="no day or time"):
+        command.downgrade(cfg, "b8e5f3d02c41")

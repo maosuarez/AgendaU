@@ -326,3 +326,68 @@ def test_generation_with_explicit_term(two_terms, as_creator):
 def test_generation_unknown_term(two_terms, as_creator):
     r = client.post("/generate-schedules", json={"preferencias": {"Física": {}}, "term": "1999-9"})
     assert r.status_code == 404
+
+
+# ---- generalize-conflict-engine 3.2: manual block rules ---------------------------
+
+def _block(day, start, end, d0=None, d1=None):
+    b = {"day": day, "start_time": start, "end_time": end}
+    if d0:
+        b.update(start_date=d0, end_date=d1)
+    return b
+
+
+def _course(code, *blocks, teacher="Marta Ruiz", term=None):
+    p = {"subject": "Redes", "code": code, "teacher_name": teacher, "schedules": list(blocks)}
+    if term:
+        p["term"] = term
+    return p
+
+
+def test_sunday_and_evening_blocks_accepted(two_terms, as_creator):
+    r = client.post("/courses", json=_course(7101, _block("Sunday", "08:00", "10:00"), _block("Tuesday", "20:00", "22:00")))
+    assert r.status_code == 200, r.text
+
+
+def test_spanish_day_lists_valid_values(two_terms, as_creator):
+    r = client.post("/courses", json=_course(7102, _block("Miercoles", "08:00", "10:00")))
+    assert r.status_code == 400
+    assert "Monday" in r.json()["detail"] and "Sunday" in r.json()["detail"]
+
+
+def test_inverted_times_rejected(two_terms, as_creator):
+    assert client.post("/courses", json=_course(7103, _block("Monday", "10:00", "09:00"))).status_code == 400
+
+
+def test_dates_must_come_in_pairs_and_in_order(two_terms, as_creator):
+    half = _block("Monday", "08:00", "10:00")
+    half["start_date"] = "2027-02-01"
+    assert client.post("/courses", json=_course(7104, half)).status_code == 400
+    inverted = _block("Monday", "08:00", "10:00", "2027-03-01", "2027-02-01")
+    assert client.post("/courses", json=_course(7105, inverted)).status_code == 400
+
+
+def test_own_blocks_same_time_different_weeks(two_terms, as_creator):
+    r = client.post("/courses", json=_course(
+        7106,
+        _block("Thursday", "09:00", "11:00", "2027-01-25", "2027-03-20"),
+        _block("Thursday", "09:00", "11:00", "2027-03-22", "2027-06-02"),
+    ))
+    assert r.status_code == 200, r.text
+    dates = sorted((s["start_date"], s["end_date"]) for s in client.get(f"/courses/{r.json()['course']['id']}").json()["schedules"])
+    assert dates == [("2027-01-25", "2027-03-20"), ("2027-03-22", "2027-06-02")]
+
+
+def test_own_blocks_overlap_without_dates(two_terms, as_creator):
+    r = client.post("/courses", json=_course(7107, _block("Monday", "08:00", "10:00"), _block("Monday", "09:00", "11:00")))
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Overlap between the course's own schedule blocks."
+
+
+def test_teacher_overlap_only_within_term(two_terms, as_creator):
+    # Luis Gómez teaches 6001 in 2027-2 (Monday 07:00-09:00) and 5070 in 2027-1 (Tuesday 07:00-09:00).
+    same_term = client.post("/courses", json=_course(7108, _block("Tuesday", "08:00", "10:00"), teacher="Luis Gómez"))
+    assert same_term.status_code == 400
+    assert same_term.json()["detail"] == "Overlap with the teacher's existing schedule."
+    other_term = client.post("/courses", json=_course(7109, _block("Monday", "08:00", "10:00"), teacher="Luis Gómez"))
+    assert other_term.status_code == 200, other_term.text

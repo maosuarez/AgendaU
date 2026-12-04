@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/app/page-header"
 import { Notice, Panel } from "@/components/app/panel"
 import { EmptyState } from "@/components/app/empty-state"
 import { MiniWeek } from "@/components/app/mini-week"
-import { blockStyle, dayIndex, FIRST_HOUR, hourOf } from "@/lib/schedule"
+import { blockStyle, dateRange, dayIndex, DAY_NAMES, FIRST_HOUR, minutesOf } from "@/lib/schedule"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -27,10 +27,14 @@ import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { useActiveTerm } from "@/lib/terms"
 
 interface Schedule {
-  day: string
-  start_time: string
-  end_time: string
-  location?: string
+  /** null for catalog meetings still "to be determined" */
+  day: string | null
+  start_time: string | null
+  end_time: string | null
+  location?: string | null
+  /** Optional date range (YYYY-MM-DD); both or neither. Absent = whole term. */
+  start_date?: string | null
+  end_date?: string | null
 }
 
 interface Course {
@@ -55,32 +59,29 @@ interface CoursePage {
 /** Sections per page of the catalog listing (backend maximum: 100). */
 const PAGE_SIZE = 50
 
-// The backend returns days in Spanish without accents (Monday, Wednesday, Saturday).
-// This map translates them for UI display.
 /** Truncates "HH:MM:SS" → "HH:MM"; leaves "HH:MM" intact */
-const fmtTime = (t: string) => (t ? t.slice(0, 5) : t)
+const fmtTime = (t?: string | null) => (t ? t.slice(0, 5) : "")
 
-const DAY_LABELS: Record<string, string> = {
-  Monday: "Monday",
-  Tuesday: "Tuesday",
-  Wednesday: "Wednesday",
-  Thursday: "Thursday",
-  Friday: "Friday",
-  Saturday: "Saturday",
+/** "Mon 07:00–09:00", or "To be determined" for meetings without day or time. */
+function slotText(s: Schedule, short = false): string {
+  if (!s.day || !s.start_time || !s.end_time) return "To be determined"
+  return `${short ? s.day.slice(0, 3) : s.day} ${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`
 }
 
 /** Grouping key for a subject: case- and whitespace-insensitive. */
 const groupKeyOf = (subject: string) => subject.trim().replace(/\s+/g, " ").toLocaleUpperCase()
 
-/** 12×6 matrix (7–18 × Mon–Sat) with the course's slots marked, for the detail mini week. */
+/** Hourly grid (at least 7:00–19:00 × Mon–Sat, growing to fit) with the course's slots marked. */
 function courseMatrix(course: Course): string[][] {
-  const m = Array.from({ length: 12 }, () => Array<string>(6).fill(""))
-  for (const s of course.schedules) {
-    const col = dayIndex(s.day)
-    if (col < 0) continue
-    const start = hourOf(s.start_time) - FIRST_HOUR
-    const end = hourOf(s.end_time) - FIRST_HOUR
-    for (let r = Math.max(0, start); r < Math.min(12, end); r++) m[r][col] = "x"
+  const slots = course.schedules
+    .map((s) => ({ col: dayIndex(s.day), start: minutesOf(s.start_time), end: minutesOf(s.end_time) }))
+    .filter((s) => s.col >= 0 && !Number.isNaN(s.start) && !Number.isNaN(s.end))
+  const first = Math.min(FIRST_HOUR, ...slots.map((s) => Math.floor(s.start / 60)))
+  const last = Math.max(FIRST_HOUR + 12, ...slots.map((s) => Math.ceil(s.end / 60)))
+  const days = Math.max(6, ...slots.map((s) => s.col + 1))
+  const m = Array.from({ length: last - first }, () => Array<string>(days).fill(""))
+  for (const s of slots) {
+    for (let h = Math.floor(s.start / 60); h < Math.ceil(s.end / 60); h++) m[h - first][s.col] = "x"
   }
   return m
 }
@@ -398,7 +399,7 @@ export default function CoursesPage() {
                                 <span className="flex flex-wrap gap-1">
                                   {course.schedules.slice(0, 4).map((schedule, idx) => (
                                     <span key={idx} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem] text-foreground/80">
-                                      {(DAY_LABELS[schedule.day] ?? schedule.day).slice(0, 3)} {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
+                                      {slotText(schedule, true)}
                                     </span>
                                   ))}
                                   {course.schedules.length > 4 && (
@@ -524,11 +525,16 @@ export default function CoursesPage() {
                         className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-2.5 py-1.5 text-sm"
                         style={blockStyle("var(--primary)", 10)}
                       >
-                        <span className="font-medium text-foreground">{DAY_LABELS[schedule.day] ?? schedule.day}</span>
-                        <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                          <Clock size={12} aria-hidden="true" />
-                          {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
-                        </span>
+                        <span className="font-medium text-foreground">{schedule.day ?? "To be determined"}</span>
+                        {schedule.start_time && schedule.end_time && (
+                          <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                            <Clock size={12} aria-hidden="true" />
+                            {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
+                          </span>
+                        )}
+                        {dateRange(schedule.start_date, schedule.end_date) && (
+                          <span className="font-mono text-xs text-muted-foreground">{dateRange(schedule.start_date, schedule.end_date)}</span>
+                        )}
                         {schedule.location && (
                           <span className="flex items-center gap-1 text-xs text-muted-foreground">
                             <MapPin size={12} aria-hidden="true" />
@@ -668,6 +674,7 @@ const BULK_DAY_MAP: Record<string, string> = {
   jue: "Thursday", jueves: "Thursday", thu: "Thursday", thur: "Thursday", thursday: "Thursday",
   vie: "Friday", viernes: "Friday", fri: "Friday", friday: "Friday",
   sab: "Saturday", sáb: "Saturday", sabado: "Saturday", sábado: "Saturday", sat: "Saturday", saturday: "Saturday",
+  dom: "Sunday", domingo: "Sunday", sun: "Sunday", sunday: "Sunday",
 }
 
 interface ParsedSchedule {
@@ -741,7 +748,7 @@ function CourseFormComponent({
   })
   const [schedules, setSchedules] = useState<Schedule[]>(
     course?.schedules?.length
-      ? course.schedules
+      ? course.schedules.map((s) => ({ ...s, start_time: fmtTime(s.start_time), end_time: fmtTime(s.end_time) }))
       : [{ day: "Monday", start_time: "08:00", end_time: "10:00" }]
   )
   const [saving, setSaving] = useState(false)
@@ -765,10 +772,35 @@ function CourseFormComponent({
       return
     }
 
-    // Deduplicate identical schedules (same day + start time + end time)
-    const dedupedSchedules = schedules.filter((s, index, arr) =>
+    if (schedules.some((s) => !s.day || !s.start_time || !s.end_time)) {
+      onError("Every slot needs a day, a start time and an end time")
+      return
+    }
+    if (schedules.some((s) => fmtTime(s.end_time) <= fmtTime(s.start_time))) {
+      onError("Each slot must end after it starts")
+      return
+    }
+    if (schedules.some((s) => !s.start_date !== !s.end_date)) {
+      onError("Give both dates of a slot, or neither (whole term)")
+      return
+    }
+    if (schedules.some((s) => s.start_date && s.end_date && s.end_date < s.start_date)) {
+      onError("A slot's end date cannot be before its start date")
+      return
+    }
+
+    // Deduplicate identical schedules (same day, times and dates); empty dates mean the whole term
+    const normalized = schedules.map((s) => ({
+      ...s,
+      start_time: fmtTime(s.start_time),
+      end_time: fmtTime(s.end_time),
+      start_date: s.start_date || null,
+      end_date: s.end_date || null,
+    }))
+    const dedupedSchedules = normalized.filter((s, index, arr) =>
       arr.findIndex(
-        (x) => x.day === s.day && x.start_time === s.start_time && x.end_time === s.end_time
+        (x) => x.day === s.day && x.start_time === s.start_time && x.end_time === s.end_time &&
+          x.start_date === s.start_date && x.end_date === s.end_date
       ) === index
     )
 
@@ -897,16 +929,14 @@ function CourseFormComponent({
                 <div className="flex-1">
                   <Label className="text-xs">Day</Label>
                   <select
-                    value={schedule.day}
+                    value={schedule.day ?? ""}
                     onChange={(e) => updateSchedule(index, "day", e.target.value)}
                     className="mt-1 h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
                   >
-                    <option value="Monday">Monday</option>
-                    <option value="Tuesday">Tuesday</option>
-                    <option value="Wednesday">Wednesday</option>
-                    <option value="Thursday">Thursday</option>
-                    <option value="Friday">Friday</option>
-                    <option value="Saturday">Saturday</option>
+                    {!schedule.day && <option value="" disabled>To be determined</option>}
+                    {DAY_NAMES.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -914,7 +944,7 @@ function CourseFormComponent({
                   <Label className="text-xs">Start time</Label>
                   <Input
                     type="time"
-                    value={schedule.start_time}
+                    value={schedule.start_time ?? ""}
                     onChange={(e) => updateSchedule(index, "start_time", e.target.value)}
                     className="bg-background mt-1"
                   />
@@ -924,7 +954,7 @@ function CourseFormComponent({
                   <Label className="text-xs">End time</Label>
                   <Input
                     type="time"
-                    value={schedule.end_time}
+                    value={schedule.end_time ?? ""}
                     onChange={(e) => updateSchedule(index, "end_time", e.target.value)}
                     className="bg-background mt-1"
                   />
@@ -942,6 +972,28 @@ function CourseFormComponent({
                   >
                     <Trash2 size={16} aria-hidden="true" />
                   </Button>
+                </div>
+              </div>
+
+              {/* Dates (optional): a block that meets only part of the term */}
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <Label className="text-xs">From (optional)</Label>
+                  <Input
+                    type="date"
+                    value={schedule.start_date ?? ""}
+                    onChange={(e) => updateSchedule(index, "start_date", e.target.value)}
+                    className="bg-background mt-1 h-8 text-sm"
+                  />
+                </div>
+                <div className="flex-1">
+                  <Label className="text-xs">Until (optional)</Label>
+                  <Input
+                    type="date"
+                    value={schedule.end_date ?? ""}
+                    onChange={(e) => updateSchedule(index, "end_date", e.target.value)}
+                    className="bg-background mt-1 h-8 text-sm"
+                  />
                 </div>
               </div>
 

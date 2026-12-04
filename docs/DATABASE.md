@@ -126,24 +126,26 @@ instructor returned as `teacher_full_name`.
 
 ### CourseSchedule
 
-Table `course_schedules`. Represents schedule time blocks for a course.
+Table `course_schedules`. A meeting (block) of a course group.
 
 | Column | Type | Constraint | Nullable | Default | Description |
 |---|---|---|---|---|---|
 | id | Integer | PRIMARY KEY | No | Auto | Unique block ID |
-| course_id | Integer | FOREIGN KEY | Yes | NULL | Reference to the course |
-| day | String(20) | — | No | — | Day of the week in English: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday |
-| start_time | Time | — | No | — | Start time (HH:MM, range 07:00–19:00) |
-| end_time | Time | — | No | — | End time (HH:MM, range 08:00–19:00) |
+| course_id | Integer | FOREIGN KEY | Yes | NULL | Reference to the course group |
+| day | String(20) | — | Yes | NULL | English weekday, `Monday` … `Sunday`; NULL when "to be determined" |
+| start_time | Time | — | Yes | NULL | Start time (any time of day); NULL when "to be determined" |
+| end_time | Time | — | Yes | NULL | End time, after `start_time`; NULL when "to be determined" |
+| start_date | Date | — | Yes | NULL | First date of the block; NULL means the whole term |
+| end_date | Date | — | Yes | NULL | Last date of the block; NULL means the whole term |
+| location | String(200) | — | Yes | NULL | Classroom |
 
-**Constraints**:
-- `course_id` can be NULL (theoretical possibility; in practice a valid reference)
-- `end_time` > `start_time`
-- `start_time` in range [07:00, 18:00]
-- `end_time` in range [08:00, 19:00]
-- `day` in valid list (`Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`)
+**Rules for manually created/updated blocks** (`POST/PUT /courses`, bulk import):
+- `day` is one of `Monday` … `Sunday`; `start_time`/`end_time` are `HH:MM` with the end after the start (no time window)
+- dates are optional; when given, both are present and `end_date` is not before `start_date`
+- the course's own blocks may not overlap: same weekday, `[start, end)` times overlapping, within overlapping date ranges
+- a block may not overlap, in the same term and dates, a block of the same teacher on another course
 
-**Special Validation**: When creating or updating a course, it validates that the teacher does not have overlapping schedules across their other courses (e.g., Dr. García cannot have two classes at 8:00 AM).
+Only groups published from a catalog snapshot may have blocks without day or time. Schedule generation compares blocks as dated time intervals (`app/scheduling/`); a block without day or time never causes a conflict.
 
 ---
 
@@ -186,27 +188,26 @@ Table `auth_attempts`. One row per failed login or per signup attempt, used by t
 ### Schedule Language
 
 **Days in Database**: English, capitalized
-- Valid: `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`
+- Valid: `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, `Sunday`
 - Course create/update (`/courses`, bulk import) rejects any other value
+- NULL only for catalog meetings "to be determined"
 
-**Days in schedule generation**: the generator's day-to-column mapping
-(`day_to_index` in `app/routers/schedule.py`) is case-insensitive and also
-accepts the legacy Spanish names (`lunes`, `miercoles`/`miércoles`, `sabado`/`sábado`, ...),
-so older rows still generate correctly. The production data was rewritten to
-English on 2026-12-02.
+**Days in schedule generation**: `app/scheduling.parse_weekday` reads English
+names in any case; Spanish names are not accepted (spec: localization-policy).
+The production data was rewritten to English on 2026-12-02.
 
-### Schedule Matrix
+### Schedule Grid (response only)
 
-Internal representation (NumPy) during generation:
-- **Shape**: 12 rows × 6 columns
-- **Rows**: Hours 07:00–18:00 (indices 0–11)
-- **Columns**: Monday–Saturday (indices 0–5)
-- **Values**: Course code (integer) or 0 (free)
-- **Conflict**: If any cell (hour × day) has a non-zero value in two matrices simultaneously
-
-Representation in API response:
-- **Format**: Array of strings (codes are converted to string)
-- **Labels**: `hour_labels` (e.g., "7-8", "8-9") and `day_labels` (e.g., "Monday", "Tuesday")
+Generation does not use a matrix: meetings are dated time intervals
+(`app/scheduling/`). The response still carries a weekly grid for display and
+for schedules saved before exact blocks existed:
+- `schedule_matrix`: rows = hours, columns = weekdays; a cell holds the subject
+  name(s) of meetings overlapping that hour (`" / "` joins two), `""` when free
+- `hour_labels` (`"7:00"` …) cover at least 07:00–19:00 and grow to fit early or
+  evening meetings; `day_labels` cover at least Monday–Saturday and add Sunday
+  when needed
+- `blocks` lists every scheduled meeting with exact times and dates; the grid
+  ignores dates
 
 ### Timestamps
 

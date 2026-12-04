@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react"
-import { Eraser } from "lucide-react"
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react"
+import { Eraser, Moon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Panel } from "@/components/app/panel"
-import { DAY_KEYS, DAY_NAMES, DAY_SHORT, HOURS } from "@/lib/schedule"
+import { ALL_HOURS, DAY_KEYS, DAY_NAMES, DAY_SHORT, HOURS } from "@/lib/schedule"
 import { cn } from "@/lib/utils"
 
 export type FreeTime = Record<string, number[]>
@@ -17,7 +17,8 @@ const BLOCKED_STYLE = {
 }
 
 /**
- * Free time as a week (Mon–Sat × 7–18, the rows the backend's freetime matrix uses).
+ * Free time as a week (Monday–Sunday). Shows 7:00–19:00 by default; "All hours"
+ * reveals the whole day, since classes can meet at any time.
  * Every cell is a toggle button (keyboard + screen readers). With a mouse you can also
  * drag across cells; the first cell decides whether the drag blocks or unblocks.
  * Day headers toggle the whole day.
@@ -45,6 +46,11 @@ export function FreeTimeGrid({
   }, [])
 
   const isBlocked = (day: string, hour: number) => value[day]?.includes(hour) ?? false
+  const hasOutside = DAY_KEYS.some((d) => (value[d] ?? []).some((h) => !HOURS.includes(h)))
+  const [allHours, setAllHours] = useState(hasOutside)
+  // Hours blocked outside the default window stay visible
+  const showAll = allHours || hasOutside
+  const hours = showAll ? ALL_HOURS : HOURS
 
   const setCell = (day: string, hour: number, block: boolean) => {
     onChange((prev) => {
@@ -57,14 +63,14 @@ export function FreeTimeGrid({
   }
 
   const toggleDay = (day: string) => {
-    const allBlocked = HOURS.every((h) => isBlocked(day, h))
+    const allBlocked = hours.every((h) => isBlocked(day, h))
     onChange((prev) => {
-      const outside = (prev[day] ?? []).filter((h) => !HOURS.includes(h))
-      return { ...prev, [day]: allBlocked ? outside : [...outside, ...HOURS].sort((a, b) => a - b) }
+      const outside = (prev[day] ?? []).filter((h) => !hours.includes(h))
+      return { ...prev, [day]: allBlocked ? outside : [...outside, ...hours].sort((a, b) => a - b) }
     })
   }
 
-  const total = DAY_KEYS.reduce((n, d) => n + HOURS.filter((h) => isBlocked(d, h)).length, 0)
+  const total = DAY_KEYS.reduce((n, d) => n + (value[d]?.length ?? 0), 0)
 
   return (
     <Panel
@@ -72,6 +78,19 @@ export function FreeTimeGrid({
       meta={total > 0 ? `${total} h blocked` : undefined}
       description="Click or drag over the hours you want free of classes."
       actions={
+        <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setAllHours((v) => !v)}
+          disabled={hasOutside}
+          aria-pressed={showAll}
+          title={hasOutside ? "Hours outside 7:00–19:00 are blocked" : undefined}
+          className="gap-1.5 text-muted-foreground hover:text-foreground"
+        >
+          <Moon size={14} aria-hidden="true" />
+          {showAll ? "7:00–19:00" : "All hours"}
+        </Button>
         <Button
           variant="ghost"
           size="sm"
@@ -82,6 +101,7 @@ export function FreeTimeGrid({
           <Eraser size={14} aria-hidden="true" />
           Clear
         </Button>
+        </div>
       }
       className={className}
       bodyClassName="flex flex-col p-3 sm:p-4 lg:overflow-auto"
@@ -91,14 +111,14 @@ export function FreeTimeGrid({
         aria-label="Free time by day and hour"
         className="grid flex-1 select-none gap-1 [--row-min:2.75rem] lg:[--row-min:1.5rem]"
         style={{
-          gridTemplateColumns: "2.5rem repeat(6, minmax(0, 1fr))",
-          gridTemplateRows: `auto repeat(${HOURS.length}, minmax(var(--row-min), 1fr))`,
+          gridTemplateColumns: `2.5rem repeat(${DAY_KEYS.length}, minmax(0, 1fr))`,
+          gridTemplateRows: `auto repeat(${hours.length}, minmax(var(--row-min), 1fr))`,
         }}
       >
         <span aria-hidden="true" />
         {DAY_KEYS.map((day, d) => {
-          const count = HOURS.filter((h) => isBlocked(day, h)).length
-          const all = count === HOURS.length
+          const count = hours.filter((h) => isBlocked(day, h)).length
+          const all = count === hours.length
           return (
             <button
               key={day}
@@ -118,7 +138,7 @@ export function FreeTimeGrid({
           )
         })}
 
-        {HOURS.map((hour) => (
+        {hours.map((hour) => (
           <div key={hour} className="contents">
             <span aria-hidden="true" className="pr-1 pt-0.5 text-right font-mono text-xs leading-none text-muted-foreground sm:text-[0.6875rem]">
               {hour}:00

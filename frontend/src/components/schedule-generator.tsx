@@ -11,7 +11,7 @@ import { FreeTimeGrid, type FreeTime } from "@/components/free-time-grid"
 import { PageHeader } from "@/components/app/page-header"
 import { useActiveTerm } from "@/lib/terms"
 import { Notice, Panel } from "@/components/app/panel"
-import { courseColor, HOURS } from "@/lib/schedule"
+import { courseColor } from "@/lib/schedule"
 
 interface CoursePreference {
   id: string
@@ -269,10 +269,7 @@ export function ScheduleGenerator() {
 
 
   const chosenCourses = courses.filter((c) => c.subject)
-  const blockedHours = Object.values(freeTime).reduce(
-    (n, hours) => n + hours.filter((h) => HOURS.includes(h)).length,
-    0,
-  )
+  const blockedHours = Object.values(freeTime).reduce((n, hours) => n + hours.length, 0)
   const canGenerate = chosenCourses.length > 0 && !loading
 
   if (showingScheduleDisplay && generatedSchedules.length > 0) {
