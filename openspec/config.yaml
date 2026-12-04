@@ -5,7 +5,7 @@ schema: spec-driven
 context: |
   University schedule generator. Monorepo: frontend/ (Next.js 15 App
   Router, React 19, TS, Tailwind 4, shadcn/ui, port 3000) + backend/
-  (FastAPI, Python 3.12, SQLAlchemy, Pydantic, numpy, port 8000).
+  (FastAPI, Python 3.12, SQLAlchemy, Pydantic, port 8000).
 
   Full project instructions live in AGENTS.md at repo root — read it first.
   System behavior lives in openspec/specs/ (per-capability requirements) —
@@ -16,9 +16,14 @@ context: |
 
   Domain: students generate conflict-free schedule combinations based on
   courses/sections/professors uploaded by administrators (creator role).
-  Schedules are modeled as 12x6 numpy matrices (hours 7-18 x Monday-Saturday);
-  course code = cell value, 0 = free; conflict = non-zero cell in two matrices
-  simultaneously.
+  Meetings are dated time intervals (English weekday Monday-Sunday, [start, end)
+  minutes, optional start/end date; no date = whole term; no day/time = "to be
+  determined", never conflicts). Two meetings conflict when they share a weekday,
+  their times overlap and their date ranges share a date of that weekday. A
+  subject's option is one group per component (LEC, LAB...). Pure engine in
+  backend/app/scheduling/; the response keeps a weekly grid (schedule_matrix +
+  labels, at least 07:00-19:00 Monday-Saturday, growing to fit) plus exact
+  blocks and notices.
 
   Roles: creator (writes course catalog, bulk imports, manages users) and
   viewer (searches, generates, and saves schedules, comments). JWT (HS256)

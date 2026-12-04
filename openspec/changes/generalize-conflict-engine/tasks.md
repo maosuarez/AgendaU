@@ -21,15 +21,15 @@
 
 ## 4. Frontend
 
-- [ ] 4.1 Derive hours and days from the response in `lib/schedule.ts` and week views; verify an evening and a Sunday result on desktop and mobile widths
-- [ ] 4.2 Show notices, pending blocks and date ranges; verify with the fixtures
-- [ ] 4.3 Keep rendering old saved and shared schedules; verify with a JSON snapshot taken before this change
-- [ ] 4.4 Extend the free-time grid and course form to the new days and times; verify lint and build
+- [x] 4.1 Derive hours and days from the response in `lib/schedule.ts` and week views; verify an evening and a Sunday result on desktop and mobile widths
+- [x] 4.2 Show notices, pending blocks and date ranges; verify with the fixtures
+- [x] 4.3 Keep rendering old saved and shared schedules; verify with a JSON snapshot taken before this change
+- [x] 4.4 Extend the free-time grid and course form to the new days and times; verify lint and build
 
 ## 5. Release
 
-- [ ] 5.1 Run backend tests, lint and build; compare with the baseline of 1.1
-- [ ] 5.2 Update `openspec/config.yaml` context and `docs/ARCHITECTURE.md` to drop the 12x6 model; verify no remaining mention
+- [x] 5.1 Run backend tests, lint and build; compare with the baseline of 1.1
+- [x] 5.2 Update `openspec/config.yaml` context and `docs/ARCHITECTURE.md` to drop the 12x6 model; verify no remaining mention
 
 ## Workflow follow-up
 

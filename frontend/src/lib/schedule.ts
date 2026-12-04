@@ -2,19 +2,24 @@ import type { CSSProperties } from "react"
 
 /**
  * Shared schedule helpers for the internal views (generator, results, saved/shared, courses).
- * Mirrors the backend model: a 12×6 matrix, rows = hours 7–18, cols = Mon–Sat.
+ * Results carry exact meetings (`blocks`) plus a weekly grid whose hours and days
+ * come from the response; the default window is 07:00–19:00, Monday–Saturday.
  */
 
+/** Default window shown when nothing needs more (and used by the free-time grid). */
 export const FIRST_HOUR = 7
 export const HOURS = Array.from({ length: 12 }, (_, i) => FIRST_HOUR + i)
+/** Every hour of the day (free time can block any of them). */
+export const ALL_HOURS = Array.from({ length: 24 }, (_, i) => i)
 
 /** Lowercase keys sent to /generate-schedules (freetime) and used by the backend. */
-export const DAY_KEYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const
-export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-export const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+export const DAY_KEYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const
+export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+export const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 /** Day name (any case, as the backend returns it) → column index, or -1. */
-export function dayIndex(day: string): number {
+export function dayIndex(day?: string | null): number {
+  if (!day) return -1
   return DAY_NAMES.findIndex((d) => d.toLowerCase() === day.toLowerCase())
 }
 
@@ -39,6 +44,30 @@ export const fmtTime = (t?: string | null) => (t ? t.slice(0, 5) : "")
 /** Hour of an "HH:MM" string as a number ("07:30" → 7). */
 export const hourOf = (t: string) => Number.parseInt(t.split(":")[0] ?? "", 10)
 
+/** "HH:MM[:SS]" → minutes since midnight, or NaN. */
+export function minutesOf(t?: string | null): number {
+  if (!t) return Number.NaN
+  const [h, m] = t.split(":")
+  return Number.parseInt(h ?? "", 10) * 60 + Number.parseInt(m ?? "0", 10)
+}
+
+/** Minutes → "HH:MM". */
+export const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+/** "2027-01-25" → "25 Jan" (no time zone shifts: the date is parsed by hand). */
+export function shortDate(iso: string): string {
+  const [, m, d] = iso.split("-")
+  return `${Number(d)} ${MONTHS[Number(m) - 1] ?? m}`
+}
+
+/** "25 Jan – 20 Mar", or "" when the meeting spans the whole term. */
+export function dateRange(start?: string | null, end?: string | null): string {
+  if (!start || !end) return ""
+  return `${shortDate(start)} – ${shortDate(end)}`
+}
+
 const MINOR_WORDS = new Set(["de", "del", "la", "las", "el", "los", "y", "e", "en", "a", "of", "and", "the", "to"])
 
 /**
@@ -49,7 +78,8 @@ export function abbreviate(subject: string): string {
   const words = subject.trim().split(/\s+/).filter(Boolean)
   let suffix = ""
   const last = words[words.length - 1] ?? ""
-  if (words.length > 1 && /^([IVXLC]+|\d+)$/i.test(last)) {
+  // Trailing roman numeral, number or single capital letter ("Seminario A" → "S A")
+  if (words.length > 1 && (/^([IVXLC]+|\d+)$/i.test(last) || /^[A-Z]$/.test(last))) {
     suffix = ` ${last.toUpperCase()}`
     words.pop()
   }
@@ -110,4 +140,147 @@ export function columnRuns(matrix: string[][]): Run[] {
     }
   }
   return runs
+}
+
+// ── Week layout: exact blocks, or the stored grid for older schedules ──────────
+
+export interface ScheduleSlot {
+  day?: string | null
+  start_time?: string | null
+  end_time?: string | null
+  start_date?: string | null
+  end_date?: string | null
+  location?: string | null
+}
+
+export interface ScheduleBlockLike extends ScheduleSlot {
+  course_code: number
+  subject: string
+  component?: string | null
+}
+
+export interface WeekSource {
+  courses: CourseLike[]
+  blocks?: ScheduleBlockLike[]
+  schedule_matrix: string[][]
+  hour_labels: string[]
+  day_labels: string[]
+}
+
+export interface WeekItem {
+  /** Column index into `days`. */
+  col: number
+  start: number
+  end: number
+  subject: string
+  code: number | null
+  component?: string | null
+  location?: string | null
+  /** Date ranges of the meetings merged into this item ("" = whole term). */
+  dates: string[]
+  /** Side-by-side position when items overlap in a column (different weeks). */
+  lane: number
+  lanes: number
+}
+
+export interface WeekLayout {
+  days: string[]
+  /** First and last (exclusive) hour of the grid. */
+  firstHour: number
+  endHour: number
+  items: WeekItem[]
+  /** True when drawn from the stored grid (schedules saved before exact blocks). */
+  fromGrid: boolean
+}
+
+function assignLanes(items: WeekItem[]): WeekItem[] {
+  const byCol = new Map<number, WeekItem[]>()
+  for (const it of items) byCol.set(it.col, [...(byCol.get(it.col) ?? []), it])
+  for (const colItems of byCol.values()) {
+    colItems.sort((a, b) => a.start - b.start || b.end - a.end)
+    let cluster: WeekItem[] = []
+    let clusterEnd = -1
+    const flush = () => {
+      const laneEnds: number[] = []
+      for (const it of cluster) {
+        let lane = laneEnds.findIndex((e) => e <= it.start)
+        if (lane === -1) lane = laneEnds.length
+        laneEnds[lane] = it.end
+        it.lane = lane
+      }
+      for (const it of cluster) it.lanes = laneEnds.length
+    }
+    for (const it of colItems) {
+      if (it.start >= clusterEnd && cluster.length) {
+        flush()
+        cluster = []
+      }
+      cluster.push(it)
+      clusterEnd = Math.max(clusterEnd, it.end)
+    }
+    if (cluster.length) flush()
+  }
+  return items
+}
+
+/**
+ * Where every class goes in the week. Uses `blocks` (exact times and dates) when
+ * the response has them; older saved schedules only have the hourly grid.
+ */
+export function weekLayout(source: WeekSource): WeekLayout {
+  const labelHours = (source.hour_labels ?? []).map(hourOf).filter((h) => !Number.isNaN(h))
+  const blocks = Array.isArray(source.blocks) ? source.blocks : []
+
+  if (blocks.length > 0) {
+    const days = [...(source.day_labels ?? DAY_NAMES.slice(0, 6))]
+    const merged = new Map<string, WeekItem>()
+    for (const b of blocks) {
+      const start = minutesOf(b.start_time)
+      const end = minutesOf(b.end_time)
+      let col = days.findIndex((d) => d.toLowerCase() === (b.day ?? "").toLowerCase())
+      if (col === -1) {
+        const idx = dayIndex(b.day)
+        if (idx === -1 || Number.isNaN(start) || Number.isNaN(end)) continue
+        while (days.length <= idx) days.push(DAY_NAMES[days.length])
+        col = idx
+      }
+      const key = `${col}|${start}|${end}|${b.course_code}|${b.component ?? ""}`
+      const dates = dateRange(b.start_date, b.end_date)
+      const prev = merged.get(key)
+      if (prev) {
+        prev.dates.push(dates)
+        if (!prev.location && b.location) prev.location = b.location
+      } else {
+        merged.set(key, {
+          col, start, end, subject: b.subject, code: b.course_code, component: b.component,
+          location: b.location, dates: [dates], lane: 0, lanes: 1,
+        })
+      }
+    }
+    const items = assignLanes([...merged.values()])
+    const firstHour = Math.min(labelHours[0] ?? FIRST_HOUR, ...items.map((i) => Math.floor(i.start / 60)))
+    const endHour = Math.max((labelHours[labelHours.length - 1] ?? FIRST_HOUR + 11) + 1, ...items.map((i) => Math.ceil(i.end / 60)))
+    return { days, firstHour, endHour, items, fromGrid: false }
+  }
+
+  // Older schedules: one item per run of identical hourly cells.
+  const matrix = Array.isArray(source.schedule_matrix) ? source.schedule_matrix : []
+  const firstHour = labelHours[0] ?? FIRST_HOUR
+  const items: WeekItem[] = columnRuns(matrix).map((run) => {
+    const course = matchCourse(run.cell, source.courses ?? [])
+    const hour = hourOf(source.hour_labels?.[run.start] ?? "")
+    const startHour = Number.isNaN(hour) ? firstHour + run.start : hour
+    return {
+      col: run.col, start: startHour * 60, end: (startHour + run.length) * 60,
+      subject: course?.subject ?? run.cell, code: course?.code ?? null,
+      dates: [""], lane: 0, lanes: 1,
+    }
+  })
+  return {
+    days: [...(source.day_labels ?? DAY_NAMES.slice(0, 6))],
+    firstHour,
+    endHour: firstHour + Math.max(matrix.length, labelHours.length),
+    items,
+    fromGrid: true,
+  }
 }

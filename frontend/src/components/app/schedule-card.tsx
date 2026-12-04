@@ -30,7 +30,7 @@ export function ScheduleCard({
   const courses = Array.isArray(schedule?.courses) ? schedule.courses : []
   const matrix = Array.isArray(schedule?.schedule_matrix) ? schedule.schedule_matrix : []
   const colors = subjectColorIndex([{ courses }])
-  const days = new Set(courses.flatMap((c) => c.schedules.map((s) => s.day.toLowerCase()))).size
+  const days = new Set(courses.flatMap((c) => c.schedules.flatMap((s) => (s.day ? [s.day.toLowerCase()] : [])))).size
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-colors hover:border-primary/50">

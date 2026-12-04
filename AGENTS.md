@@ -2,7 +2,7 @@
 
 University schedule generator. Monorepo with two services:
 - `frontend/` → Next.js (App Router, TS, shadcn/ui, Tailwind, Radix). Port 3000.
-- `backend/`  → FastAPI (Python 3.12, SQLAlchemy, Pydantic, numpy). Port 8000.
+- `backend/`  → FastAPI (Python 3.12, SQLAlchemy, Pydantic). Port 8000.
 
 ## What it is and for whom
 
@@ -56,7 +56,7 @@ npm run lint   # ESLint
 - **API**: all fetch requests go through `src/lib/api-client.ts::getApiUrl` which prepends `NEXT_PUBLIC_API_URL`. The JWT token is manually attached as a `Bearer` header.
 - **KEY**: `NEXT_PUBLIC_API_URL` is inlined at build-time and runs in the client's BROWSER. NEVER use a Docker service name (`backend:8000`) — the browser cannot resolve it. In Docker leave it empty (same-origin `/backend` proxy); use `http://localhost:8000` only when running the backend directly without Docker.
 - **Auth** (`src/app/auth-context.tsx`): JWT in localStorage, roles `creator`|`viewer`. `ProtectedRoute` redirects unauthenticated users.
-- **Main Flow**: `ScheduleGenerator` → `POST /courses/generate` → `ScheduleDisplay` (schedule matrix, pagination, Excel export).
+- **Main Flow**: `ScheduleGenerator` → `POST /generate-schedules` → `ScheduleDisplay` (week drawn from exact `blocks`, falling back to `schedule_matrix` for old saved schedules; pagination, Excel export).
 - **Settings** (`src/app/settings-context.tsx`): theme, colors, font, density, accessibility — applied via CSS custom properties on `<html>`.
 - **UI** (`src/components/ui/`): shadcn/ui primitives. Do not edit directly; compose them.
 
@@ -104,9 +104,9 @@ Login and signup are rate-limited (`app/rate_limit.py`, table `auth_attempts`): 
 
 **No-auth mode** (`AUTH_DISABLED=true`, local Docker default): `get_current_user` resolves every request to one auto-provisioned creator profile (`local@agendau.local`), `GET /auth/mode` tells the frontend which mode is active, and password change / account deletion return 400. `AUTH_DISABLED` is read at call time. `assert_auth_mode_is_safe` (called from `main.py`) aborts startup when it is set with `ENV != local` or a Supabase `DATABASE_URL`.
 
-### Generation Algorithm (`app/routers/schedule.py`)
+### Generation Algorithm (`app/scheduling/` + `app/routers/schedule.py`)
 
-`ScheduleGenerator` class. Represents schedules as 12×6 numpy matrices (rows = hours 7–18, cols = Mon–Sat). Course code = cell value; 0 = free. Conflict = any non-zero cell in both matrices. Freetime forces cells to 0.
+Meetings are dated time intervals: English weekday (Monday–Sunday), `[start, end)` in minutes, optional date range (none = whole term). Two meetings conflict when they share a weekday, their times overlap and their date ranges share a date of that weekday; meetings without day/time ("to be determined") never conflict. Each subject contributes one group per component (LEC, LAB…), honouring stored links. A 5-minute weekly bitmask rejects most pairs before the exact check. Freetime (English weekday → hours 0–23) blocks whole hours. The router (`ScheduleGenerator`) loads term-scoped active groups, applies the per-component professor/code union filter and returns the weekly grid (at least 07:00–19:00 × Mon–Sat, growing to fit) plus `blocks` and `notices`.
 
 ### Tests
 

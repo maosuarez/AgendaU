@@ -39,7 +39,7 @@ creacion-horarios/
 │   │   ├── components/
 │   │   │   ├── ui/                 # shadcn/ui primitives (Button, Card, Input, etc.)
 │   │   │   ├── schedule-generator.tsx   # Orchestrates search + selection + generation
-│   │   │   ├── schedule-display.tsx     # Renders schedule matrix + pagination
+│   │   │   ├── schedule-display.tsx     # Week from exact blocks (grid fallback) + pagination
 │   │   │   ├── course-form.tsx          # Course CRUD form
 │   │   │   ├── subject-search.tsx       # Typeahead subject search
 │   │   │   ├── navbar.tsx               # Navigation bar
@@ -103,7 +103,7 @@ creacion-horarios/
 │   │   ├── test_schedule.py
 │   │   └── ...
 │   │
-│   ├── pyproject.toml / uv.lock    # Dependencies managed with uv (fastapi, sqlalchemy, pydantic, numpy)
+│   ├── pyproject.toml / uv.lock    # Dependencies managed with uv (fastapi, sqlalchemy, pydantic)
 │   ├── pytest.ini                  # pytest configuration
 │   └── .env.example                # Environment variables (template)
 │
@@ -137,7 +137,7 @@ creacion-horarios/
 │  POST /generate-schedules {preferences, freetime}                │
 │        ↓                ↑                                         │
 │  ScheduleDisplay        └─ JSON: [ScheduleResponse...]          │
-│        └→ exportToExcel()  (12×6 matrix, courses, labels)       │
+│        └→ exportToExcel()  (weekly grid, courses, labels)       │
 │                                                                   │
 │  [Protected Routes via ProtectedRoute HOC]                      │
 │  ├─ LoginPage (POST /auth/login)                               │
@@ -155,7 +155,7 @@ creacion-horarios/
 │  /auth          ← signup, login, profile CRUD                   │
 │  /courses       ← CRUD, search/subjects, search/codes, search/  │
 │  /comments      ← CRUD                                          │
-│  /generate-schedules ← NumPy algorithm (conflict-free combos)   │
+│  /generate-schedules ← interval engine (conflict-free combos)   │
 │  /health        ← Health check                                  │
 │                                                                   │
 │  Routers (Business Logic)                                       │
@@ -231,8 +231,8 @@ creacion-horarios/
 ### 4b. Two Run Modes (Local Docker vs Hosted)
 **Why**: Trying the schedule generator locally should need no configuration. `docker compose up --build` starts with `AUTH_DISABLED=true`, where every request acts as one local creator. With `AUTH_DISABLED=false` and `ENV=local`, an empty DB gets `admin` / `admin` with a forced password change on first login. A startup guard refuses no-auth mode outside `ENV=local` or against Supabase, so the hosted deployment cannot run without auth.
 
-### 5. NumPy Matrix for Schedules
-**Why**: Fast conflict computation, clear linear representation (12 hours × 6 days).
+### 5. Dated Time Intervals for Schedules
+**Why**: The offering has half hours, evening and Sunday classes, blocks that meet only part of the term and groups with several components (LEC + LAB). Meetings are compared as intervals (weekday, `[start, end)` minutes, date range) in a pure module, `app/scheduling/`, with a 5-minute weekly bitmask as a quick rejection. The response keeps the weekly grid for display and for schedules saved before exact `blocks` existed.
 
 ### 6. Roles in Profile (creator|viewer)
 **Why**: Simple permission control; creators write the catalog, viewers consume it.
@@ -252,10 +252,10 @@ creacion-horarios/
 3. Backend receives:
    a) Parses preferences → Filters courses by teacher/code (UNION logic)
    b) Generates all course combinations
-   c) For each combo, creates NumPy matrices and checks conflicts
+   c) Builds one option per subject (one group per component) and combines them, rejecting interval conflicts
    d) Returns list of ScheduleResponse (valid only)
 
-4. Frontend renders ScheduleDisplay with visual matrices, allows pagination and Excel export
+4. Frontend renders ScheduleDisplay from `blocks` (exact times, dates, notices), allows pagination and Excel export
 ```
 
 ### Authentication: JWT Flow
@@ -283,7 +283,7 @@ creacion-horarios/
 |---|---|---|
 | New endpoint `/courses/{id}/reviews` | `api-client.ts`: add request | New router + schema |
 | New field in Course (difficulty) | Update types/schemas | DB migration, Pydantic validation |
-| Change to conflict algorithm | Potentially format change in `schedule_matrix` | Update NumPy generator |
+| Change to conflict algorithm | Potentially format change in `schedule_matrix` / `blocks` | Update `app/scheduling/` and its tests |
 | New role (moderator) | Conditional UI based on role | New dependency in routers |
 
 ## Testing

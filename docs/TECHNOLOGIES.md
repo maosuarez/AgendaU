@@ -92,7 +92,6 @@ This document details all technologies, libraries, and tools used across the pro
 
 | Library | Usage |
 |---|---|
-| **numpy** | Multidimensional arrays (12×6 matrices for schedules) |
 
 ### Testing
 
@@ -221,11 +220,11 @@ FRONTEND_URL=http://localhost:3000     # CORS origin
 - **Multi-DB**: Same models run on SQLite (tests, bare `uvicorn`) and PostgreSQL (local Docker, Supabase)
 - **Automatic Relationships**: Eager loading, controlled lazy loading
 
-### Why NumPy for Schedules
+### Why Plain-Python Intervals for Schedules (no NumPy)
 
-- **Speed**: Vectorized computation (no Python loops)
-- **Clarity**: 12×6 matrix is an intuitive representation
-- **Interoperability**: Easy to serialize to JSON
+- **Correctness**: Real offerings have half hours, evenings, Sundays and blocks that meet only part of the term; a 12×6 hour grid could not represent them
+- **Speed**: A 5-minute weekly bitmask (a Python int) rejects most pairs before the exact interval/date check; the 8 subjects with the most groups of the real 2027-1 offering generate in ~15 ms (worst measured case 62 ms)
+- **Simplicity**: One dependency less; the engine (`app/scheduling/`) is pure and unit-tested
 
 ### Why JWT in localStorage
 

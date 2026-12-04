@@ -188,14 +188,13 @@ Table `auth_attempts`. One row per failed login or per signup attempt, used by t
 ### Schedule Language
 
 **Days in Database**: English, capitalized
-- Valid: `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`
+- Valid: `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, `Sunday`
 - Course create/update (`/courses`, bulk import) rejects any other value
+- NULL only for catalog meetings "to be determined"
 
-**Days in schedule generation**: the generator's day-to-column mapping
-(`day_to_index` in `app/routers/schedule.py`) is case-insensitive and also
-accepts the legacy Spanish names (`lunes`, `miercoles`/`miércoles`, `sabado`/`sábado`, ...),
-so older rows still generate correctly. The production data was rewritten to
-English on 2026-12-02.
+**Days in schedule generation**: `app/scheduling.parse_weekday` reads English
+names in any case; Spanish names are not accepted (spec: localization-policy).
+The production data was rewritten to English on 2026-12-02.
 
 ### Schedule Grid (response only)
 
