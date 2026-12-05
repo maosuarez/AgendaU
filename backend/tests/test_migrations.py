@@ -22,7 +22,7 @@ import app.models  # noqa: F401
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRE_TERM_REVISION = "3c1e9a7d2b4f"
-HEAD = "d4b7e1f90a52"
+HEAD = "f6d3b9a52e74"
 
 
 @pytest.fixture
@@ -179,3 +179,35 @@ def test_block_dates_downgrade_refuses_with_unscheduled_blocks(sqlite_url):
     engine.dispose()
     with pytest.raises(RuntimeError, match="no day or time"):
         command.downgrade(cfg, "b8e5f3d02c41")
+
+
+def test_subject_metadata_round_trip(sqlite_url):
+    """add-course-metadata: upgrade adds the columns and table; downgrade removes them, keeping subjects."""
+    cfg = _config()
+    command.upgrade(cfg, "d4b7e1f90a52")
+    engine = create_engine(sqlite_url)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO subjects (id, catalog_code, name) VALUES (5, 'MAT1', 'Cálculo')"))
+    command.upgrade(cfg, "e5c2a8f41d63")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE subjects SET credits = 3, area_code = 'MAT' WHERE id = 5"))
+        conn.execute(text("INSERT INTO subject_keywords (subject_id, keyword, source) VALUES (5, 'limits', 'manual')"))
+    command.downgrade(cfg, "d4b7e1f90a52")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT name FROM subjects WHERE id = 5")).scalar() == "Cálculo"
+        tables = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+        cols = {r[1] for r in conn.execute(text("PRAGMA table_info(subjects)"))}
+    engine.dispose()
+    assert "subject_keywords" not in tables and "credits" not in cols
+
+
+def test_programs_round_trip(sqlite_url):
+    """add-elective-explorer: the program tables come and go cleanly."""
+    cfg = _config()
+    command.upgrade(cfg, "f6d3b9a52e74")
+    command.downgrade(cfg, "e5c2a8f41d63")
+    engine = create_engine(sqlite_url)
+    with engine.connect() as conn:
+        tables = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+    engine.dispose()
+    assert not {"programs", "program_electives"} & tables

@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 
 from app.routers import comment, courses, schedule, auth
-from app.routers import fit, saved_schedules, shared_schedules, terms
+from app.routers import electives, fit, programs, saved_schedules, shared_schedules, subjects, terms
 from app.auth import (
     assert_auth_mode_is_safe,
     assert_secret_key_is_safe,
@@ -121,6 +121,10 @@ app.include_router(terms.router)
 app.include_router(comment.router)
 app.include_router(schedule.router)
 app.include_router(fit.router)
+app.include_router(subjects.router)
+app.include_router(subjects.areas_router)
+app.include_router(programs.router)
+app.include_router(electives.router)
 app.include_router(saved_schedules.router)
 app.include_router(shared_schedules.router)
 

@@ -136,3 +136,53 @@ def test_group_without_blocks_is_accepted_with_warning(snap):
     parsed = validate(snap)
     assert parsed.report.ok
     assert any("group 1002: no meetings" in w for w in parsed.report.warnings)
+
+
+# --- Subject details (openspec add-course-metadata, task 1.1) ---------------
+
+def test_sample_details_are_parsed(snap):
+    parsed = validate(snap)
+    fis = parsed.details["MATFISEI21401"]
+    assert fis.area_code == "MATFIS" and fis.area_name == "Mathematics and Physics"
+    assert fis.credits == 3 and fis.attributes == ("Basic sciences", "Laboratory")
+    assert fis.prerequisites == "REQUIRES: CALCULO DIFERENCIAL"
+    assert fis.prerequisite_codes == ("MATFISEI21302",)
+    assert fis.given == {"credits", "description", "attributes", "prerequisites", "prerequisite_codes"}
+    calc = parsed.details["MATFISEI21302"]
+    assert "prerequisites" not in calc.given  # omitted: the stored value stays
+
+
+def test_snapshot_without_details_still_validates(snap):
+    del snap["subjects"]
+    del snap["areas"][0]["name"]
+    parsed = validate(snap)
+    assert parsed.report.errors == []
+    # Every offered code still gets its area, with nothing else given.
+    assert parsed.details["MATFISEI21302"].area_code == "MATFIS"
+    assert parsed.details["MATFISEI21302"].given == frozenset()
+
+
+@pytest.mark.parametrize("field,value,needle", [
+    ("credits", 61, "credits must be between"),
+    ("credits", -1, "credits must be between"),
+    ("description", "x" * 4001, "description longer than"),
+    ("attributes", [f"a{i}" for i in range(31)], "more than 30 attributes"),
+    ("prerequisites", "x" * 1001, "prerequisites longer than"),
+])
+def test_rejects_out_of_range_details_and_names_subject(snap, field, value, needle):
+    snap["subjects"][0][field] = value
+    errs = errors(snap)
+    assert any(needle in e and "MATFISEI21302" in e for e in errs), errs
+
+
+def test_details_for_unoffered_code_are_ignored_with_warning(snap):
+    snap["subjects"].append({"area": "MATFIS", "catalog_number": "X999", "credits": 2})
+    parsed = validate(snap)
+    assert parsed.report.errors == []
+    assert "MATFISX999" not in parsed.details
+    assert any("MATFISX999" in w for w in parsed.report.warnings)
+
+
+def test_duplicate_subject_entry_is_rejected(snap):
+    snap["subjects"].append(dict(snap["subjects"][0]))
+    assert any("listed twice in subjects" in e for e in errors(snap))

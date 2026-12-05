@@ -234,9 +234,21 @@ script of its own) following the format documented in
 `backend/app/catalog_snapshot.py`; `backend/tests/fixtures/sample_snapshot.json`
 is a complete example. Keep snapshots outside the repository.
 
-**Once per database:** apply revision `d4b7e1f90a52` (table
-`catalog_publications`) with `backend/scripts/migrate_prod.sh check` and then
+**Once per database:** apply the pending revisions (`d4b7e1f90a52`, table
+`catalog_publications`; `e5c2a8f41d63`, subject details and keywords;
+`f6d3b9a52e74`, program elective lists) with
+`backend/scripts/migrate_prod.sh check` and then
 `backend/scripts/migrate_prod.sh`, after a backup.
+
+**Subject details (optional).** A snapshot may also carry descriptive data
+(openspec change `add-course-metadata`): `areas[].name` (the area's label) and
+a `subjects` list keyed by `area` + `catalog_number` with any of `credits`
+(0–60), `description`, `attributes` (list), `prerequisites` (text, shown for
+information only) and `prerequisite_codes` (catalog codes the text names, so
+the app links them exactly). A field you leave out keeps what is stored; a
+field you give replaces the catalog value but never a description a course
+admin edited in the app. Entries for codes without groups in the snapshot are
+reported as warnings and ignored. Revert restores the previous details too.
 
 **1. Review**
 
@@ -281,6 +293,42 @@ last live publication of the term (type `revert`). New groups are removed,
 unless they already have comments, in which case they stay inactive. Changed
 groups get their previous data back. For anything worse, restore the dump
 from step 2.
+
+### Program elective lists (operator runbook)
+
+Which subjects count as electives for each academic program is curriculum data
+each university publishes its own way (openspec change `add-elective-explorer`).
+Prepare one JSON file per program from your study plans; the format is
+documented in `backend/app/schemas/program.py` and
+`backend/tests/fixtures/sample_program.json` is a complete example:
+
+```json
+{"code": "ING-SIS", "name": "Systems Engineering", "version": "2026 plan",
+ "categories": [{"name": "Professional electives", "required_credits": 12,
+                 "codes": ["ING20", "ADM10"]}]}
+```
+
+Codes are subject catalog codes (area + catalog number, as in the catalog
+snapshot), so publish the term's catalog first. Import as a creator; importing
+again replaces the program's whole list:
+
+```bash
+curl -X PUT "$API/programs/ING-SIS" -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" --data @ing-sis.json
+```
+
+The answer lists `unknown_codes` (not in the catalog; skipped, the rest is
+imported). `GET /programs` shows what is loaded; `DELETE /programs/{code}`
+removes a program. **Apply revision `f6d3b9a52e74`** (tables `programs`,
+`program_electives`) before the first import.
+
+**Privacy.** The files hold no student data. A student's program, passed
+subjects (codes only, never grades), missing credits and interests are kept in
+their browser (`localStorage`, cleared with "Clear my data") and sent only in
+the body of `POST /electives/recommend` and `/electives/combinations`; the
+backend does not store or log those bodies. Without a list for the chosen
+program, students see every fitting subject with a notice that eligibility is
+not verified.
 
 ### Self-hosting with Docker
 

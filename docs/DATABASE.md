@@ -8,7 +8,7 @@
 ## Relationship Diagram
 
 ```
-Term     1──< * Course >── 1 Subject
+Term     1──< * Course >── 1 Subject 1──< * SubjectKeyword
 Teacher  1──< * Course (primary instructor)
                    │
                    ├──< * CourseSchedule ──< * ScheduleInstructor >── 1 Teacher
@@ -17,6 +17,7 @@ Teacher  1──< * Course (primary instructor)
 
 Profile  1──< * Comment
 Term     1──< * CatalogPublication (snapshot publications, revertible)
+Program  1──< * ProgramElective (catalog_code → Subject.catalog_code, not a FK)
 ```
 
 ## Entities
@@ -78,9 +79,30 @@ Table `subjects`. The catalog entity (asignatura) that course groups belong to.
 | Column | Type | Constraint | Nullable | Default | Description |
 |---|---|---|---|---|---|
 | id | Integer | PRIMARY KEY | No | Auto | Subject ID |
-| catalog_code | String(40) | UNIQUE | Yes | NULL | SIGA area + catalog number, e.g. `MATFISEI21302`; NULL for subjects created from manual data until ingestion reconciles them |
+| catalog_code | String(40) | UNIQUE | Yes | NULL | Subject area + catalog number, e.g. `MATFISEI21302`; NULL for subjects created from manual data until ingestion reconciles them |
 | name | String(255) | — | No | — | Full name; **not** unique (several catalog codes share a name) |
 | career | String(20) | — | Yes | NULL | Academic career, e.g. `PREG` |
+| area_code | String(20) | INDEX | Yes | NULL | Subject area code of its catalog code, set by publication |
+| area_name | String(100) | — | Yes | NULL | Human label of the area (snapshot `areas[].name`) |
+| credits | Integer | — | Yes | NULL | Credits (0–60); NULL = unknown |
+| description | Text | — | Yes | NULL | Description; NULL = unknown |
+| description_source | String(10) | — | Yes | NULL | `catalog`, `manual` or `suggested`; publications never overwrite `manual` |
+| attributes | JSON | — | Yes | NULL | Course attributes as received (list of strings) |
+| prerequisites | Text | — | Yes | NULL | Prerequisite text as published; informative only, never enforced |
+| prerequisite_codes | JSON | — | Yes | NULL | Catalog codes the prerequisite names, when the snapshot gives them |
+
+Descriptive columns were added by Alembic revision `e5c2a8f41d63` (openspec change `add-course-metadata`). A snapshot field left out keeps the stored value.
+
+### SubjectKeyword
+
+Table `subject_keywords`. Search keywords of a subject.
+
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Row ID |
+| subject_id | Integer | FOREIGN KEY (`ON DELETE CASCADE`) | No | — | Subject |
+| keyword | String(50) | UNIQUE with `subject_id` | No | — | Keyword as typed |
+| source | String(10) | — | No | — | `manual` (a creator) or `suggested` (offline suggestion file) |
 
 ---
 
@@ -200,6 +222,28 @@ Table `catalog_publications`. One row per catalog snapshot published with `pytho
 | reverted_at | DateTime (time zone) | — | Yes | NULL | Set by `revert` |
 
 Published groups may have no primary instructor (`courses.teacher_id` NULL), no scheduled time and more than 10 blocks; the manual creation rules still apply to `POST/PUT /courses`.
+---
+
+### Program and ProgramElective
+
+Tables `programs` and `program_electives` (Alembic revision `f6d3b9a52e74`, openspec change `add-elective-explorer`). Curated elective lists per academic program, imported by creators; no student data.
+
+| Column (`programs`) | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Program ID |
+| code | String(40) | UNIQUE | No | — | Program code from the import file |
+| name | String(200) | — | No | — | Program name |
+| version | String(40) | — | Yes | NULL | Plan version shown to students |
+| categories | JSON | — | No | — | `[{"name", "required_credits"}]` in file order |
+| imported_at | DateTime (time zone) | — | No | now | Last import |
+
+| Column (`program_electives`) | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Row ID |
+| program_id | Integer | FOREIGN KEY (`ON DELETE CASCADE`) | No | — | Program |
+| category | String(100) | UNIQUE with `program_id`, `catalog_code` | No | — | Category name |
+| catalog_code | String(40) | — | No | — | Subject catalog code (known to the catalog at import) |
+
 ---
 
 ## Conventions

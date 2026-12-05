@@ -14,6 +14,15 @@ FIT_QUERY_MAX = 100
 Verdict = Literal["fits", "conflicts", "pending"]
 
 
+class TopicFilter(BaseModel):
+    """Topic search inside /catalog/fit (openspec add-topic-search): rank, then filter by fit."""
+    q: Optional[str] = Field(default=None, max_length=FIT_QUERY_MAX)
+    area: Optional[str] = Field(default=None, max_length=20)
+    attribute: Optional[str] = Field(default=None, max_length=100)
+    credits: Optional[int] = Field(default=None, ge=0, le=60)
+    career: Optional[str] = Field(default=None, max_length=20)
+
+
 class FitRequest(BaseModel):
     """What the student already has, plus which subjects to evaluate.
 
@@ -27,6 +36,8 @@ class FitRequest(BaseModel):
     freetime: Optional[Dict[str, List[int]]] = Field(default_factory=dict)
     subject_ids: Optional[List[int]] = Field(default=None, max_length=MAX_SUBJECT_IDS)
     q: Optional[str] = Field(default=None, max_length=FIT_QUERY_MAX)
+    # Ranked topic search instead of ``q``; results keep the search order and reasons.
+    search: Optional[TopicFilter] = None
     only_fitting: bool = False
     include_pending: bool = False
     page: int = Field(default=1, ge=1)
@@ -81,6 +92,8 @@ class SubjectFit(BaseModel):
     selected: bool = False
     verdict: Verdict
     groups: List[GroupFit]
+    # With ``search``: where the query matched, strongest first.
+    reasons: Optional[List[str]] = None
 
 
 class SelectedGroupOut(BaseModel):

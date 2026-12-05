@@ -17,15 +17,19 @@ The system SHALL require `get_current_creator` (valid JWT + role `creator`) for 
 - **THEN** the course groups of the active term are returned with `200 OK`
 
 ### Requirement: Course Requires Subject, Teacher, and At Least One Schedule Block
-The system SHALL require a non-blank `subject` (1-100 chars), a non-blank `teacher_name` (1-100 chars, matched or created via `get_or_create_teacher` by exact/normalized name), and 1-10 `CourseScheduleCreate` entries per course.
+For courses created or updated manually (`POST /courses`, `POST /courses/bulk`, `PUT /courses/{course_id}`), the system SHALL require a non-blank `subject` (1-100 chars), a non-blank `teacher_name` (1-100 chars, matched or created by normalized name) and 1-10 schedule blocks. Groups published from a catalog snapshot MAY lack an instructor or a scheduled time and MAY have more than 10 blocks. Reading and listing SHALL handle those groups.
 
 #### Scenario: No schedules provided
 - **WHEN** `POST /courses` is called with an empty `schedules` array
 - **THEN** the response is `400 Bad Request` ("At least one schedule block must be provided.")
 
 #### Scenario: Blank teacher name
-- **WHEN** `teacher_name` is an empty or whitespace-only string
+- **WHEN** `teacher_name` is empty or whitespace-only
 - **THEN** the response is `400 Bad Request` ("A teacher name must be provided.")
+
+#### Scenario: Imported group without instructor
+- **WHEN** a published group has no instructor assigned
+- **THEN** it is listed with no teacher name and no error occurs
 
 ### Requirement: Schedule Blocks for the Same Course Must Not Overlap on the Same Day
 The system SHALL reject a manually created or updated course whose own blocks overlap in time on the same day within overlapping date ranges, using `[start, end)` semantics.

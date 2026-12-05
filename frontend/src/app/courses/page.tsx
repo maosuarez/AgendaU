@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo, useRef } from "react"
+import Link from "next/link"
 import { AppShell } from "@/components/app/app-shell"
 import { PageHeader } from "@/components/app/page-header"
 import { Notice, Panel } from "@/components/app/panel"
@@ -726,7 +727,14 @@ export default function CoursesPage() {
               className="lg:flex-1"
               bodyClassName="flex flex-col gap-5 p-4 sm:p-5 lg:overflow-y-auto"
             >
-              <p className="text-sm text-muted-foreground">{selectedCourse.teacher_full_name ?? NO_INSTRUCTOR}</p>
+              <p className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+                {selectedCourse.teacher_full_name ?? NO_INSTRUCTOR}
+                {typeof selectedCourse.subject_id === "number" && (
+                  <Link href={`/subjects/${selectedCourse.subject_id}`} className="text-primary underline-offset-4 hover:underline">
+                    About this subject
+                  </Link>
+                )}
+              </p>
 
               <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
                 <div>

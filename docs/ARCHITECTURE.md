@@ -159,6 +159,10 @@ creacion-horarios/
 │  /comments      ← CRUD                                          │
 │  /generate-schedules ← interval engine (conflict-free combos)   │
 │  /catalog/fit   ← fit verdicts against "My week" (same engine)  │
+│  /subjects      ← detail, curation, topic search, suggestions   │
+│  /areas         ← areas of the term with subject counts         │
+│  /programs      ← elective lists per program (creator import)   │
+│  /electives     ← stateless recommendations and combinations    │
 │  /health        ← Health check                                  │
 │                                                                   │
 │  Routers (Business Logic)                                       │
@@ -190,7 +194,7 @@ creacion-horarios/
 
 | Layer | File(s) | Responsibility |
 |---|---|---|
-| **Routes** | `app/routers/{auth,courses,comments,schedule}.py` | HTTP endpoints, request validation |
+| **Routes** | `app/routers/{auth,courses,comment,schedule,fit,subjects,programs,electives,...}.py` | HTTP endpoints, request validation |
 | **Business Logic** | `routers/*.py` | Workflow implementation (CRUD, algorithm) |
 | **Data Models** | `app/models/*.py` | SQLAlchemy ORM, table definitions |
 | **Schemas** | `app/schemas/*.py` | Pydantic validation and serialization |
@@ -243,6 +247,15 @@ creacion-horarios/
 
 ### 5c. Catalog Import From a Snapshot File
 **Why**: The platform must work for any university, so it does not scrape any registrar. Each installation produces a snapshot JSON of its offering however it can (an export, a converted spreadsheet, a script of its own kept outside the repository) and publishes it. `backend/app/catalog_snapshot.py` defines and validates the format; `python -m app.catalog_publish` publishes it with the backend's models: diff by `(term, class number)`, explicit typed confirmation (a second one when more than 20 % of active groups would disappear), one transaction, ids kept, missing groups inactivated, a `catalog_publications` record that makes `revert` possible. Manual entry (`POST /courses`, bulk) keeps working alongside.
+
+### 5d. Subject Metadata With Provenance
+**Why**: Credits, descriptions, attributes and prerequisites are what students judge subjects by, and they come from different hands. The snapshot may carry them (optional `subjects` section; a field left out keeps the stored value), creators curate descriptions and keywords in the app, and an offline suggestion file may propose keywords. Each curated value records its source (`catalog`, `manual`, `suggested`) and publications never overwrite `manual`. Prerequisites are stored as published and shown as information only; links to other subjects come from explicit codes or a unique name match ignoring case and accents, otherwise only the text is shown (`app/subject_details.py`). Openspec change `add-course-metadata`.
+
+### 5e. Topic Search In Process
+**Why**: Students look for themes ("data", "environment"), not exact names. `app/subject_search.py` folds each term's offered subjects (name, keywords, area, attributes, description) into an in-memory index, requires every query word (stop words ignored; words of 4+ letters match as prefixes) and ranks name > keyword > area/attribute > description, returning where each result matched. Running in Python keeps SQLite and PostgreSQL identical without `unaccent`/`pg_trgm`; a synthetic term of 1,500 subjects searches in ~11 ms warm. The index is rebuilt when the term's catalog fingerprint, the latest publication or the keyword table changes, on curation in the same process, or after 60 s. `POST /catalog/fit` accepts the same filter to rank, filter by fit and then paginate. Revisit PostgreSQL full-text search if warm latency passes 300 ms. Openspec change `add-topic-search`.
+
+### 5f. Elective Recommendations Without Student Data
+**Why**: Recommending electives needs a student's program and history, which the platform must not keep. Program elective lists are curated catalog data imported by creators from a generic file (`PUT /programs/{code}`); the student's program, passed subjects (codes only, never grades), missing credits and interests live in `localStorage` (`src/lib/electives.ts`) and travel only in the body of `POST /electives/recommend` / `combinations`, which neither store nor log them. Candidates are filtered by list, fit (same engine), passed and selected subjects; ranking is explainable (interests, extra days on campus, credit fit). Combinations search conflict-free sets within target..target+2 credits with fixed caps (30 candidates, 4 subjects, 10 proposals, 2 s). Without a list the search is open and labelled as not verified. Openspec change `add-elective-explorer`.
 
 ### 6. Roles in Profile (creator|viewer)
 **Why**: Simple permission control; creators write the catalog, viewers consume it.
