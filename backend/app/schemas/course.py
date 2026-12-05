@@ -57,6 +57,8 @@ class SubjectOption(BaseModel):
     """Subject option for selector"""
     subject: str
     count: int  # Number of available courses
+    # Tells apart catalog subjects that share a name
+    catalog_code: Optional[str] = None
 
 class CodeOption(BaseModel):
     """Code option filtered by subject"""

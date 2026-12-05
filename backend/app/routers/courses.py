@@ -12,6 +12,7 @@ from sqlalchemy import func
 from app.models.course import Course
 from app.models.course_schedule import CourseSchedule
 from app.models.teacher import Teacher
+from app.models.subject import Subject
 from app.models.schedule_instructor import ScheduleInstructor
 from app.catalog import get_or_create_subject_by_name, resolve_term
 from app.schemas.course import CourseCreate, CourseUpdate, CodeOption, TeacherOption, SubjectOption, TeacherNameSuggestion, LocationSuggestion
@@ -554,24 +555,39 @@ def search_subjects(
     """
     selected = resolve_term(db, term)
     try:
+        # One entry per catalog subject: two subjects may share a name
         rows = (
-            db.query(Course.subject, func.count(Course.id).label("count"))
+            db.query(Course.subject, Subject.catalog_code, func.count(Course.id).label("count"))
+            .join(Subject, Course.subject_id == Subject.id)
             .filter(Course.term_id == selected.id, Course.is_active.is_(True))
-            .group_by(Course.subject)
-            .order_by(Course.subject)
+            .group_by(Course.subject, Course.subject_id, Subject.catalog_code)
+            .order_by(Course.subject, Subject.catalog_code)
             .all()
         )
         hits = [r for r in rows if matches(r[0], query, prefix=True)][:SEARCH_LIMIT]
-        return [SubjectOption(subject=r[0], count=r[1]) for r in hits]
+        return [SubjectOption(subject=r[0], catalog_code=r[1], count=r[2]) for r in hits]
 
     except SQLAlchemyError:
         logger.exception("Database error while searching subjects")
         raise HTTPException(status_code=500, detail="Internal error while searching subjects")
 
 
+def _offered(db: Session, subject: str, catalog_code: Optional[str], term_id: int):
+    """Active groups of a subject name in a term, optionally of one catalog subject."""
+    query = db.query(Course).filter(
+        Course.subject == subject,
+        Course.term_id == term_id,
+        Course.is_active.is_(True),
+    )
+    if catalog_code:
+        query = query.join(Subject, Course.subject_id == Subject.id).filter(Subject.catalog_code == catalog_code)
+    return query
+
+
 @router.get("/search/codes", response_model=List[CodeOption])
 def get_codes_by_subject(
     subject: str = Query(..., description="Selected subject"),
+    catalog_code: Optional[str] = Query(None, max_length=40, description="Narrows to one catalog subject"),
     term: TermQuery = None,
     db: Session = Depends(get_db)
 ):
@@ -581,11 +597,7 @@ def get_codes_by_subject(
     """
     selected = resolve_term(db, term)
     try:
-        courses = db.query(Course).filter(
-            Course.subject == subject,
-            Course.term_id == selected.id,
-            Course.is_active.is_(True),
-        ).order_by(Course.code).all()
+        courses = _offered(db, subject, catalog_code, selected.id).order_by(Course.code).all()
 
         if not courses:
             raise HTTPException(status_code=404, detail="No courses found for this subject")
@@ -601,23 +613,25 @@ def get_codes_by_subject(
 @router.get("/search/teachers", response_model=List[TeacherOption])
 def get_teachers_by_subject(
     subject: str = Query(..., description="Selected subject"),
+    catalog_code: Optional[str] = Query(None, max_length=40, description="Narrows to one catalog subject"),
     term: TermQuery = None,
     db: Session = Depends(get_db)
 ):
     """
     Gets all teachers who teach a specific subject.
-    Does not use typeahead search, returns all options.
+    Does not use typeahead search, returns all options. An offered subject
+    whose groups have no professor yet returns an empty list.
     """
     selected = resolve_term(db, term)
     try:
-        teachers = db.query(Teacher).join(Course).filter(
-            Course.subject == subject,
-            Course.term_id == selected.id,
-            Course.is_active.is_(True),
-        ).distinct().order_by(Teacher.full_name).all()
-
-        if not teachers:
+        offered = _offered(db, subject, catalog_code, selected.id)
+        if offered.first() is None:
             raise HTTPException(status_code=404, detail="No teachers found for this subject")
+        course_ids = offered.with_entities(Course.id)
+        teachers = (
+            db.query(Teacher).join(Course).filter(Course.id.in_(course_ids))
+            .distinct().order_by(Teacher.full_name).all()
+        )
 
         return [TeacherOption(id=t.id, full_name=t.full_name) for t in teachers]
 

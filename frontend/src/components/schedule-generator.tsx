@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils"
 interface CoursePreference {
   id: string
   subject: string
+  // Catalog code of the chosen subject: tells apart subjects sharing a name
+  catalogCode?: string | null
   teachers: string[]
   codes: string[]
   availableTeachers?: string[]
@@ -45,6 +47,7 @@ function buildPreferences(courses: CoursePreference[], fixed: WeekGroup[]): Pref
     prefs[course.subject] = {
       profesores: course.teachers,
       codes: course.codes.map((c) => Number.parseInt(c as string)),
+      ...(course.catalogCode ? { catalog_code: course.catalogCode } : {}),
     }
   }
   for (const g of fixed) {
@@ -168,7 +171,12 @@ export function ScheduleGenerator() {
   }, [generatedSchedules])
 
   // courseId is the card whose search was used (an empty new card or one being changed)
-  const handleSubjectSelect = async (courseId: string, subject: string, initialCodes: string[] = []): Promise<boolean> => {
+  const handleSubjectSelect = async (
+    courseId: string,
+    subject: string,
+    initialCodes: string[] = [],
+    catalogCode: string | null = null,
+  ): Promise<boolean> => {
     if (courses.some((c) => c.id !== courseId && c.subject === subject)) {
       setError(`${subject} is already in your courses.`)
       return false
@@ -179,11 +187,12 @@ export function ScheduleGenerator() {
     }
 
     try {
+      const query = new URLSearchParams({ subject, ...(catalogCode ? { catalog_code: catalogCode } : {}) })
       const [codesResponse, teachersResponse] = await Promise.all([
-        fetch(getApiUrl(`/courses/search/codes?subject=${encodeURIComponent(subject)}`), {
+        fetch(getApiUrl(`/courses/search/codes?${query}`), {
           headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
         }),
-        fetch(getApiUrl(`/courses/search/teachers?subject=${encodeURIComponent(subject)}`), {
+        fetch(getApiUrl(`/courses/search/teachers?${query}`), {
           headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
         }),
       ])
@@ -199,8 +208,9 @@ export function ScheduleGenerator() {
       const codesList   = Array.isArray(codesData)    ? codesData.map(item => item.code)          : []
       const teachersList= Array.isArray(teachersData) ? teachersData.map(item => item.full_name)  : []
 
-      if (codesList.length === 0 || teachersList.length === 0) {
-        setError(`No ${codesList.length === 0 ? "codes" : "professors"} found for this course`)
+      // A course may have no professor assigned yet: the professor filter is then just empty
+      if (codesList.length === 0) {
+        setError("No sections found for this course")
         return false
       }
 
@@ -211,6 +221,7 @@ export function ScheduleGenerator() {
         const newCourse: CoursePreference = {
           id: courseId,
           subject,
+          catalogCode,
           teachers: [],
           codes: initialCodes.filter((c) => codesList.map(String).includes(c)),
           availableTeachers: teachersList,
@@ -243,7 +254,7 @@ export function ScheduleGenerator() {
     const existing = courses.find((c) => c.subject === subject)
     let ok = true
     if (existing) updateCourse(existing.id, "codes", [...new Set([...existing.codes.map(String), ...codes])])
-    else ok = await handleSubjectSelect(`unpinned-${subject}`, subject, codes)
+    else ok = await handleSubjectSelect(`unpinned-${subject}`, subject, codes, groups[0]?.catalog_code ?? null)
     if (ok) for (const g of groups) myWeek.remove(g.code)
     setUnpinning(null)
   }
@@ -520,6 +531,9 @@ export function ScheduleGenerator() {
                 <div className="flex items-center gap-2">
                   <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
                     {course.subject || <span className="text-muted-foreground">New course</span>}
+                    {course.catalogCode && (
+                      <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{course.catalogCode}</span>
+                    )}
                   </h3>
                   {course.subject && (
                     <button
@@ -543,7 +557,7 @@ export function ScheduleGenerator() {
 
                 {editing && (
                   <SubjectSearch
-                    onSelectSubject={(subject) => handleSubjectSelect(course.id, subject)}
+                    onSelectSubject={(subject, catalogCode) => handleSubjectSelect(course.id, subject, [], catalogCode)}
                     excludedSubjects={[...chosenCourses.filter((c) => c.id !== course.id).map((c) => c.subject), ...pinnedSubjects.map((p) => p.subject)]}
                     disabled={false}
                   />

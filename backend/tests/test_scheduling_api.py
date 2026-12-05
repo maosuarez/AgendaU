@@ -135,3 +135,31 @@ def test_catalog_code_disambiguates():
     assert r.status_code == 200, r.text
     assert combos(r) == [(7002, 7102)]
     assert {c["catalog_code"] for c in r.json()[0]["courses"]} == {"BIO2002"}
+
+
+# ---- search endpoints with same-name subjects (fix-generator-same-name-subjects) ----
+
+def test_subject_search_lists_each_catalog_subject():
+    _make_ambiguous()
+    hits = [h for h in client.get("/courses/search/subjects?query=biolog").json() if h["subject"] == "Biología"]
+    assert sorted(h["catalog_code"] for h in hits) == ["BIO1001", "BIO2002"]
+    assert all(h["count"] == 2 for h in hits)
+
+
+def test_codes_and_teachers_narrowed_by_catalog_code():
+    _make_ambiguous()
+    codes = client.get("/courses/search/codes", params={"subject": "Biología", "catalog_code": "BIO2002"})
+    assert sorted(c["code"] for c in codes.json()) == [7002, 7102]
+    every = client.get("/courses/search/codes", params={"subject": "Biología"})
+    assert len(every.json()) == 4
+    teachers = client.get("/courses/search/teachers", params={"subject": "Biología", "catalog_code": "BIO2002"})
+    assert teachers.status_code == 200
+
+
+def test_offered_subject_without_professors_has_empty_teacher_list():
+    with TestingSessionLocal() as db:
+        db.query(Course).filter(Course.subject == "Biología").update({Course.teacher_id: None}, synchronize_session=False)
+        db.commit()
+    r = client.get("/courses/search/teachers", params={"subject": "Biología"})
+    assert r.status_code == 200 and r.json() == []
+    assert client.get("/courses/search/teachers", params={"subject": "Nope"}).status_code == 404

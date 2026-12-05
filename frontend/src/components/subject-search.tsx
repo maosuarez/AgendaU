@@ -5,8 +5,14 @@ import { Input } from "@/components/ui/input"
 import { Loader, AlertCircle } from "lucide-react"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 
+interface SubjectHit {
+  subject: string
+  catalog_code: string | null
+}
+
 interface SubjectSearchProps {
-  onSelectSubject: (subject: string) => void
+  // catalogCode tells apart catalog subjects that share a name
+  onSelectSubject: (subject: string, catalogCode: string | null) => void
   disabled?: boolean
   // Subjects already chosen in another card: listed but not selectable, so a course can't be picked twice
   excludedSubjects?: string[]
@@ -14,7 +20,7 @@ interface SubjectSearchProps {
 
 export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = [] }: SubjectSearchProps) {
   const [searchTerm, setSearchTerm]   = useState("")
-  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [suggestions, setSuggestions] = useState<SubjectHit[]>([])
   const [loading, setLoading]         = useState(false)
   const [error, setError]             = useState("")
   const debounceTimerRef              = useRef<number | null>(null)
@@ -54,8 +60,8 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
         if (!response.ok) throw new Error(await apiErrorMessage(response, "Couldn't search courses."))
 
         const data = await response.json()
-        const subjectList: string[] = Array.isArray(data)
-          ? data.map(item => item.subject)
+        const subjectList: SubjectHit[] = Array.isArray(data)
+          ? data.map((item) => ({ subject: item.subject, catalog_code: item.catalog_code ?? null }))
           : []
 
         setSuggestions(subjectList)
@@ -89,11 +95,13 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
-  const handleSelectSubject = (subject: string) => {
-    if (excludedSubjects.includes(subject)) return
+  const handleSelectSubject = (hit: SubjectHit) => {
+    if (excludedSubjects.includes(hit.subject)) return
     updateSearchTerm("")
-    onSelectSubject(subject)
+    onSelectSubject(hit.subject, hit.catalog_code)
   }
+  // Names listed more than once (different catalog codes) show their code
+  const repeated = new Set(suggestions.map((h) => h.subject).filter((name, i, all) => all.indexOf(name) !== i))
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
@@ -155,8 +163,8 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
           aria-label="Suggested courses"
           className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-md z-50 max-h-48 overflow-y-auto"
         >
-          {suggestions.map((subject, index) => {
-            const alreadyAdded = excludedSubjects.includes(subject)
+          {suggestions.map((hit, index) => {
+            const alreadyAdded = excludedSubjects.includes(hit.subject)
             return (
             <button
               key={index}
@@ -166,7 +174,7 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
               aria-disabled={alreadyAdded}
               disabled={alreadyAdded}
               title={alreadyAdded ? "Already in your courses" : undefined}
-              onClick={() => handleSelectSubject(subject)}
+              onClick={() => handleSelectSubject(hit)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   setSuggestions([])
@@ -182,7 +190,12 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
                 flex items-center justify-between gap-2
               "
             >
-              {subject}
+              <span className="min-w-0">
+                {hit.subject}
+                {repeated.has(hit.subject) && hit.catalog_code && (
+                  <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{hit.catalog_code}</span>
+                )}
+              </span>
               {alreadyAdded && (
                 <span className="shrink-0 font-mono text-[0.6875rem] font-normal">already added</span>
               )}
