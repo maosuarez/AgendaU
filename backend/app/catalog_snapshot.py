@@ -14,7 +14,8 @@ Format, version 1 (JSON)::
       "term": "2027-1", "career": "PREG",
       "extracted_at": "2026-12-04T15:12:56Z",
       "complete": true,                        # every area verified
-      "areas":  [{"code": "MATFIS", "status": "done", "reported_count": 12,
+      "areas":  [{"code": "MATFIS", "name": "Mathematics and Physics",
+                  "status": "done", "reported_count": 12,
                   "parsed_count": 12, "error": null}],
       "groups": [{"class_number": 1003, "area": "MATFIS", "catalog_number": "21302",
                   "name": "CALCULO I", "section": "1-LEC", "component": "LEC",
@@ -22,8 +23,19 @@ Format, version 1 (JSON)::
       "blocks": [{"class_number": 1003, "position": 1, "day": "Monday",
                   "start_time": "07:00", "end_time": "09:00",
                   "start_date": "2027-01-25", "end_date": "2027-05-29",
-                  "location": "AULA 101", "instructors": ["ANA PEREZ"]}]
+                  "location": "AULA 101", "instructors": ["ANA PEREZ"]}],
+      "subjects": [{"area": "MATFIS", "catalog_number": "21401", "credits": 3,
+                    "description": "Kinematics, dynamics and energy.",
+                    "attributes": ["Basic sciences"],
+                    "prerequisites": "REQUIRES: CALCULO I",
+                    "prerequisite_codes": ["MATFIS21302"]}]
     }
+
+``subjects`` (optional, openspec add-course-metadata) carries descriptive
+data per catalog code (area + catalog number); every field is optional. A
+field left out keeps the stored value; a field given replaces the catalog
+value but never a creator's manual edit. ``name`` on an area (optional) is
+its human label. Old snapshots without them remain valid.
 
 Areas are the subject areas the snapshot covers. Status: ``done`` (read; when
 ``reported_count`` is given it must equal the groups listed), ``empty`` (the
@@ -41,7 +53,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date, time
-from typing import List, Literal, Optional, Tuple
+from typing import Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -59,6 +71,15 @@ STATUS_MAX = 20
 LOCATION_MAX = 200
 INSTRUCTOR_MAX = 200
 
+# Subject details (openspec add-course-metadata).
+AREA_NAME_MAX = 100
+DESCRIPTION_MAX = 4000
+ATTRIBUTE_MAX = 100
+ATTRIBUTES_MAX = 30
+PREREQUISITES_MAX = 1000
+PREREQUISITE_CODES_MAX = 20
+CREDITS_MAX = 60
+
 # Text registrars commonly show instead of a value.
 PLACEHOLDERS = {"personal", "por determinar", "staff", "tba", "to be announced"}
 
@@ -69,6 +90,7 @@ class _Model(BaseModel):
 
 class SnapshotArea(_Model):
     code: str
+    name: Optional[str] = None
     status: Literal["done", "empty", "failed", "pending"]
     reported_count: Optional[int] = None
     parsed_count: Optional[int] = None
@@ -97,6 +119,16 @@ class SnapshotBlock(_Model):
     instructors: List[str] = []
 
 
+class SnapshotSubject(_Model):
+    area: str
+    catalog_number: str
+    credits: Optional[int] = None
+    description: Optional[str] = None
+    attributes: Optional[List[str]] = None
+    prerequisites: Optional[str] = None
+    prerequisite_codes: Optional[List[str]] = None
+
+
 class Snapshot(_Model):
     schema_version: int
     source: str
@@ -107,6 +139,7 @@ class Snapshot(_Model):
     areas: List[SnapshotArea]
     groups: List[SnapshotGroup]
     blocks: List[SnapshotBlock]
+    subjects: List[SnapshotSubject] = []
 
 
 # --- Normalized form used by the publisher ---------------------------------
@@ -134,6 +167,20 @@ class Group:
     blocks: Tuple[Block, ...]
 
 
+@dataclass(frozen=True)
+class SubjectDetails:
+    """Descriptive data of one catalog code; only ``given`` fields are applied."""
+    catalog_code: str
+    area_code: str
+    area_name: Optional[str]
+    credits: Optional[int] = None
+    description: Optional[str] = None
+    attributes: Optional[Tuple[str, ...]] = None
+    prerequisites: Optional[str] = None
+    prerequisite_codes: Optional[Tuple[str, ...]] = None
+    given: frozenset = frozenset()
+
+
 @dataclass
 class Report:
     errors: List[str] = field(default_factory=list)
@@ -149,6 +196,8 @@ class Parsed:
     snapshot: Optional[Snapshot]
     groups: List[Group]
     report: Report
+    # catalog code -> details; every code of ``groups`` has an entry (area at least).
+    details: Dict[str, SubjectDetails] = field(default_factory=dict)
 
 
 def is_placeholder(text: Optional[str]) -> bool:
@@ -321,4 +370,77 @@ def validate(data: object) -> Parsed:
     if not groups and not report.errors:
         report.errors.append("snapshot has no groups")
     groups.sort(key=lambda x: x.class_number)
-    return Parsed(snapshot, groups, report)
+    details = _validate_details(snapshot, seen, areas, report)
+    return Parsed(snapshot, groups, report, details)
+
+
+def _validate_details(snapshot: Snapshot, groups: dict, areas: dict, report: Report) -> Dict[str, SubjectDetails]:
+    """Area of every offered code, plus the optional ``subjects`` section."""
+    for area in snapshot.areas:
+        _too_long("name", clean_text(area.name), AREA_NAME_MAX, f"area {area.code}", report)
+    area_of: Dict[str, str] = {}
+    for g in groups.values():
+        area_of.setdefault(g.area.strip() + g.catalog_number.strip(), g.area.strip())
+    details: Dict[str, SubjectDetails] = {}
+    for code, area in area_of.items():
+        a = areas.get(area)
+        details[code] = SubjectDetails(code, area, clean_text(a.name) if a is not None else None)
+
+    seen: set = set()
+    for s in snapshot.subjects:
+        code = s.area.strip() + s.catalog_number.strip()
+        where = f"subject {code}"
+        if code in seen:
+            report.errors.append(f"{where} listed twice in subjects")
+            continue
+        seen.add(code)
+        if code not in details:
+            report.warnings.append(f"{where}: no group in this snapshot; details ignored")
+            continue
+        given = set()
+        values: dict = {}
+        fields = s.model_fields_set
+        if "credits" in fields:
+            given.add("credits")
+            if s.credits is not None and not 0 <= s.credits <= CREDITS_MAX:
+                report.errors.append(f"{where}: credits must be between 0 and {CREDITS_MAX}")
+            values["credits"] = s.credits
+        if "description" in fields:
+            given.add("description")
+            text = s.description.strip() if s.description else None
+            _too_long("description", text, DESCRIPTION_MAX, where, report)
+            values["description"] = text or None
+        if "attributes" in fields:
+            given.add("attributes")
+            attrs: List[str] = []
+            for a in s.attributes or []:
+                a = clean_text(a)
+                if a is None or a in attrs:
+                    continue
+                _too_long("attribute", a, ATTRIBUTE_MAX, where, report)
+                attrs.append(a)
+            if len(attrs) > ATTRIBUTES_MAX:
+                report.errors.append(f"{where}: more than {ATTRIBUTES_MAX} attributes")
+            values["attributes"] = tuple(attrs)
+        if "prerequisites" in fields:
+            given.add("prerequisites")
+            text = " ".join(s.prerequisites.split()) if s.prerequisites else None
+            _too_long("prerequisites", text, PREREQUISITES_MAX, where, report)
+            values["prerequisites"] = text or None
+        if "prerequisite_codes" in fields:
+            given.add("prerequisite_codes")
+            codes: List[str] = []
+            for c in s.prerequisite_codes or []:
+                c = c.strip()
+                if not c or c in codes:
+                    continue
+                _too_long("prerequisite code", c, CATALOG_CODE_MAX, where, report)
+                codes.append(c)
+            if len(codes) > PREREQUISITE_CODES_MAX:
+                report.errors.append(f"{where}: more than {PREREQUISITE_CODES_MAX} prerequisite codes")
+            values["prerequisite_codes"] = tuple(codes)
+        base = details[code]
+        details[code] = SubjectDetails(
+            code, base.area_code, base.area_name, given=frozenset(given), **values,
+        )
+    return details

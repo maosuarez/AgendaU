@@ -1,0 +1,78 @@
+"""Subject descriptive data: prerequisite links and keyword curation.
+
+Openspec change add-course-metadata. Prerequisites are informative only:
+nothing here blocks selection or generation.
+"""
+from __future__ import annotations
+
+import re
+from typing import Dict, Iterable, List, Sequence
+
+from sqlalchemy.orm import Session
+
+from app.models.subject import SOURCE_MANUAL, Subject, SubjectKeyword
+from app.text_search import fold
+
+# "REQUIRES: A, B and C" -> drop the "REQUIRES:" label, split on separators.
+_LABEL = re.compile(r"^[^:]{0,40}:\s*")
+_SEPARATORS = re.compile(r"\s*(?:[,;/]|\s(?:y|e|o|u|and|or)\s)\s*", re.IGNORECASE)
+
+
+def prerequisite_parts(text: str) -> List[str]:
+    """Candidate subject names named by a prerequisite text."""
+    text = _LABEL.sub("", text.strip(), count=1)
+    return [p.strip(" .()") for p in _SEPARATORS.split(text) if p.strip(" .()")]
+
+
+def prerequisite_links(db: Session, subject: Subject) -> List[Subject]:
+    """Subjects the prerequisite names unambiguously.
+
+    Codes given by the snapshot link directly. Otherwise each part of the text
+    links only when it equals exactly one subject name ignoring case and
+    accents (several subjects may share a name: then it stays text only).
+    """
+    codes = [c for c in (subject.prerequisite_codes or []) if c != subject.catalog_code]
+    if codes:
+        found = {s.catalog_code: s for s in db.query(Subject).filter(Subject.catalog_code.in_(codes))}
+        return [found[c] for c in codes if c in found]
+    if not subject.prerequisites:
+        return []
+    parts = [fold(p) for p in prerequisite_parts(subject.prerequisites)]
+    if not parts:
+        return []
+    by_name: Dict[str, List[Subject]] = {}
+    for s in db.query(Subject).filter(Subject.id != subject.id):
+        by_name.setdefault(fold(s.name), []).append(s)
+    links: List[Subject] = []
+    for part in parts:
+        matches = by_name.get(part, [])
+        if len(matches) == 1 and matches[0] not in links:
+            links.append(matches[0])
+    return links
+
+
+def normalize_keywords(keywords: Iterable[str]) -> List[str]:
+    """Collapse whitespace and drop blanks and duplicates (ignoring case and accents)."""
+    result: List[str] = []
+    seen: set = set()
+    for k in keywords:
+        k = " ".join(k.split())
+        if k and fold(k) not in seen:
+            seen.add(fold(k))
+            result.append(k)
+    return result
+
+
+def replace_keywords(subject: Subject, keywords: Sequence[str]) -> None:
+    """Make ``keywords`` the subject's list. Kept keywords keep their source; new ones are manual."""
+    wanted = normalize_keywords(keywords)
+    existing = {fold(k.keyword): k for k in subject.keywords}
+    kept: List[SubjectKeyword] = []
+    for k in wanted:
+        row = existing.get(fold(k))
+        if row is None:
+            row = SubjectKeyword(keyword=k, source=SOURCE_MANUAL)
+        else:
+            row.keyword = k
+        kept.append(row)
+    subject.keywords[:] = kept

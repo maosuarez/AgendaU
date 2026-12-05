@@ -6,7 +6,7 @@
  "extracted_at": "2026-12-04T15:12:56+00:00",
  "complete": true,
  "areas": [
-  {"code": "MATFIS", "status": "done", "reported_count": 3, "parsed_count": 3, "error": null},
+  {"code": "MATFIS", "name": "Mathematics and Physics", "status": "done", "reported_count": 3, "parsed_count": 3, "error": null},
   {"code": "HISTOR", "status": "empty", "reported_count": 0, "parsed_count": 0, "error": null}
  ],
  "groups": [
@@ -20,5 +20,9 @@
   {"class_number": 1002, "position": 1, "day": "Friday", "start_time": "14:00", "end_time": "16:00", "start_date": "2027-01-25", "end_date": "2027-05-29", "location": "LAB 3", "instructors": ["LUIS CARLOS ROJAS"]},
   {"class_number": 1003, "position": 1, "day": null, "start_time": null, "end_time": null, "start_date": null, "end_date": null, "location": "Por Determinar", "instructors": ["Personal"]},
   {"class_number": 1003, "position": 2, "day": "Tuesday", "start_time": "00:00", "end_time": "00:00", "start_date": "2027-01-25", "end_date": "2027-05-29", "location": "AULA 205", "instructors": ["Personal"]}
+ ],
+ "subjects": [
+  {"area": "MATFIS", "catalog_number": "EI21302", "credits": 3, "description": "Limits, derivatives and their applications.", "attributes": ["Basic sciences"]},
+  {"area": "MATFIS", "catalog_number": "EI21401", "credits": 3, "description": "Kinematics, dynamics, work and energy.", "attributes": ["Basic sciences", "Laboratory"], "prerequisites": "REQUIRES: CALCULO DIFERENCIAL", "prerequisite_codes": ["MATFISEI21302"]}
  ]
 }

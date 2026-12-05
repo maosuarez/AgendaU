@@ -40,6 +40,10 @@ def snap():
         area["code"] = f"{area['code']}{n}"
     for g in data["groups"]:
         g["area"] = f"{g['area']}{n}"
+    for s in data.get("subjects", []):
+        s["area"] = f"{s['area']}{n}"
+        if "prerequisite_codes" in s:
+            s["prerequisite_codes"] = [f"MATFIS{n}{c[6:]}" for c in s["prerequisite_codes"]]
     for b in data["blocks"]:
         b["instructors"] = [f"{name} {n}" if name != "Personal" else name for name in b["instructors"]]
     data["_n"] = n
@@ -317,3 +321,64 @@ def test_revert_declined_changes_nothing(tmp_path, snap):
         assert cp.revert(db, snap["term"], confirm=answers("nope")) == 1
     with TestingSessionLocal() as db:
         assert catalog_state(db, snap["term"]) == before
+
+
+# --- Subject details (openspec add-course-metadata, task 2.2) ---------------
+
+def _subject(db, snap, number):
+    return db.query(Subject).filter(Subject.catalog_code == f"MATFIS{snap['_n']}{number}").one()
+
+
+def test_first_publication_stores_details(tmp_path, snap):
+    with TestingSessionLocal() as db:
+        publish(db, write(tmp_path, snap), "publish")
+        fis = _subject(db, snap, "EI21401")
+        assert fis.area_code == f"MATFIS{snap['_n']}" and fis.area_name == "Mathematics and Physics"
+        assert fis.credits == 3 and fis.attributes == ["Basic sciences", "Laboratory"]
+        assert fis.description_source == "catalog"
+        assert fis.prerequisites == "REQUIRES: CALCULO DIFERENCIAL"
+        assert fis.prerequisite_codes == [f"MATFIS{snap['_n']}EI21302"]
+        calc = _subject(db, snap, "EI21302")
+        assert calc.prerequisites is None and calc.prerequisite_codes is None
+
+
+def test_republication_keeps_manual_description(tmp_path, snap):
+    with TestingSessionLocal() as db:
+        publish(db, write(tmp_path, snap), "publish")
+        fis = _subject(db, snap, "EI21401")
+        fis.description, fis.description_source = "Curated by a creator.", "manual"
+        db.commit()
+        snap["subjects"][1]["description"] = "New catalog text."
+        snap["subjects"][1]["credits"] = 4
+        publish(db, write(tmp_path, snap, "v2.json"), "publish")
+        db.refresh(fis)
+        assert fis.description == "Curated by a creator." and fis.description_source == "manual"
+        assert fis.credits == 4  # catalog values still update
+
+
+def test_omitted_details_keep_stored_values(tmp_path, snap):
+    with TestingSessionLocal() as db:
+        publish(db, write(tmp_path, snap), "publish")
+        snap["subjects"] = [{"area": snap["subjects"][1]["area"], "catalog_number": "EI21401", "credits": 2}]
+        publish(db, write(tmp_path, snap, "v2.json"), "publish")
+        fis = _subject(db, snap, "EI21401")
+        assert fis.credits == 2
+        assert fis.description == "Kinematics, dynamics, work and energy."
+        assert fis.attributes == ["Basic sciences", "Laboratory"]
+        assert _subject(db, snap, "EI21302").credits == 3
+
+
+def test_details_only_change_is_published_and_reverted(tmp_path, snap):
+    with TestingSessionLocal() as db:
+        publish(db, write(tmp_path, snap), "publish")
+        snap["subjects"][0]["credits"] = 5
+        snap["subjects"][0]["attributes"] = ["Elective"]
+        path = write(tmp_path, snap, "v2.json")
+        plan = cp.plan_publication(db, cp.load_snapshot(path)[0])
+        assert plan.has_changes and plan.counts()["updated_subjects"] == 1 and not plan.changed
+        publish(db, path, "publish")
+        calc = _subject(db, snap, "EI21302")
+        assert calc.credits == 5 and calc.attributes == ["Elective"]
+        assert cp.revert(db, snap["term"], confirm=answers("revert")) == 0
+        db.refresh(calc)
+        assert calc.credits == 3 and calc.attributes == ["Basic sciences"]

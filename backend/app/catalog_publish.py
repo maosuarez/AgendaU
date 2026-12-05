@@ -17,6 +17,11 @@ Publishing the same snapshot twice changes nothing.
 Names: an existing subject or teacher keeps its (accented) spelling when it
 equals the snapshot's text ignoring case and accents; otherwise the snapshot's
 text is stored as received.
+
+Subject details (openspec add-course-metadata): a field the snapshot gives
+replaces the stored catalog value, a field it leaves out keeps the stored
+value, and a description a creator edited (source ``manual``) is never
+overwritten. Reverting restores the previous details too.
 """
 from __future__ import annotations
 
@@ -31,13 +36,13 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 import app.models  # noqa: F401  (registers every model with SQLAlchemy)
-from app.catalog_snapshot import Block, Group, Parsed, Report, clean_text, validate
+from app.catalog_snapshot import Block, Group, Parsed, Report, SubjectDetails, clean_text, validate
 from app.models.catalog_publication import CatalogPublication
 from app.models.comment import Comment
 from app.models.course import Course
 from app.models.course_schedule import CourseSchedule
 from app.models.schedule_instructor import ScheduleInstructor
-from app.models.subject import Subject
+from app.models.subject import SOURCE_CATALOG, SOURCE_MANUAL, Subject
 from app.models.teacher import Teacher
 from app.models.term import Term
 from app.text_search import fold
@@ -54,6 +59,38 @@ class PublishError(Exception):
 
 
 # --- Planning ---------------------------------------------------------------
+
+# Subject columns a publication may change and a revert restores.
+SUBJECT_FIELDS = (
+    "catalog_code", "name", "career", "area_code", "area_name", "credits", "description",
+    "description_source", "attributes", "prerequisites", "prerequisite_codes",
+)
+
+
+def _detail_values(d: Optional[SubjectDetails], current: Optional[Subject]) -> Dict[str, object]:
+    """Column values the snapshot's details ask for (only fields it gives)."""
+    if d is None:
+        return {}
+    values: Dict[str, object] = {"area_code": d.area_code}
+    if d.area_name is not None:
+        values["area_name"] = d.area_name
+    for name in ("credits", "prerequisites"):
+        if name in d.given:
+            values[name] = getattr(d, name)
+    for name in ("attributes", "prerequisite_codes"):
+        if name in d.given:
+            values[name] = list(getattr(d, name) or ()) or None
+    if "description" in d.given:
+        source = current.description_source if current is not None else None
+        if source == SOURCE_MANUAL:
+            pass  # a creator's edit wins
+        elif d.description is not None:
+            values["description"], values["description_source"] = d.description, SOURCE_CATALOG
+        elif source == SOURCE_CATALOG:
+            values["description"], values["description_source"] = None, None
+        # An empty catalog description never removes a suggested one.
+    return values
+
 
 class _Resolver:
     """Maps snapshot subjects and instructors to existing rows, without writing."""
@@ -230,6 +267,9 @@ def plan_publication(db: Session, parsed: Parsed) -> Plan:
             update["name"] = resolver.subject_name(g)
         if s.career is None and career:
             update["career"] = career
+        for attr, value in _detail_values(parsed.details.get(g.catalog_code), s).items():
+            if getattr(s, attr) != value:
+                update[attr] = value
         if update:
             plan.subject_updates.append((s, update))
     return plan
@@ -282,11 +322,14 @@ def apply_plan(db: Session, plan: Plan, snapshot_sha256: str) -> CatalogPublicat
     career = clean_text(snap.career)
     subjects: Dict[str, Subject] = {}
     for code, g in plan.new_subjects.items():
-        subjects[code] = Subject(catalog_code=code, name=g.name, career=career)
+        subjects[code] = Subject(
+            catalog_code=code, name=g.name, career=career,
+            **_detail_values(plan.parsed.details.get(code), None),
+        )
         db.add(subjects[code])
     subject_prev = []
     for s, update in plan.subject_updates:
-        subject_prev.append({"id": s.id, "catalog_code": s.catalog_code, "name": s.name, "career": s.career})
+        subject_prev.append({"id": s.id, **{attr: getattr(s, attr) for attr in SUBJECT_FIELDS}})
         for attr, value in update.items():
             setattr(s, attr, value)
 
@@ -416,7 +459,10 @@ def revert_publication(db: Session, publication: CatalogPublication) -> Dict[str
     for record in prev["subjects"]:
         s = db.get(Subject, record["id"])
         if s is not None:
-            s.catalog_code, s.name, s.career = record["catalog_code"], record["name"], record["career"]
+            # Records written before add-course-metadata hold only code, name and career.
+            for attr in SUBJECT_FIELDS:
+                if attr in record:
+                    setattr(s, attr, record[attr])
     db.flush()
     for sid in prev["subjects_created"]:
         if db.query(Course.id).filter(Course.subject_id == sid).first() is None:

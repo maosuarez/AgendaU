@@ -8,7 +8,7 @@
 ## Relationship Diagram
 
 ```
-Term     1──< * Course >── 1 Subject
+Term     1──< * Course >── 1 Subject 1──< * SubjectKeyword
 Teacher  1──< * Course (primary instructor)
                    │
                    ├──< * CourseSchedule ──< * ScheduleInstructor >── 1 Teacher
@@ -78,9 +78,30 @@ Table `subjects`. The catalog entity (asignatura) that course groups belong to.
 | Column | Type | Constraint | Nullable | Default | Description |
 |---|---|---|---|---|---|
 | id | Integer | PRIMARY KEY | No | Auto | Subject ID |
-| catalog_code | String(40) | UNIQUE | Yes | NULL | SIGA area + catalog number, e.g. `MATFISEI21302`; NULL for subjects created from manual data until ingestion reconciles them |
+| catalog_code | String(40) | UNIQUE | Yes | NULL | Subject area + catalog number, e.g. `MATFISEI21302`; NULL for subjects created from manual data until ingestion reconciles them |
 | name | String(255) | — | No | — | Full name; **not** unique (several catalog codes share a name) |
 | career | String(20) | — | Yes | NULL | Academic career, e.g. `PREG` |
+| area_code | String(20) | INDEX | Yes | NULL | Subject area code of its catalog code, set by publication |
+| area_name | String(100) | — | Yes | NULL | Human label of the area (snapshot `areas[].name`) |
+| credits | Integer | — | Yes | NULL | Credits (0–60); NULL = unknown |
+| description | Text | — | Yes | NULL | Description; NULL = unknown |
+| description_source | String(10) | — | Yes | NULL | `catalog`, `manual` or `suggested`; publications never overwrite `manual` |
+| attributes | JSON | — | Yes | NULL | Course attributes as received (list of strings) |
+| prerequisites | Text | — | Yes | NULL | Prerequisite text as published; informative only, never enforced |
+| prerequisite_codes | JSON | — | Yes | NULL | Catalog codes the prerequisite names, when the snapshot gives them |
+
+Descriptive columns were added by Alembic revision `e5c2a8f41d63` (openspec change `add-course-metadata`). A snapshot field left out keeps the stored value.
+
+### SubjectKeyword
+
+Table `subject_keywords`. Search keywords of a subject.
+
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Row ID |
+| subject_id | Integer | FOREIGN KEY (`ON DELETE CASCADE`) | No | — | Subject |
+| keyword | String(50) | UNIQUE with `subject_id` | No | — | Keyword as typed |
+| source | String(10) | — | No | — | `manual` (a creator) or `suggested` (offline suggestion file) |
 
 ---
 
