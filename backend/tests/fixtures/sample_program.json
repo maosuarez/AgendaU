@@ -1,0 +1,9 @@
+{
+ "code": "DEMO-PROG",
+ "name": "Demo Program",
+ "version": "2026 plan",
+ "categories": [
+  {"name": "Professional electives", "required_credits": 6, "codes": ["ING20", "ADM10", "ADM11", "XYZ999"]},
+  {"name": "Humanities electives", "required_credits": 2, "codes": ["HUM31"]}
+ ]
+}

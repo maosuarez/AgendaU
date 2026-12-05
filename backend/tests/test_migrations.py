@@ -22,7 +22,7 @@ import app.models  # noqa: F401
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRE_TERM_REVISION = "3c1e9a7d2b4f"
-HEAD = "e5c2a8f41d63"
+HEAD = "f6d3b9a52e74"
 
 
 @pytest.fixture
@@ -199,3 +199,15 @@ def test_subject_metadata_round_trip(sqlite_url):
         cols = {r[1] for r in conn.execute(text("PRAGMA table_info(subjects)"))}
     engine.dispose()
     assert "subject_keywords" not in tables and "credits" not in cols
+
+
+def test_programs_round_trip(sqlite_url):
+    """add-elective-explorer: the program tables come and go cleanly."""
+    cfg = _config()
+    command.upgrade(cfg, "f6d3b9a52e74")
+    command.downgrade(cfg, "e5c2a8f41d63")
+    engine = create_engine(sqlite_url)
+    with engine.connect() as conn:
+        tables = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+    engine.dispose()
+    assert not {"programs", "program_electives"} & tables

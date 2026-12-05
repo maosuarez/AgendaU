@@ -8,12 +8,13 @@ from app.models.comment import Comment
 from app.models.course import Course
 from app.models.course_schedule import CourseSchedule
 from app.models.profile import Profile
+from app.models.program import Program, ProgramElective
 from app.models.schedule_instructor import ScheduleInstructor
 from app.models.subject import Subject, SubjectKeyword
 from app.models.teacher import Teacher
 from app.models.term import Term
 
-_TABLES = (Comment, ScheduleInstructor, CourseSchedule, Course, CatalogPublication, SubjectKeyword, Subject, Teacher, Term, Profile)
+_TABLES = (ProgramElective, Program, Comment, ScheduleInstructor, CourseSchedule, Course, CatalogPublication, SubjectKeyword, Subject, Teacher, Term, Profile)
 
 
 @pytest.fixture(autouse=True)

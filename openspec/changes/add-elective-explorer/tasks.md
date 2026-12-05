@@ -2,8 +2,8 @@
 
 ## 1. Lists
 
-- [ ] 1.1 Define the program list file format and a sample file; verify it carries no personal data
-- [ ] 1.2 Alembic revision for programs and lists, and creator import with report; verify role, unknown-code and replace tests
+- [x] 1.1 Define the program list file format and a sample file; verify it carries no personal data
+- [x] 1.2 Alembic revision for programs and lists, and creator import with report; verify role, unknown-code and replace tests
 
 ## 2. Recommendations
 
