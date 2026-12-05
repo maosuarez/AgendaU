@@ -76,6 +76,7 @@ class SubjectDoc:
     attributes: Tuple[str, ...]
     description: Optional[str]
     group_count: int
+    prerequisites: Optional[str] = None
     vocab: Dict[str, FrozenSet[str]] = field(hash=False, compare=False, default_factory=dict)
     folded_attributes: FrozenSet[str] = frozenset()
 
@@ -100,8 +101,13 @@ class TermIndex:
         credits: Optional[int] = None,
         career: Optional[str] = None,
         only: Optional[Iterable[int]] = None,
+        match_all: bool = True,
     ) -> List[Hit]:
-        """Matching subjects, best first. Filters on unknown data exclude the subject."""
+        """Matching subjects, best first. Filters on unknown data exclude the subject.
+
+        ``match_all=False`` keeps subjects matching any query word (used for a
+        student's interests, where words are alternatives).
+        """
         terms = query_terms(q)
         wanted_attr = fold(attribute) if attribute else None
         allowed = set(only) if only is not None else None
@@ -126,10 +132,13 @@ class TermIndex:
                         if best is None:
                             best = name
                 if best is None:
-                    break
+                    if match_all:
+                        break
+                    continue
                 score += WEIGHTS[best]
             else:
-                hits.append(Hit(doc, score, tuple(f for f in FIELDS if f in reasons)))
+                if match_all or score or not terms:
+                    hits.append(Hit(doc, score, tuple(f for f in FIELDS if f in reasons)))
         # Stable sort keeps name order among equal scores.
         hits.sort(key=lambda h: -h.score)
         return hits
@@ -153,6 +162,7 @@ def _build(db: Session, term_id: int) -> TermIndex:
             subject_id=s.id, name=s.name, catalog_code=s.catalog_code, career=s.career,
             area_code=s.area_code, area_name=s.area_name, credits=s.credits,
             attributes=attributes, description=s.description, group_count=counts[s.id],
+            prerequisites=s.prerequisites,
             vocab={
                 "name": words(s.name) | words(s.catalog_code),
                 "keyword": frozenset().union(*(words(k.keyword) for k in s.keywords)),

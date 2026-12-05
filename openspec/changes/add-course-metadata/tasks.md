@@ -14,7 +14,7 @@
 ## 3. API and interface
 
 - [x] 3.1 Subject detail endpoint and creator curation with bounds; verify auth, 403 and 422 tests
-- [ ] 3.2 Subject detail view with prerequisites and sources; verify unknown data, mobile width, lint and build
+- [x] 3.2 Subject detail view with prerequisites and sources; verify unknown data, mobile width, lint and build
 
 ## 4. Documentation
 

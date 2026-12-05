@@ -7,8 +7,8 @@
 
 ## 2. Recommendations
 
-- [ ] 2.1 Stateless recommendation endpoint on fit and search; verify fit, passed, reasons and that request bodies are not logged
-- [ ] 2.2 Credit-target combinations with caps; verify the 4-credit scenario and a time bound of 2 s
+- [x] 2.1 Stateless recommendation endpoint on fit and search; verify fit, passed, reasons and that request bodies are not logged
+- [x] 2.2 Credit-target combinations with caps; verify the 4-credit scenario and a time bound of 2 s
 
 ## 3. Interface
 
