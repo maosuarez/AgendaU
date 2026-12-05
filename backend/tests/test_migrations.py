@@ -22,7 +22,7 @@ import app.models  # noqa: F401
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRE_TERM_REVISION = "3c1e9a7d2b4f"
-HEAD = "f6d3b9a52e74"
+HEAD = "a1c4e7f20b85"
 
 
 @pytest.fixture
@@ -211,3 +211,18 @@ def test_programs_round_trip(sqlite_url):
         tables = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
     engine.dispose()
     assert not {"programs", "program_electives"} & tables
+
+
+def test_curricula_round_trip(sqlite_url):
+    """add-curricula: the study plan tables come and go cleanly."""
+    cfg = _config()
+    command.upgrade(cfg, "a1c4e7f20b85")
+    engine = create_engine(sqlite_url)
+    with engine.connect() as conn:
+        tables = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+    assert {"curricula", "curriculum_semesters", "curriculum_items"} <= tables
+    command.downgrade(cfg, "f6d3b9a52e74")
+    with engine.connect() as conn:
+        tables = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+    engine.dispose()
+    assert not {"curricula", "curriculum_semesters", "curriculum_items"} & tables

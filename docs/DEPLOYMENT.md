@@ -236,7 +236,7 @@ is a complete example. Keep snapshots outside the repository.
 
 **Once per database:** apply the pending revisions (`d4b7e1f90a52`, table
 `catalog_publications`; `e5c2a8f41d63`, subject details and keywords;
-`f6d3b9a52e74`, program elective lists) with
+`f6d3b9a52e74`, program elective lists; `a1c4e7f20b85`, study plans) with
 `backend/scripts/migrate_prod.sh check` and then
 `backend/scripts/migrate_prod.sh`, after a backup.
 
@@ -329,6 +329,65 @@ the body of `POST /electives/recommend` and `/electives/combinations`; the
 backend does not store or log those bodies. Without a list for the chosen
 program, students see every fitting subject with a notice that eligibility is
 not verified.
+
+### Study plans (operator runbook)
+
+Stores each program's study plan (pensum) per plan version, e.g. the plan in
+force for students who enrolled in 2024-1 and the one from 2025-1 (openspec
+change `add-curricula`). Prepare one JSON file per program and version from
+your own plan documents and keep it **outside the repository** (for example in
+`tools/curricula/`, which is gitignored). The format is documented in
+`backend/app/schemas/curriculum.py`; `backend/tests/fixtures/sample_curriculum.json`
+is a complete example:
+
+```json
+{"program_code": "ENG-INF", "program_name": "Informatics Engineering", "version": "2025-1",
+ "total_credits": 181,
+ "semesters": [
+   {"number": 1, "credit_limit": 16, "items": [
+     {"name": "Differential calculus", "credits": 3, "category": "Science"}]},
+   {"number": 2, "items": [
+     {"name": "Integral calculus", "credits": 3, "prerequisites": ["Differential calculus"]},
+     {"name": "Elective", "kind": "elective", "credits": 2}]}]}
+```
+
+- `credit_limit` is the most credits that may be combined in the semester;
+  omitted, it is the sum of its items. Items over the limit reject the file.
+- `kind` is `subject` (default), `elective` or `emphasis` (slots, never matched
+  to the catalog).
+- `prerequisites` (earlier semesters) and `corequisites` (same or earlier) name
+  other items of the plan, ignoring case, accents and extra spaces; a name that
+  matches no item or several (e.g. a repeated "Elective") rejects the file.
+  Anything else ("60% of the credits approved") goes in `requirement`.
+- Subjects are matched to the catalog by `catalog_code` or, without one, by a
+  name that exactly one catalog subject has. Publish the term's catalog first.
+
+Validate (prints the report and saves nothing), then import; importing the
+same program code and version again replaces the plan:
+
+```bash
+cd backend
+ENV=local uv run python -m app.curriculum_import validate ../tools/curricula/eng-inf-2025-1.json
+ENV=local uv run python -m app.curriculum_import import   ../tools/curricula/eng-inf-2025-1.json
+# Docker: docker compose exec backend python -m app.curriculum_import import /path/in/container.json
+```
+
+Against production, use the wrapper (same credentials file as
+`migrate_prod.sh`, never printed):
+
+```bash
+backend/scripts/curricula_prod.sh validate tools/curricula/eng-inf-2025-1.json
+backend/scripts/curricula_prod.sh import   tools/curricula/eng-inf-2025-1.json
+```
+
+The report lists the items not in the catalog (add their `catalog_code` and
+re-import), names shared by several catalog subjects, and the declared total
+when it differs from the items' sum (the plan is still stored). Creators can
+also import over HTTP with `PUT /curricula/{program_code}/{version}` (same body,
+same report); `GET /curricula` lists the plans, `GET /curricula/{program_code}/{version}`
+returns one in full and `DELETE` removes it. **Apply revision `a1c4e7f20b85`**
+(tables `curricula`, `curriculum_semesters`, `curriculum_items`) before the
+first import. The files hold no student data.
 
 ### Self-hosting with Docker
 

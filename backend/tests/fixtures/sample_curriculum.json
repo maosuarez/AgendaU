@@ -1,0 +1,36 @@
+{
+  "program_code": "DEMO-ENG",
+  "program_name": "Demo Engineering",
+  "version": "2025-1",
+  "effective_from": "2025-1",
+  "total_credits": 24,
+  "semesters": [
+    {
+      "number": 1,
+      "credit_limit": 12,
+      "items": [
+        {"name": "Differential Calculus", "credits": 3, "category": "Science"},
+        {"name": "Intro to Programming", "credits": 3, "catalog_code": "PRG100"},
+        {"name": "Basic Language Skills", "credits": 2, "category": "Humanities"}
+      ]
+    },
+    {
+      "number": 2,
+      "items": [
+        {"name": "Integral Calculus", "credits": 3, "prerequisites": ["differential  calculus"]},
+        {"name": "Probability I", "credits": 2, "corequisites": ["Integral Calculus"]},
+        {"name": "Object Oriented Programming", "credits": 3, "prerequisites": ["Intro to Programming"]}
+      ]
+    },
+    {
+      "number": 3,
+      "credit_limit": 8,
+      "items": [
+        {"name": "Electiva", "kind": "elective", "credits": 2},
+        {"name": "Electiva", "kind": "elective", "credits": 2},
+        {"name": "Emphasis 1", "kind": "emphasis", "credits": 3},
+        {"name": "Degree Seminar", "credits": 1, "requirement": "60% of the plan's credits approved"}
+      ]
+    }
+  ]
+}

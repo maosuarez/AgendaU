@@ -163,6 +163,7 @@ creacion-horarios/
 │  /areas         ← areas of the term with subject counts         │
 │  /programs      ← elective lists per program (creator import)   │
 │  /electives     ← stateless recommendations and combinations    │
+│  /curricula     ← study plans per program and version           │
 │  /health        ← Health check                                  │
 │                                                                   │
 │  Routers (Business Logic)                                       │
@@ -256,6 +257,9 @@ creacion-horarios/
 
 ### 5f. Elective Recommendations Without Student Data
 **Why**: Recommending electives needs a student's program and history, which the platform must not keep. Program elective lists are curated catalog data imported by creators from a generic file (`PUT /programs/{code}`); the student's program, passed subjects (codes only, never grades), missing credits and interests live in `localStorage` (`src/lib/electives.ts`) and travel only in the body of `POST /electives/recommend` / `combinations`, which neither store nor log them. Candidates are filtered by list, fit (same engine), passed and selected subjects; ranking is explainable (interests, extra days on campus, credit fit). Combinations search conflict-free sets within target..target+2 credits with fixed caps (30 candidates, 4 subjects, 10 proposals, 2 s). Without a list the search is open and labelled as not verified. Openspec change `add-elective-explorer`.
+
+### 5g. Versioned Study Plans
+**Why**: Students follow the plan in force when they enrolled, so a program has several plans (e.g. 2024-1 and 2025-1) that differ in subjects, credits and prerequisites. Plans live in `curricula` → `curriculum_semesters` (credit limit: the most credits combinable in the semester) → `curriculum_items` (kind subject/elective/emphasis, own credits), separate from the elective lists of `programs`. `app/curricula.py::import_curriculum` is shared by `PUT /curricula/{program_code}/{version}` and `python -m app.curriculum_import validate|import`: structural errors (repeated semester, items over the limit, prerequisite names that match nothing, several items or a later semester) reject the file, while catalog gaps are only reported. Prerequisites are written by name in the file and stored as item ids (JSON) because they are only read and replaced with their plan. Catalog matching (code, or a name exactly one subject has) is a snapshot taken at import; re-import after the catalog changes. No student data is stored; choosing a plan and marking passed subjects will stay on the device. Openspec change `add-curricula`.
 
 ### 6. Roles in Profile (creator|viewer)
 **Why**: Simple permission control; creators write the catalog, viewers consume it.

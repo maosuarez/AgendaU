@@ -246,6 +246,44 @@ Tables `programs` and `program_electives` (Alembic revision `f6d3b9a52e74`, open
 
 ---
 
+### Curriculum, CurriculumSemester and CurriculumItem
+
+Tables `curricula`, `curriculum_semesters` and `curriculum_items` (Alembic revision `a1c4e7f20b85`, openspec change `add-curricula`). Study plans (pensums) per program and plan version, imported from a file; re-importing a program code + version replaces the plan. No student data.
+
+| Column (`curricula`) | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Plan ID |
+| program_code | String(40) | UNIQUE with `version` | No | — | Program code from the import file |
+| program_name | String(200) | — | No | — | Program name |
+| version | String(40) | — | No | — | Plan version, e.g. `2025-1` |
+| effective_from | String(40) | — | Yes | NULL | First term the plan applies to, as printed |
+| total_credits | Integer | — | Yes | NULL | Total declared by the document (may differ from the items' sum) |
+| notes | Text | — | Yes | NULL | Free notes from the file |
+| imported_at | DateTime (time zone) | — | No | now | Last import |
+
+| Column (`curriculum_semesters`) | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Row ID |
+| curriculum_id | Integer | FOREIGN KEY (`ON DELETE CASCADE`) | No | — | Plan |
+| number | Integer | UNIQUE with `curriculum_id` | No | — | Semester number |
+| credit_limit | Integer | — | No | — | Most credits that may be combined in the semester (defaults to the items' sum) |
+
+| Column (`curriculum_items`) | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Row ID |
+| semester_id | Integer | FOREIGN KEY (`ON DELETE CASCADE`) | No | — | Semester |
+| position | Integer | — | No | — | Order within the semester (file order) |
+| name | String(200) | — | No | — | Name as printed in the plan |
+| kind | String(10) | — | No | — | `subject`, `elective` or `emphasis` |
+| credits | Integer | — | No | — | Credits of the item |
+| category | String(60) | — | Yes | NULL | Formation category, as printed |
+| catalog_code | String(40) | — | Yes | NULL | Matched catalog subject (by code or unique name at import); NULL when unmatched or a slot |
+| requirement_text | Text | — | Yes | NULL | Free-text requirement, e.g. "60% of credits approved" |
+| prerequisite_ids | JSON | — | No | `[]` | Ids of items of the same plan in earlier semesters |
+| corequisite_ids | JSON | — | No | `[]` | Ids of items of the same plan in the same or earlier semesters |
+
+---
+
 ## Conventions
 
 ### Schedule Language
