@@ -95,6 +95,7 @@ export default function SharedSchedulesPage() {
           backLabel="Shared"
           context={<>From {viewingSchedule.sender_name}</>}
           note={viewingSchedule.message ? <>&ldquo;{viewingSchedule.message}&rdquo;</> : undefined}
+          canLoadInGenerator
         />
       </AppShell>
     )

@@ -105,7 +105,7 @@ def test_unknown_term_is_404(two_terms):
 def test_subject_only_in_other_term_is_hidden(two_terms):
     assert client.get("/courses/search/subjects", params={"query": "qui"}).json() == []
     hits = client.get("/courses/search/subjects", params={"query": "qui", "term": "2027-2"}).json()
-    assert hits == [{"subject": "Química", "count": 1, "catalog_code": None}]
+    assert hits == [{"subject": "Química", "count": 1, "catalog_code": None, "credits": None}]
 
 
 def test_search_codes_teachers_locations_scoped(two_terms):
@@ -118,7 +118,7 @@ def test_search_codes_teachers_locations_scoped(two_terms):
     assert client.get("/courses/search/codes", params={"subject": "Química"}).status_code == 404
     # Subject counts consider only active groups.
     assert client.get("/courses/search/subjects", params={"query": "cal"}).json() == [
-        {"subject": "Cálculo", "count": 1, "catalog_code": None}
+        {"subject": "Cálculo", "count": 1, "catalog_code": None, "credits": None}
     ]
 
 

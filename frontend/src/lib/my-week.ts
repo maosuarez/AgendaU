@@ -14,6 +14,7 @@ export interface GeneratorCourse {
   id: string
   subject: string
   catalogCode?: string | null
+  credits?: number | null
   teachers: string[]
   codes: string[]
   availableTeachers?: string[]
@@ -33,6 +34,39 @@ const LEGACY_DRAFT_KEY = "scheduleDraft_v2"
 const LEGACY_WEEK_KEY = "agendau.myWeek.v1"
 const CHANGE_EVENT = "agendau:my-week"
 const EMPTY: MyWeek = { courses: [], freetime: {} }
+
+export interface SubjectSeed {
+  subject: string
+  catalogCode?: string | null
+  credits?: number | null
+}
+
+/**
+ * Deduplicate subject entries by normalized name (multi-component schedules
+ * hold one item per component) and build clean GeneratorCourse cards.
+ */
+export function buildGeneratorCourses(items: ReadonlyArray<SubjectSeed>): GeneratorCourse[] {
+  const seen = new Set<string>()
+  const result: GeneratorCourse[] = []
+  const stamp = Date.now()
+  for (const item of items) {
+    const subject = (item.subject ?? "").trim()
+    if (!subject) continue
+    const key = normalizeSubjectKey(subject)
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push({
+      id: `${stamp}-${result.length}-${Math.random().toString(36).slice(2, 6)}`,
+      subject,
+      catalogCode: item.catalogCode ?? null,
+      ...(item.credits !== undefined ? { credits: item.credits } : {}),
+      teachers: [],
+      codes: [],
+    })
+    if (result.length >= MAX_WEEK_COURSES) break
+  }
+  return result
+}
 
 export function normalizeSubjectKey(name: string): string {
   return name
@@ -71,6 +105,7 @@ function sanitizeWeek(raw: unknown): MyWeek {
         id: typeof item.id === "string" && item.id ? item.id : `${Date.now()}-${courses.length}`,
         subject: subj,
         catalogCode: typeof item.catalogCode === "string" ? item.catalogCode : null,
+        ...(typeof item.credits === "number" || item.credits === null ? { credits: item.credits } : {}),
         teachers: Array.isArray(item.teachers) ? item.teachers.filter((t): t is string => typeof t === "string") : [],
         codes: Array.isArray(item.codes) ? item.codes.map(String) : [],
         ...(Array.isArray(item.availableTeachers) ? { availableTeachers: item.availableTeachers } : {}),
@@ -244,18 +279,29 @@ export function useMyWeek(term: string | null) {
   const addSubject = useCallback(
     (
       subject: string,
-      opts?: { catalogCode?: string | null; codes?: number[]; availableCodes?: string[]; availableTeachers?: string[] },
+      opts?: {
+        catalogCode?: string | null
+        credits?: number | null
+        codes?: number[]
+        availableCodes?: string[]
+        availableTeachers?: string[]
+      },
     ) => {
       update((w) => {
         const key = normalizeSubjectKey(subject)
         const existingIdx = w.courses.findIndex((c) => c.subject && normalizeSubjectKey(c.subject) === key)
         const newCodes = (opts?.codes ?? []).map(String)
         if (existingIdx >= 0) {
-          if (newCodes.length === 0) return w
           const prev = w.courses[existingIdx]
-          const mergedCodes = [...new Set([...prev.codes, ...newCodes])]
+          const mergedCodes = newCodes.length > 0 ? [...new Set([...prev.codes, ...newCodes])] : prev.codes
+          const nextCredits = prev.credits === undefined && opts?.credits !== undefined ? opts.credits : prev.credits
+          if (mergedCodes === prev.codes && nextCredits === prev.credits) return w
           const nextCourses = [...w.courses]
-          nextCourses[existingIdx] = { ...prev, codes: mergedCodes }
+          nextCourses[existingIdx] = {
+            ...prev,
+            codes: mergedCodes,
+            ...(nextCredits !== undefined ? { credits: nextCredits } : {}),
+          }
           return { ...w, courses: nextCourses }
         }
         const activeCount = w.courses.filter((c) => c.subject.trim().length > 0).length
@@ -264,6 +310,7 @@ export function useMyWeek(term: string | null) {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           subject,
           catalogCode: opts?.catalogCode ?? null,
+          ...(opts?.credits !== undefined ? { credits: opts.credits } : {}),
           teachers: [],
           codes: newCodes,
           ...(opts?.availableCodes ? { availableCodes: opts.availableCodes } : {}),
@@ -339,6 +386,22 @@ export function useMyWeek(term: string | null) {
 
   const clearCourses = useCallback(() => update((w) => ({ ...w, courses: [] })), [update])
 
+  const loadSubjects = useCallback(
+    (items: ReadonlyArray<SubjectSeed>, mode: "replace" | "merge") => {
+      const incoming = buildGeneratorCourses(items)
+      update((w) => {
+        if (mode === "replace") {
+          return { ...w, courses: incoming }
+        }
+        const existing = w.courses.filter((c) => c.subject.trim().length > 0)
+        const existingKeys = new Set(existing.map((c) => normalizeSubjectKey(c.subject)))
+        const extras = incoming.filter((c) => !existingKeys.has(normalizeSubjectKey(c.subject)))
+        return { ...w, courses: [...existing, ...extras].slice(0, MAX_WEEK_COURSES) }
+      })
+    },
+    [update],
+  )
+
   const setFreetime = useCallback(
     (next: Record<string, number[]> | ((prev: Record<string, number[]>) => Record<string, number[]>)) =>
       update((w) => ({ ...w, freetime: typeof next === "function" ? next(w.freetime) : next })),
@@ -356,6 +419,7 @@ export function useMyWeek(term: string | null) {
     removeSubject,
     setCourses,
     clearCourses,
+    loadSubjects,
     setFreetime,
   }
 }

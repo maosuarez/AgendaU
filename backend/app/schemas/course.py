@@ -59,6 +59,7 @@ class SubjectOption(BaseModel):
     count: int  # Number of available courses
     # Tells apart catalog subjects that share a name
     catalog_code: Optional[str] = None
+    credits: Optional[int] = None
 
 class CodeOption(BaseModel):
     """Code option filtered by subject"""

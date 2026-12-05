@@ -94,6 +94,7 @@ export default function SavedSchedulesPage() {
           onBack={() => setViewingSchedule(null)}
           backLabel="Saved"
           context={<>Saved · {viewingSchedule.name}</>}
+          canLoadInGenerator
         />
       </AppShell>
     )

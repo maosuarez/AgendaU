@@ -1,0 +1,6 @@
+# Design
+
+- **Deduplication by subject:** A saved `ScheduleResponse.courses` list contains one entry per component group (e.g. `LEC` and `LAB` for the same subject). Loading into the generator deduplicates by `normalizeSubjectKey(subject)`, keeping `catalog_code` and `credits` (when present) and leaving `codes`/`teachers` empty so the student can regenerate freely or add more subjects.
+- **Hydration:** Newly created `GeneratorCourse` entries omit `availableCodes` (and omit `credits` if unknown on old saved schedules), so `ScheduleGenerator` automatically fetches available codes, professors, and credits once `/dashboard` opens.
+- **Replace vs. add:** When the generator currently has no non-empty courses, replacing happens immediately with one click and redirects to `/dashboard`. When courses already exist in the generator, a modal lets the user either replace them (keeping only the schedule's subjects) or add missing ones up to `MAX_WEEK_COURSES` (12), while leaving `freetime` intact.
+- **Scope:** Enabled via `canLoadInGenerator` on `ScheduleDisplay` for `/saved-schedules` and `/shared-schedules`, keeping the `/dashboard` generator results view clean (`onGenerateMore` already lives there).

@@ -98,6 +98,7 @@ class CourseInfo(BaseModel):
     section: Optional[str] = None
     component: Optional[str] = None
     catalog_code: Optional[str] = None
+    credits: Optional[int] = None
     pending_schedule: bool = False
     schedules: List[CourseScheduleInfo]
 
@@ -118,6 +119,7 @@ class ScheduleBlock(BaseModel):
 class ScheduleResponse(BaseModel):
     schedule_number: int
     courses: List[CourseInfo]
+    total_credits: Optional[int] = None
     blocks: List[ScheduleBlock] = Field(default_factory=list)
     schedule_matrix: List[List[str]]  # Weekly grid: subject names, "" where free
     hour_labels: List[str]  # One label per grid row ("7:00" ...), at least 7:00-18:00

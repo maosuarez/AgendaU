@@ -307,6 +307,7 @@ function ExploreWorkspace() {
     for (const r of subjects) {
       myWeek.addSubject(r.name, {
         catalogCode: r.catalog_code,
+        credits: r.credits,
         codes: r.groups.map((g) => g.code),
       })
     }
@@ -702,7 +703,7 @@ function ExploreWorkspace() {
                           onClick={() =>
                             inWeek
                               ? myWeek.removeSubject(r.name)
-                              : myWeek.addSubject(r.name, { catalogCode: r.catalog_code })
+                              : myWeek.addSubject(r.name, { catalogCode: r.catalog_code, credits: r.credits })
                           }
                           className={cn("shrink-0 self-start", inWeek && "border-primary/40 text-primary")}
                         >

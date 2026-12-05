@@ -91,6 +91,77 @@ export function abbreviate(subject: string): string {
 export interface CourseLike {
   subject: string
   code: number
+  credits?: number | null
+}
+
+export interface CreditsSummary {
+  total: number
+  partial: boolean
+  missingCount: number
+  label: string
+}
+
+function normalizeSubjectName(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ")
+}
+
+/**
+ * Sum known subject credits once per subject (multi-component subjects such as
+ * LEC + LAB share one subject credit count). Returns null when no credits are known.
+ */
+export function summarizeCredits(
+  items: ReadonlyArray<{ subject: string; credits?: number | null }>,
+  fallbackTotal?: number | null,
+): CreditsSummary | null {
+  const bySubject = new Map<string, number | null>()
+  for (const item of items) {
+    const key = normalizeSubjectName(item.subject || "")
+    if (!key) continue
+    const credits = typeof item.credits === "number" ? item.credits : null
+    if (!bySubject.has(key) || (bySubject.get(key) === null && credits !== null)) {
+      bySubject.set(key, credits)
+    }
+  }
+
+  let total = 0
+  let knownCount = 0
+  let missingCount = 0
+  for (const credits of bySubject.values()) {
+    if (credits !== null) {
+      total += credits
+      knownCount += 1
+    } else {
+      missingCount += 1
+    }
+  }
+
+  if (knownCount === 0) {
+    if (typeof fallbackTotal === "number") {
+      return { total: fallbackTotal, partial: false, missingCount: 0, label: `${fallbackTotal} cr` }
+    }
+    return null
+  }
+
+  const partial = missingCount > 0
+  return {
+    total,
+    partial,
+    missingCount,
+    label: partial ? `${total}+ cr` : `${total} cr`,
+  }
+}
+
+export function scheduleCreditsSummary(schedule: {
+  courses?: ReadonlyArray<{ subject: string; credits?: number | null }>
+  total_credits?: number | null
+}): CreditsSummary | null {
+  const courses = Array.isArray(schedule?.courses) ? schedule.courses : []
+  return summarizeCredits(courses, schedule?.total_credits)
 }
 
 /** The course a matrix cell belongs to (cells hold the subject name or the code). */

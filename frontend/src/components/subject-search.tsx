@@ -9,11 +9,12 @@ import { normalizeSubjectKey } from "@/lib/my-week"
 interface SubjectHit {
   subject: string
   catalog_code: string | null
+  credits: number | null
 }
 
 interface SubjectSearchProps {
   // catalogCode tells apart catalog subjects that share a name
-  onSelectSubject: (subject: string, catalogCode: string | null) => void
+  onSelectSubject: (subject: string, catalogCode: string | null, credits: number | null) => void
   disabled?: boolean
   // Subjects already chosen in another card: listed but not selectable, so a course can't be picked twice
   excludedSubjects?: string[]
@@ -62,7 +63,11 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
 
         const data = await response.json()
         const subjectList: SubjectHit[] = Array.isArray(data)
-          ? data.map((item) => ({ subject: item.subject, catalog_code: item.catalog_code ?? null }))
+          ? data.map((item) => ({
+              subject: item.subject,
+              catalog_code: item.catalog_code ?? null,
+              credits: typeof item.credits === "number" ? item.credits : null,
+            }))
           : []
 
         setSuggestions(subjectList)
@@ -101,7 +106,7 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
   const handleSelectSubject = (hit: SubjectHit) => {
     if (excludedKeys.has(normalizeSubjectKey(hit.subject))) return
     updateSearchTerm("")
-    onSelectSubject(hit.subject, hit.catalog_code)
+    onSelectSubject(hit.subject, hit.catalog_code, hit.credits)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -194,9 +199,10 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
               <span className="min-w-0">
                 {hit.subject}
               </span>
-              {alreadyAdded && (
-                <span className="shrink-0 font-mono text-[0.6875rem] font-normal">already added</span>
-              )}
+              <span className="flex shrink-0 items-center gap-2 font-mono text-[0.6875rem] font-normal text-muted-foreground">
+                {hit.credits !== null && <span>{hit.credits} cr</span>}
+                {alreadyAdded && <span>already added</span>}
+              </span>
             </button>
             )
           })}

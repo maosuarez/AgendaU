@@ -171,3 +171,58 @@ def test_offered_subject_without_professors_has_empty_teacher_list():
     r = client.get("/courses/search/teachers", params={"subject": "Biología"})
     assert r.status_code == 200 and r.json() == []
     assert client.get("/courses/search/teachers", params={"subject": "Nope"}).status_code == 404
+
+
+def _set_credits(**by_normalized_name):
+    with TestingSessionLocal() as db:
+        for key, value in by_normalized_name.items():
+            db.query(Subject).filter(Subject.normalized_name == key).update(
+                {Subject.credits: value}, synchronize_session=False
+            )
+        db.commit()
+
+
+def test_schedule_credits_counted_once_across_components():
+    _set_credits(biologia=4, estadistica=3)
+    r = gen({"Biología": {}, "Estadística": {"codes": [4002]}})
+    assert r.status_code == 200, r.text
+    first = r.json()[0]
+    assert first["total_credits"] == 7
+    by_subject = {c["subject"]: c["credits"] for c in first["courses"]}
+    assert by_subject == {"Biología": 4, "Estadística": 3}
+
+
+def test_schedule_credits_none_when_unknown():
+    r = gen({"Biología": {}})
+    assert r.status_code == 200, r.text
+    first = r.json()[0]
+    assert first["total_credits"] is None
+    assert all(c["credits"] is None for c in first["courses"])
+
+
+def test_schedule_credits_partial_metadata():
+    _set_credits(biologia=4)
+    r = gen({"Biología": {}, "Estadística": {"codes": [4002]}})
+    assert r.status_code == 200, r.text
+    first = r.json()[0]
+    assert first["total_credits"] == 4
+    credits_by_code = {c["code"]: c["credits"] for c in first["courses"]}
+    assert credits_by_code[4002] is None
+    assert all(v == 4 for code, v in credits_by_code.items() if code != 4002)
+
+
+def test_schedule_credits_zero_is_known():
+    _set_credits(proyecto=0)
+    r = gen({"Proyecto": {}})
+    assert r.status_code == 200, r.text
+    first = r.json()[0]
+    assert first["total_credits"] == 0
+    assert first["courses"][0]["credits"] == 0
+
+
+def test_subject_search_includes_credits():
+    _set_credits(biologia=4)
+    bio = client.get("/courses/search/subjects", params={"query": "Biol"}).json()
+    assert bio[0]["subject"] == "Biología" and bio[0]["credits"] == 4
+    est = client.get("/courses/search/subjects", params={"query": "Estad"}).json()
+    assert est[0]["subject"] == "Estadística" and est[0]["credits"] is None

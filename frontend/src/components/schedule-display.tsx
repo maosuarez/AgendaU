@@ -1,7 +1,8 @@
 "use client"
 
 import React, { useEffect, useMemo, useState } from "react"
-import { ChevronLeft, ChevronRight, FileSpreadsheet, Clock, ArrowLeft, Save, Share2, RefreshCw, Loader, MapPin, CalendarDays, AlertCircle, Info } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { ChevronLeft, ChevronRight, FileSpreadsheet, Clock, ArrowLeft, Save, Share2, RefreshCw, Loader, MapPin, CalendarDays, AlertCircle, Info, BookOpen, CalendarPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -18,6 +19,8 @@ import { Eyebrow } from "@/components/app/page-header"
 import { Notice, Panel } from "@/components/app/panel"
 import { MiniWeek } from "@/components/app/mini-week"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
+import { MAX_WEEK_COURSES, normalizeSubjectKey, useMyWeek } from "@/lib/my-week"
+import { useActiveTerm } from "@/lib/terms"
 import { useMediaQuery } from "@/lib/use-media-query"
 import {
   abbreviate,
@@ -28,6 +31,7 @@ import {
   hhmm,
   matchCourse,
   minutesOf,
+  scheduleCreditsSummary,
   subjectColorIndex,
   tint,
   weekLayout,
@@ -53,6 +57,7 @@ export interface CourseInfo {
   section?: string | null
   component?: string | null
   catalog_code?: string | null
+  credits?: number | null
   pending_schedule?: boolean
   schedules: CourseSchedule[]
 }
@@ -73,6 +78,7 @@ export interface ScheduleBlock {
 export interface ScheduleResponse {
   schedule_number: number
   courses: CourseInfo[]
+  total_credits?: number | null
   blocks?: ScheduleBlock[]
   schedule_matrix: string[][]
   hour_labels: string[]
@@ -96,6 +102,8 @@ interface ScheduleDisplayProps {
   /** Extra line under the title (e.g. the share message). */
   note?: React.ReactNode
   backLabel?: string
+  /** Show an action to load this schedule's subjects into the generator. */
+  canLoadInGenerator?: boolean
 }
 
 interface ClassDetail {
@@ -133,11 +141,16 @@ export function ScheduleDisplay({
   context,
   note,
   backLabel = "Back",
+  canLoadInGenerator = false,
 }: ScheduleDisplayProps) {
+  const router = useRouter()
+  const activeTerm = useActiveTerm()
+  const myWeek = useMyWeek(activeTerm)
   const [currentScheduleIndex, setCurrentScheduleIndex] = useState(0)
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null)
   // Class tapped below lg: its details open in a dialog (the legend is below the fold there)
   const [detail, setDetail] = useState<ClassDetail | null>(null)
+  const [loadDialogOpen, setLoadDialogOpen] = useState(false)
   // Phones hide days without classes; below lg a tap opens the details dialog
   const isPhone = useMediaQuery("(max-width: 639px)")
   const belowLg = useMediaQuery("(max-width: 1023px)")
@@ -171,7 +184,7 @@ export function ScheduleDisplay({
   useEffect(() => {
     if (total < 2) return
     const onKey = (e: KeyboardEvent) => {
-      if (saveDialogOpen || shareDialogOpen || detail || e.altKey || e.ctrlKey || e.metaKey) return
+      if (saveDialogOpen || shareDialogOpen || loadDialogOpen || detail || e.altKey || e.ctrlKey || e.metaKey) return
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return
       if (e.key === "ArrowRight") setCurrentScheduleIndex((i) => (i + 1) % total)
@@ -181,7 +194,7 @@ export function ScheduleDisplay({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [total, saveDialogOpen, shareDialogOpen, detail])
+  }, [total, saveDialogOpen, shareDialogOpen, loadDialogOpen, detail])
 
   if (total === 0) return null
 
@@ -233,7 +246,7 @@ export function ScheduleDisplay({
         </style>
       </head>
       <body>
-        <h2 style="font-family:Arial;color:#111827;">Schedule — Option ${currentSchedule.schedule_number}</h2>
+        <h2 style="font-family:Arial;color:#111827;">Schedule — Option ${currentSchedule.schedule_number}${creditsSummary ? ` (${creditsSummary.total}${creditsSummary.partial ? "+" : ""} credits)` : ""}</h2>
         <table>
           <thead>
             <tr>
@@ -266,13 +279,14 @@ export function ScheduleDisplay({
         <h3 style="font-family:Arial;color:#111827;">Course details</h3>
         <table>
           <thead>
-            <tr><th>Course</th><th>Code</th><th>Professor</th><th>Location</th></tr>
+            <tr><th>Course</th><th>Code</th><th>Credits</th><th>Professor</th><th>Location</th></tr>
           </thead>
           <tbody>
             ${courses.map(c => `
               <tr>
                 <td>${c.subject}</td>
                 <td>${c.code}</td>
+                <td>${c.credits ?? "—"}</td>
                 <td>${c.teacher_name ?? "—"}</td>
                 <td>${c.schedules.map(s => s.location).filter(Boolean).join(' / ')}</td>
               </tr>
@@ -377,6 +391,10 @@ export function ScheduleDisplay({
   const earliestTime = allTimes.length > 0 ? allTimes.reduce((a, b) => (a < b ? a : b)) : null
   const latestTime = allTimes.length > 0 ? allTimes.reduce((a, b) => (a > b ? a : b)) : null
   const notices = Array.isArray(currentSchedule.notices) ? currentSchedule.notices : []
+  const creditsSummary = scheduleCreditsSummary(currentSchedule)
+  const creditsTitle = creditsSummary?.partial
+    ? `Known credits only (${creditsSummary.missingCount} ${creditsSummary.missingCount === 1 ? "course has" : "courses have"} unknown credits)`
+    : undefined
 
   const layout = weekLayout(currentSchedule)
   const items = layout.items
@@ -400,6 +418,35 @@ export function ScheduleDisplay({
   const openSave = () => { setSaveDialogOpen(true); setSaveName(""); setSaveError(""); setSaveSuccess(false) }
   const openShare = () => { setShareDialogOpen(true); setShareEmail(""); setShareMessage(""); setShareError(""); setShareSuccess(false) }
   const toggleSubject = (subject: string) => setSelectedSubject((s) => (s === subject ? null : subject))
+
+  const seenSubjects = new Set<string>()
+  const uniqueSeeds = courses
+    .filter((c) => {
+      const key = normalizeSubjectKey(c.subject || "")
+      if (!key || seenSubjects.has(key)) return false
+      seenSubjects.add(key)
+      return true
+    })
+    .map((c) => ({
+      subject: c.subject,
+      catalogCode: c.catalog_code ?? null,
+      credits: c.credits,
+    }))
+    .slice(0, MAX_WEEK_COURSES)
+  const existingGeneratorCourses = myWeek.week.courses.filter((c) => c.subject.trim().length > 0)
+  const applyGeneratorLoad = (mode: "replace" | "merge") => {
+    myWeek.loadSubjects(uniqueSeeds, mode)
+    setLoadDialogOpen(false)
+    router.push("/dashboard")
+  }
+  const handleUseInGenerator = () => {
+    if (!myWeek.ready || uniqueSeeds.length === 0) return
+    if (existingGeneratorCourses.length === 0) {
+      applyGeneratorLoad("replace")
+    } else {
+      setLoadDialogOpen(true)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
@@ -441,6 +488,15 @@ export function ScheduleDisplay({
               {earliestTime}–{latestTime}
             </span>
           )}
+          {creditsSummary && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1"
+              title={creditsTitle}
+            >
+              <BookOpen size={12} aria-hidden="true" />
+              {creditsSummary.total}{creditsSummary.partial ? "+" : ""} {creditsSummary.total === 1 && !creditsSummary.partial ? "credit" : "credits"}
+            </span>
+          )}
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
@@ -449,6 +505,20 @@ export function ScheduleDisplay({
               {generatingMore ? <Loader size={15} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}
               <span className="hidden xl:inline">More options</span>
               <span className="sr-only xl:hidden">Generate more options</span>
+            </Button>
+          )}
+          {canLoadInGenerator && uniqueSeeds.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleUseInGenerator}
+              disabled={!myWeek.ready}
+              className="gap-1.5"
+              title="Load these courses into the schedule generator"
+            >
+              <CalendarPlus size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Use in generator</span>
+              <span className="sr-only sm:hidden">Use in generator</span>
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={exportToExcel} className="gap-1.5" title="Export to Excel">
@@ -601,7 +671,15 @@ export function ScheduleDisplay({
         <aside className="flex flex-col gap-4 lg:min-h-0">
           <Panel
             title="Courses"
-            meta={courses.length}
+            meta={
+              creditsSummary ? (
+                <span title={creditsTitle}>
+                  {courses.length} · {creditsSummary.label}
+                </span>
+              ) : (
+                courses.length
+              )
+            }
             description={belowLg ? "Tap a class in the week to see its details." : "Tap a course or a class to highlight it."}
             className="lg:min-h-0 lg:flex-1"
             bodyClassName="flex flex-col gap-1.5 p-2 lg:overflow-y-auto"
@@ -632,6 +710,7 @@ export function ScheduleDisplay({
                       {course.code}
                     </span>
                     {course.component && <span className="shrink-0 font-mono text-[0.6875rem]">{course.component}</span>}
+                    {course.credits != null && <span className="shrink-0 font-mono text-[0.6875rem]">{course.credits} cr</span>}
                     <span className="truncate">{course.teacher_name ?? "Instructor to be announced"}</span>
                   </span>
                   {course.pending_schedule && (
@@ -721,6 +800,9 @@ export function ScheduleDisplay({
                     <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-xs font-semibold" style={{ background: tint(detail.color, 30) }}>
                       {detail.course.code}
                     </span>
+                    {detail.course.credits != null && (
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">{detail.course.credits} cr</span>
+                    )}
                     <span className="min-w-0 text-foreground">{detail.course.teacher_name ?? "Instructor to be announced"}</span>
                   </div>
                   <ul className="flex flex-col gap-1.5" aria-label="Sessions">
@@ -844,6 +926,32 @@ export function ScheduleDisplay({
             </Button>
             <Button onClick={handleShareSchedule} disabled={shareLoading || shareSuccess} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               {shareLoading ? "Sending…" : "Share"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Dialog: Load courses into generator ── */}
+      <Dialog open={loadDialogOpen} onOpenChange={setLoadDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Load courses into generator</DialogTitle>
+            <DialogDescription>
+              You already have {existingGeneratorCourses.length}{" "}
+              {existingGeneratorCourses.length === 1 ? "course" : "courses"} in your generator. Do you want to replace{" "}
+              {existingGeneratorCourses.length === 1 ? "it" : "them"} with only the {uniqueSeeds.length}{" "}
+              {uniqueSeeds.length === 1 ? "subject" : "subjects"} from this schedule, or add the missing ones?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <Button variant="ghost" onClick={() => setLoadDialogOpen(false)} className="sm:mr-auto">
+              Cancel
+            </Button>
+            <Button variant="outline" onClick={() => applyGeneratorLoad("merge")}>
+              Add to existing
+            </Button>
+            <Button onClick={() => applyGeneratorLoad("replace")}>
+              Replace courses
             </Button>
           </DialogFooter>
         </DialogContent>

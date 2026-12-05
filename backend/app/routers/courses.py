@@ -557,15 +557,15 @@ def search_subjects(
     selected = resolve_term(db, term)
     try:
         rows = (
-            db.query(Subject.name, Subject.catalog_code, func.count(Course.id).label("count"))
+            db.query(Subject.name, Subject.catalog_code, Subject.credits, func.count(Course.id).label("count"))
             .join(Course, Course.subject_id == Subject.id)
             .filter(Course.term_id == selected.id, Course.is_active.is_(True))
-            .group_by(Subject.id, Subject.name, Subject.catalog_code)
+            .group_by(Subject.id, Subject.name, Subject.catalog_code, Subject.credits)
             .order_by(Subject.name)
             .all()
         )
         hits = [r for r in rows if matches(r[0], query, prefix=True)][:SEARCH_LIMIT]
-        return [SubjectOption(subject=r[0], catalog_code=r[1], count=r[2]) for r in hits]
+        return [SubjectOption(subject=r[0], catalog_code=r[1], credits=r[2], count=r[3]) for r in hits]
 
     except SQLAlchemyError:
         logger.exception("Database error while searching subjects")

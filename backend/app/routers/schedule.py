@@ -211,6 +211,7 @@ def _course_info(group: Group) -> CourseInfo:
         section=course.section,
         component=course.component,
         catalog_code=course.subject_ref.catalog_code if course.subject_ref else None,
+        credits=course.subject_ref.credits if course.subject_ref else None,
         pending_schedule=group.pending,
         schedules=[
             CourseScheduleInfo(
@@ -246,14 +247,28 @@ def _blocks(group: Group) -> List[ScheduleBlock]:
     ]
 
 
+def _option_credits(option: Option) -> Optional[int]:
+    """Credits of the subject represented by ``option`` (counted once across components)."""
+    return next(
+        (
+            g.payload.subject_ref.credits
+            for g in option.groups
+            if g.payload.subject_ref is not None and g.payload.subject_ref.credits is not None
+        ),
+        None,
+    )
+
+
 def build_response(combos: List[List[Option]], notices: List[str]) -> List[ScheduleResponse]:
     response = []
     for idx, combo in enumerate(combos, 1):
         groups = [g for option in combo for g in option.groups]
         matrix, hour_labels, day_labels = format_schedule(groups)
+        known_credits = [c for c in (_option_credits(option) for option in combo) if c is not None]
         response.append(ScheduleResponse(
             schedule_number=idx,
             courses=[_course_info(g) for g in groups],
+            total_credits=sum(known_credits) if known_credits else None,
             blocks=[b for g in groups for b in _blocks(g)],
             schedule_matrix=matrix,
             hour_labels=hour_labels,

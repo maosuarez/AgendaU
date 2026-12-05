@@ -13,7 +13,7 @@ import { FreeTimeGrid, type FreeTime } from "@/components/free-time-grid"
 import { PageHeader } from "@/components/app/page-header"
 import { useActiveTerm } from "@/lib/terms"
 import { Notice, Panel } from "@/components/app/panel"
-import { courseColor } from "@/lib/schedule"
+import { courseColor, summarizeCredits } from "@/lib/schedule"
 
 // Request shape of /generate-schedules: subject -> chosen professors and codes
 type PreferencesPayload = Record<string, { profesores: string[]; codes: number[]; catalog_code?: string }>
@@ -63,6 +63,21 @@ async function fetchSubjectOptions(subject: string): Promise<{ codes: string[]; 
   return { codes, teachers }
 }
 
+async function fetchSubjectCredits(subject: string, catalogCode?: string | null): Promise<number | null> {
+  const query = new URLSearchParams({ query: subject })
+  const response = await fetch(getApiUrl(`/courses/search/subjects?${query}`), {
+    headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
+  })
+  if (!response.ok) return null
+  const data = await response.json()
+  if (!Array.isArray(data)) return null
+  const key = normalizeSubjectKey(subject)
+  const hit =
+    (catalogCode ? data.find((item) => item.catalog_code === catalogCode) : undefined) ??
+    data.find((item) => typeof item.subject === "string" && normalizeSubjectKey(item.subject) === key)
+  return typeof hit?.credits === "number" ? hit.credits : null
+}
+
 export function ScheduleGenerator() {
   const activeTerm = useActiveTerm()
   const myWeek = useMyWeek(activeTerm)
@@ -73,26 +88,39 @@ export function ScheduleGenerator() {
     myWeek.ensureMigrated()
   }, [myWeek])
 
-  // Hydrate availableCodes / availableTeachers for cards added from Explore or Courses
+  // Hydrate availableCodes / availableTeachers / credits for cards added from Explore, Courses, or earlier sessions
   const hydratingRef = useRef<Set<string>>(new Set())
   useEffect(() => {
     if (!activeTerm) return
     const pending = courses.filter(
-      (c) => c.subject.trim() && c.availableCodes === undefined && !hydratingRef.current.has(c.id),
+      (c) =>
+        c.subject.trim() &&
+        (c.availableCodes === undefined || c.credits === undefined) &&
+        !hydratingRef.current.has(c.id),
     )
     if (pending.length === 0) return
     for (const c of pending) {
       hydratingRef.current.add(c.id)
-      fetchSubjectOptions(c.subject)
-        .then(({ codes, teachers }) => {
+      const needOptions = c.availableCodes === undefined
+      const needCredits = c.credits === undefined
+      Promise.all([
+        needOptions ? fetchSubjectOptions(c.subject) : Promise.resolve(null),
+        needCredits ? fetchSubjectCredits(c.subject, c.catalogCode) : Promise.resolve(undefined),
+      ])
+        .then(([options, credits]) => {
           myWeek.setCourses((prev) =>
             prev.map((item) =>
               item.id === c.id
                 ? {
                     ...item,
-                    codes: item.codes.filter((code) => codes.includes(code)),
-                    availableCodes: codes,
-                    availableTeachers: teachers,
+                    ...(options
+                      ? {
+                          codes: item.codes.filter((code) => options.codes.includes(code)),
+                          availableCodes: options.codes,
+                          availableTeachers: options.teachers,
+                        }
+                      : {}),
+                    ...(credits !== undefined ? { credits } : {}),
                   }
                 : item,
             ),
@@ -130,6 +158,7 @@ export function ScheduleGenerator() {
     courseId: string,
     subject: string,
     catalogCode: string | null = null,
+    credits: number | null = null,
   ): Promise<boolean> => {
     const key = normalizeSubjectKey(subject)
     if (courses.some((c) => c.id !== courseId && c.subject && normalizeSubjectKey(c.subject) === key)) {
@@ -153,6 +182,7 @@ export function ScheduleGenerator() {
           id: courseId,
           subject,
           catalogCode,
+          credits,
           teachers: [],
           codes: [],
           availableTeachers: teachersList,
@@ -262,6 +292,10 @@ export function ScheduleGenerator() {
   }
 
   const chosenCourses = courses.filter((c) => c.subject.trim())
+  const chosenCredits = summarizeCredits(chosenCourses)
+  const creditsTitle = chosenCredits?.partial
+    ? `Known credits only (${chosenCredits.missingCount} ${chosenCredits.missingCount === 1 ? "course has" : "courses have"} unknown credits)`
+    : undefined
   const blockedHours = Object.values(freeTime).reduce((n, hours) => n + hours.length, 0)
   const canGenerate = chosenCourses.length > 0 && !loading
 
@@ -290,6 +324,12 @@ export function ScheduleGenerator() {
         ) : (
           <>
             {chosenCourses.length} {chosenCourses.length === 1 ? "course" : "courses"}
+            {chosenCredits && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span title={creditsTitle}>{chosenCredits.label}</span>
+              </>
+            )}
             <span aria-hidden="true"> · </span>
             {blockedHours} h free
           </>
@@ -362,7 +402,13 @@ export function ScheduleGenerator() {
         {/* ── Courses ── */}
         <Panel
           title="Your courses"
-          meta={chosenCourses.length > 0 ? chosenCourses.length : undefined}
+          meta={
+            chosenCourses.length > 0
+              ? chosenCredits
+                ? <span title={creditsTitle}>{chosenCourses.length} · {chosenCredits.label}</span>
+                : chosenCourses.length
+              : undefined
+          }
           description="Your active week across Generate and Explore. Leave sections or professors empty to accept any."
           actions={
             <Button variant="outline" size="sm" onClick={addCourse} disabled={!myWeek.ready || courses.length >= MAX_WEEK_COURSES} className="gap-1.5">
@@ -390,6 +436,9 @@ export function ScheduleGenerator() {
                     {course.catalogCode && (
                       <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{course.catalogCode}</span>
                     )}
+                    {course.credits != null && (
+                      <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{course.credits} cr</span>
+                    )}
                   </h3>
                   {course.subject && (
                     <button
@@ -413,7 +462,7 @@ export function ScheduleGenerator() {
 
                 {editing && (
                   <SubjectSearch
-                    onSelectSubject={(subject, catalogCode) => handleSubjectSelect(course.id, subject, catalogCode)}
+                    onSelectSubject={(subject, catalogCode, credits) => handleSubjectSelect(course.id, subject, catalogCode, credits)}
                     excludedSubjects={chosenCourses.filter((c) => c.id !== course.id).map((c) => c.subject)}
                     disabled={false}
                   />
