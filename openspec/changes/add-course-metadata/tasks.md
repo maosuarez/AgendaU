@@ -18,4 +18,4 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 Document the `subjects` section in the catalog import runbook; verify the sample publishes with `--dry-run`
+- [x] 4.1 Document the `subjects` section in the catalog import runbook; verify the sample publishes with `--dry-run`

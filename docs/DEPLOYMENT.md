@@ -234,9 +234,20 @@ script of its own) following the format documented in
 `backend/app/catalog_snapshot.py`; `backend/tests/fixtures/sample_snapshot.json`
 is a complete example. Keep snapshots outside the repository.
 
-**Once per database:** apply revision `d4b7e1f90a52` (table
-`catalog_publications`) with `backend/scripts/migrate_prod.sh check` and then
+**Once per database:** apply the pending revisions (`d4b7e1f90a52`, table
+`catalog_publications`; `e5c2a8f41d63`, subject details and keywords) with
+`backend/scripts/migrate_prod.sh check` and then
 `backend/scripts/migrate_prod.sh`, after a backup.
+
+**Subject details (optional).** A snapshot may also carry descriptive data
+(openspec change `add-course-metadata`): `areas[].name` (the area's label) and
+a `subjects` list keyed by `area` + `catalog_number` with any of `credits`
+(0–60), `description`, `attributes` (list), `prerequisites` (text, shown for
+information only) and `prerequisite_codes` (catalog codes the text names, so
+the app links them exactly). A field you leave out keeps what is stored; a
+field you give replaces the catalog value but never a description a course
+admin edited in the app. Entries for codes without groups in the snapshot are
+reported as warnings and ignored. Revert restores the previous details too.
 
 **1. Review**
 
