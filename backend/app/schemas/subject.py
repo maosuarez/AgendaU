@@ -1,5 +1,5 @@
 """Subject detail and curation (openspec change add-course-metadata)."""
-from typing import Annotated, List, Optional
+from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -62,3 +62,54 @@ class SubjectCuration(BaseModel):
         if value is not None and any(not k.strip() for k in value):
             raise ValueError("keywords cannot be blank")
         return value
+
+
+# --- Topic search (openspec change add-topic-search) ------------------------
+
+SEARCH_QUERY_MAX = 100
+SEARCH_PAGE_SIZE_MAX = 100
+MatchField = Literal["name", "keyword", "area", "attribute", "description"]
+
+
+class SearchItem(BaseModel):
+    subject_id: int
+    name: str
+    catalog_code: Optional[str] = None
+    area: Optional[AreaOut] = None
+    credits: Optional[int] = None
+    attributes: List[str] = Field(default_factory=list)
+    description: Optional[str] = None   # shortened
+    group_count: int
+    score: int
+    # Where the query matched, strongest first. Empty when there is no query.
+    reasons: List[MatchField] = Field(default_factory=list)
+
+
+class AttributeFacet(BaseModel):
+    name: str
+    count: int
+
+
+class SearchFacets(BaseModel):
+    attributes: List[AttributeFacet]
+    credits: List[int]
+
+
+class SearchResponse(BaseModel):
+    term: str
+    total: int
+    page: int
+    page_size: int
+    items: List[SearchItem]
+    facets: SearchFacets
+
+
+class AreaCount(BaseModel):
+    code: str
+    name: Optional[str] = None
+    count: int
+
+
+class AreaList(BaseModel):
+    term: str
+    areas: List[AreaCount]

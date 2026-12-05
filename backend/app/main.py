@@ -122,6 +122,7 @@ app.include_router(comment.router)
 app.include_router(schedule.router)
 app.include_router(fit.router)
 app.include_router(subjects.router)
+app.include_router(subjects.areas_router)
 app.include_router(saved_schedules.router)
 app.include_router(shared_schedules.router)
 

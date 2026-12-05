@@ -2,9 +2,9 @@
 
 ## 1. Backend
 
-- [ ] 1.1 Build the folded per-term index and scoring on `app/text_search.py`; verify ranking, accent and multi-word tests, and existing search tests unchanged
-- [ ] 1.2 Add `GET /subjects/search` and `GET /areas` with bounds; verify contract, public access and 422 tests
-- [ ] 1.3 Measure latency with a term of 1,500 subjects with full metadata; verify under 300 ms warm
+- [x] 1.1 Build the folded per-term index and scoring on `app/text_search.py`; verify ranking, accent and multi-word tests, and existing search tests unchanged
+- [x] 1.2 Add `GET /subjects/search` and `GET /areas` with bounds; verify contract, public access and 422 tests
+- [x] 1.3 Measure latency with a term of 1,500 subjects with full metadata; verify under 300 ms warm (measured 2026-12-05: 10–11 ms warm, 1,500 subjects, SQLite in-memory)
 
 ## 2. Interface
 

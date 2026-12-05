@@ -2,21 +2,30 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
+from app import subject_search
 from app.auth import get_current_creator
+from app.catalog import resolve_term
 from app.database import get_db
 from app.models.profile import Profile
 from app.models.subject import SOURCE_MANUAL, Subject
 from app.schemas.subject import (
-    AreaOut, KeywordOut, PrerequisitesOut, SubjectCuration, SubjectDetail, SubjectLink,
+    SEARCH_PAGE_SIZE_MAX, SEARCH_QUERY_MAX, AreaCount, AreaList, AreaOut, AttributeFacet, KeywordOut,
+    PrerequisitesOut, SearchFacets, SearchItem, SearchResponse, SubjectCuration, SubjectDetail, SubjectLink,
 )
 from app.subject_details import prerequisite_links, replace_keywords
 
 logger = logging.getLogger("app")
 
 router = APIRouter(prefix="/subjects", tags=["Subjects"])
+areas_router = APIRouter(tags=["Subjects"])
+
+DESCRIPTION_SNIPPET = 240
+TermQuery = Annotated[Optional[str], Query(min_length=1, max_length=20, description="Term code; the active term when omitted")]
 
 SubjectId = Annotated[int, Path(ge=1, description="Subject ID")]
 
@@ -45,6 +54,64 @@ def get_subject_or_404(db: Session, subject_id: int) -> Subject:
     if s is None:
         raise HTTPException(status_code=404, detail="Subject not found")
     return s
+
+
+def _snippet(text: Optional[str]) -> Optional[str]:
+    if not text or len(text) <= DESCRIPTION_SNIPPET:
+        return text
+    return text[:DESCRIPTION_SNIPPET].rsplit(" ", 1)[0] + "…"
+
+
+def search_item(hit: subject_search.Hit) -> SearchItem:
+    d = hit.doc
+    return SearchItem(
+        subject_id=d.subject_id, name=d.name, catalog_code=d.catalog_code,
+        area=AreaOut(code=d.area_code, name=d.area_name) if d.area_code else None,
+        credits=d.credits, attributes=list(d.attributes), description=_snippet(d.description),
+        group_count=d.group_count, score=hit.score, reasons=list(hit.reasons),
+    )
+
+
+@router.get("/search", response_model=SearchResponse)
+def search_subjects(
+    q: Annotated[Optional[str], Query(max_length=SEARCH_QUERY_MAX)] = None,
+    term: TermQuery = None,
+    area: Annotated[Optional[str], Query(max_length=20)] = None,
+    attribute: Annotated[Optional[str], Query(max_length=100)] = None,
+    credits: Annotated[Optional[int], Query(ge=0, le=60)] = None,
+    career: Annotated[Optional[str], Query(max_length=20)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=SEARCH_PAGE_SIZE_MAX)] = 25,
+    db: Session = Depends(get_db),
+):
+    """
+    Public search of the term's offered subjects by words in their name,
+    keywords, area, attributes and description, ignoring case and accents.
+    Every query word must match; results are ranked (name > keyword > area or
+    attribute > description) and say where they matched. Filters on data a
+    subject lacks exclude it. ``facets`` describe the whole term.
+    """
+    selected = resolve_term(db, term)
+    index = subject_search.term_index(db, selected.id)
+    hits = index.search(q=q, area=area, attribute=attribute, credits=credits, career=career)
+    attrs, credit_values = subject_search.facets(index.docs)
+    start = (page - 1) * page_size
+    return SearchResponse(
+        term=selected.code, total=len(hits), page=page, page_size=page_size,
+        items=[search_item(h) for h in hits[start:start + page_size]],
+        facets=SearchFacets(attributes=[AttributeFacet(name=a, count=n) for a, n in attrs], credits=credit_values),
+    )
+
+
+@areas_router.get("/areas", response_model=AreaList)
+def list_areas(term: TermQuery = None, db: Session = Depends(get_db)):
+    """Areas of the term's offered subjects with their subject counts (public)."""
+    selected = resolve_term(db, term)
+    index = subject_search.term_index(db, selected.id)
+    return AreaList(
+        term=selected.code,
+        areas=[AreaCount(code=c, name=n, count=k) for c, n, k in subject_search.areas(index)],
+    )
 
 
 # Detail routes stay last: "/subjects/{subject_id}" would otherwise capture fixed paths.
@@ -80,4 +147,5 @@ def curate_subject(
         logger.exception("Could not save the subject curation")
         raise HTTPException(status_code=500, detail="Internal server error")
     db.refresh(s)
+    subject_search.invalidate()
     return subject_detail(db, s)
