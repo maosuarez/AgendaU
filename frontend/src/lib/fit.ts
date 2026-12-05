@@ -45,6 +45,8 @@ export interface SubjectFit {
   selected: boolean
   verdict: Verdict
   groups: GroupFit[]
+  /** Where the topic search matched (only with `search`). */
+  reasons?: string[] | null
 }
 
 export interface SelectedGroupFit {
@@ -72,6 +74,8 @@ export interface FitQuery {
   term?: string | null
   subject_ids?: number[]
   q?: string
+  /** Ranked topic search (add-topic-search); replaces `q`. */
+  search?: { q?: string; area?: string; attribute?: string; credits?: number }
   only_fitting?: boolean
   include_pending?: boolean
   page?: number

@@ -79,7 +79,7 @@ def test_only_fitting_unpassed_unselected_subjects_with_reasons(term):
     item = body["items"][0]
     assert item["reasons"] == ["Fits your week", "No extra days on campus", "3 credits (you need 4)"]
     assert [g["code"] for g in item["groups"]] and item["new_days"] == []
-    assert body["open_mode"] is True and "not verified" in body["notice"]
+    assert body["open_mode"] is True and body["notice"].startswith("Choose your program")
 
 
 def test_nothing_fits_reports_conflicts(term):

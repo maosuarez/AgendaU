@@ -8,10 +8,10 @@
 
 ## 2. Interface
 
-- [ ] 2.1 Explore page with query, filters, areas and match reasons; verify empty, error and mobile states
-- [ ] 2.2 Combine with "only what fits"; verify pages stay full
+- [x] 2.1 Explore page with query, filters, areas and match reasons; verify empty, error and mobile states
+- [x] 2.2 Combine with "only what fits"; verify pages stay full
 
 ## 3. Keywords and documentation
 
-- [ ] 3.1 Offline suggestion file format and creator import; verify source is `suggested` and manual values win
-- [ ] 3.2 Update `docs/ARCHITECTURE.md`; verify tests, lint and build
+- [x] 3.1 Offline suggestion file format and creator import; verify source is `suggested` and manual values win
+- [x] 3.2 Update `docs/ARCHITECTURE.md`; verify tests, lint and build

@@ -12,9 +12,9 @@
 
 ## 3. Interface
 
-- [ ] 3.1 Electives page: program, passed subjects, interests stored on device, with a clear-data action; verify reload and clearing
-- [ ] 3.2 Add a proposal to the current selection; verify it then generates without conflicts
+- [x] 3.1 Electives page: program, passed subjects, interests stored on device, with a clear-data action; verify reload and clearing
+- [x] 3.2 Add a proposal to the current selection; verify it then generates without conflicts
 
 ## 4. Documentation
 
-- [ ] 4.1 Document the program file format, the import and the privacy behavior; verify tests, lint and build
+- [x] 4.1 Document the program file format, the import and the privacy behavior; verify tests, lint and build

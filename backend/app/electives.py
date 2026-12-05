@@ -28,6 +28,10 @@ OPEN_NOTICE = (
     "No elective list is loaded for this program: these subjects fit your week, "
     "but whether they count as electives is not verified."
 )
+NO_PROGRAM_NOTICE = (
+    "Choose your program to see only electives that count for it. These subjects fit "
+    "your week, but whether they count as electives is not verified."
+)
 LIST_NOTICE = "Check prerequisites and your program's rules before enrolling; this list is a guide."
 
 # Combination caps (design decision 5).
@@ -53,7 +57,7 @@ class Candidate:
 @dataclass
 class Context:
     term_code: str
-    program: Optional[Program]
+    program: Optional[Program]  # the requested program, even when its list is empty
     open_mode: bool
     candidates: List[Candidate]    # ranked
     excluded: Dict[str, int]

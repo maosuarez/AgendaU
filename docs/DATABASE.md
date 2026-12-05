@@ -17,6 +17,7 @@ Teacher  1──< * Course (primary instructor)
 
 Profile  1──< * Comment
 Term     1──< * CatalogPublication (snapshot publications, revertible)
+Program  1──< * ProgramElective (catalog_code → Subject.catalog_code, not a FK)
 ```
 
 ## Entities
@@ -221,6 +222,28 @@ Table `catalog_publications`. One row per catalog snapshot published with `pytho
 | reverted_at | DateTime (time zone) | — | Yes | NULL | Set by `revert` |
 
 Published groups may have no primary instructor (`courses.teacher_id` NULL), no scheduled time and more than 10 blocks; the manual creation rules still apply to `POST/PUT /courses`.
+---
+
+### Program and ProgramElective
+
+Tables `programs` and `program_electives` (Alembic revision `f6d3b9a52e74`, openspec change `add-elective-explorer`). Curated elective lists per academic program, imported by creators; no student data.
+
+| Column (`programs`) | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Program ID |
+| code | String(40) | UNIQUE | No | — | Program code from the import file |
+| name | String(200) | — | No | — | Program name |
+| version | String(40) | — | Yes | NULL | Plan version shown to students |
+| categories | JSON | — | No | — | `[{"name", "required_credits"}]` in file order |
+| imported_at | DateTime (time zone) | — | No | now | Last import |
+
+| Column (`program_electives`) | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| id | Integer | PRIMARY KEY | No | Auto | Row ID |
+| program_id | Integer | FOREIGN KEY (`ON DELETE CASCADE`) | No | — | Program |
+| category | String(100) | UNIQUE with `program_id`, `catalog_code` | No | — | Category name |
+| catalog_code | String(40) | — | No | — | Subject catalog code (known to the catalog at import) |
+
 ---
 
 ## Conventions

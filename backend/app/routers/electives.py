@@ -24,7 +24,9 @@ router = APIRouter(prefix="/electives", tags=["Electives"])
 
 
 def _notice(ctx: el.Context) -> str:
-    return el.OPEN_NOTICE if ctx.open_mode else el.LIST_NOTICE
+    if not ctx.open_mode:
+        return el.LIST_NOTICE
+    return el.OPEN_NOTICE if ctx.program is not None else el.NO_PROGRAM_NOTICE
 
 
 @router.post("/recommend", response_model=RecommendationResponse)
