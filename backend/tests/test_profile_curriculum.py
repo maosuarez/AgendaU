@@ -11,7 +11,7 @@ from app.auth import get_current_user
 from app.models.curriculum import Curriculum, CurriculumItem, CurriculumSemester
 from app.models.profile import Profile
 from app.models.profile_curriculum import ProfileCurriculum
-from app.models.subject import Subject
+from app.models.subject import Subject, SubjectCatalogCode
 
 SAMPLE = Path(__file__).resolve().parent / "fixtures" / "sample_curriculum.json"
 PLAN = {"program_code": "DEMO-ENG", "version": "2025-1"}
@@ -43,6 +43,7 @@ def setup():
         for model in (CurriculumItem, CurriculumSemester, Curriculum):
             db.query(model).delete()
         db.query(Profile).filter(Profile.id.in_(ids)).delete(synchronize_session=False)
+        db.query(SubjectCatalogCode).filter(SubjectCatalogCode.catalog_code == "PRG9100").delete()
         db.query(Subject).filter(Subject.catalog_code == "PRG9100").delete()
         db.commit()
 

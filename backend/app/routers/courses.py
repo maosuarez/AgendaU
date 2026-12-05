@@ -12,7 +12,7 @@ from sqlalchemy import func
 from app.models.course import Course
 from app.models.course_schedule import CourseSchedule
 from app.models.teacher import Teacher
-from app.models.subject import Subject
+from app.models.subject import Subject, SubjectCatalogCode
 from app.models.schedule_instructor import ScheduleInstructor
 from app.catalog import get_or_create_subject_by_name, resolve_term
 from app.schemas.course import CourseCreate, CourseUpdate, CodeOption, TeacherOption, SubjectOption, TeacherNameSuggestion, LocationSuggestion
@@ -20,7 +20,7 @@ from app.schemas.course_schedule import CourseSchedule as SchemaSchedule
 from app.database import get_db
 from app.auth import get_current_creator
 from app.models.profile import Profile
-from app.text_search import fold, matches
+from app.text_search import fold, matches, subject_name_key
 from app.scheduling import WEEKDAYS, Meeting, meetings_conflict, parse_weekday, to_minutes
 
 # Route prefix
@@ -268,13 +268,13 @@ def _build_course(db: Session, data: CourseCreate) -> Course:
         raise HTTPException(status_code=400, detail="Course code already exists")
     blocks = _validated_blocks(data.schedules, _teacher_meetings(db, teacher.id, term.id))
 
-    subject_name = data.subject.strip()
+    subject_ref = get_or_create_subject_by_name(db, data.subject.strip())
     course = Course(
-        subject=subject_name,
+        subject=subject_ref.name,
         code=data.code,
         teacher_id=teacher.id,
         term=term,
-        subject_ref=get_or_create_subject_by_name(db, subject_name),
+        subject_ref=subject_ref,
     )
     for s, (start_t, end_t, _) in zip(data.schedules, blocks):
         block = CourseSchedule(day=s.day, start_time=start_t, end_time=end_t, location=s.location,
@@ -356,8 +356,9 @@ def update_course(course_id: Annotated[int, Path(title="Course ID", description=
         if data.subject is not None and data.subject != course.subject:
             if data.subject.strip() == "":
                 raise HTTPException(400, "Subject cannot be empty.")
-            course.subject = data.subject.strip()
-            course.subject_ref = get_or_create_subject_by_name(db, course.subject)
+            subject_ref = get_or_create_subject_by_name(db, data.subject.strip())
+            course.subject = subject_ref.name
+            course.subject_ref = subject_ref
 
         if data.code is not None and data.code != course.code:
             code_str = str(data.code)
@@ -551,17 +552,16 @@ def search_subjects(
 ):
     """
     Typeahead search for subjects (prefix match, ignoring case and accents:
-    "calculo" finds "Cálculo"). Matching runs in Python; see app/text_search.py.
+    "calculo" finds "Cálculo"). Returns one canonical entry per subject name.
     """
     selected = resolve_term(db, term)
     try:
-        # One entry per catalog subject: two subjects may share a name
         rows = (
-            db.query(Course.subject, Subject.catalog_code, func.count(Course.id).label("count"))
-            .join(Subject, Course.subject_id == Subject.id)
+            db.query(Subject.name, Subject.catalog_code, func.count(Course.id).label("count"))
+            .join(Course, Course.subject_id == Subject.id)
             .filter(Course.term_id == selected.id, Course.is_active.is_(True))
-            .group_by(Course.subject, Course.subject_id, Subject.catalog_code)
-            .order_by(Course.subject, Subject.catalog_code)
+            .group_by(Subject.id, Subject.name, Subject.catalog_code)
+            .order_by(Subject.name)
             .all()
         )
         hits = [r for r in rows if matches(r[0], query, prefix=True)][:SEARCH_LIMIT]
@@ -573,14 +573,35 @@ def search_subjects(
 
 
 def _offered(db: Session, subject: str, catalog_code: Optional[str], term_id: int):
-    """Active groups of a subject name in a term, optionally of one catalog subject."""
-    query = db.query(Course).filter(
-        Course.subject == subject,
-        Course.term_id == term_id,
-        Course.is_active.is_(True),
-    )
+    """Active groups of a canonical subject in a term, optionally narrowed by catalog_code."""
+    key = subject_name_key(subject)
+    canonical = db.query(Subject).filter(Subject.normalized_name == key).first()
+    if canonical is not None:
+        query = db.query(Course).filter(
+            Course.subject_id == canonical.id,
+            Course.term_id == term_id,
+            Course.is_active.is_(True),
+        )
+    else:
+        query = db.query(Course).filter(
+            Course.subject == subject,
+            Course.term_id == term_id,
+            Course.is_active.is_(True),
+        )
     if catalog_code:
-        query = query.join(Subject, Course.subject_id == Subject.id).filter(Subject.catalog_code == catalog_code)
+        has_alias = (
+            db.query(SubjectCatalogCode.id)
+            .join(Subject, SubjectCatalogCode.subject_id == Subject.id)
+            .filter(SubjectCatalogCode.catalog_code == catalog_code)
+            .first()
+            is not None
+        )
+        if has_alias:
+            query = query.join(Subject, Course.subject_id == Subject.id).join(
+                SubjectCatalogCode, SubjectCatalogCode.subject_id == Subject.id
+            ).filter(SubjectCatalogCode.catalog_code == catalog_code)
+        else:
+            query = query.join(Subject, Course.subject_id == Subject.id).filter(Subject.catalog_code == catalog_code)
     return query
 
 

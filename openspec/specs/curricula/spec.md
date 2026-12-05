@@ -55,11 +55,15 @@ An item MAY list prerequisites and corequisites by the name of other items of th
 - **THEN** the text is stored as the item's requirement without linking it to an item
 
 ### Requirement: Imports Report Catalog Matches
-On import, each required-subject item SHALL be matched to a catalog subject: by its catalog code when given, otherwise by name compared ignoring case, accents and extra spaces when exactly one catalog subject has that name. Items without a match, or whose name matches several subjects, SHALL be reported and still stored. Elective and emphasis slots SHALL NOT be matched.
+On import, each required-subject item SHALL be matched to a canonical catalog subject: by any of its catalog code aliases when given, otherwise by normalized name compared ignoring case, accents and extra spaces. Items without a match SHALL be reported and still stored. Elective and emphasis slots SHALL NOT be matched.
 
 #### Scenario: Matched by name
-- **WHEN** an item "Cálculo diferencial" has no catalog code and one catalog subject is named "CALCULO DIFERENCIAL"
-- **THEN** the item is stored with that subject's catalog code and counted as matched
+- **WHEN** an item "Cálculo diferencial" has no catalog code and the catalog has a canonical subject with normalized name "calculo diferencial"
+- **THEN** the item is stored with that subject's primary catalog code and counted as matched
+
+#### Scenario: Matched by alias catalog code
+- **WHEN** an item carries an alias catalog code belonging to a merged canonical subject
+- **THEN** the item matches that subject and is counted as matched
 
 #### Scenario: Not in the catalog
 - **WHEN** no catalog subject matches an item
@@ -86,3 +90,14 @@ Importing and deleting plans SHALL require the creator role. Listing plans and r
 #### Scenario: Unknown plan
 - **WHEN** a plan that does not exist is requested or deleted
 - **THEN** the response is 404
+
+### Requirement: Plan Items Have a Stable Key
+Every item returned with a plan SHALL carry a key: its catalog code when it has one, otherwise its semester number, its name compared ignoring case, accents and extra spaces, and its occurrence among same-name items of that semester.
+
+#### Scenario: Two elective slots in one semester
+- **WHEN** semester 5 has two items named "Electiva"
+- **THEN** their keys differ
+
+#### Scenario: Matched subject
+- **WHEN** an item is matched to catalog code "MATE1203"
+- **THEN** its key is "MATE1203" in every plan version that contains it

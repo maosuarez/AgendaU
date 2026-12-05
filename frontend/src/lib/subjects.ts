@@ -7,6 +7,7 @@ export interface SubjectDetail {
   id: number
   name: string
   catalog_code: string | null
+  catalog_codes?: string[]
   career: string | null
   area: { code: string; name: string | null } | null
   credits: number | null

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import { getApiUrl, apiErrorMessage } from "@/lib/api-client"
-import type { MyWeek } from "@/lib/my-week"
+import { toFitCourses, type MyWeek } from "@/lib/my-week"
 import type { FitBlock } from "@/lib/fit"
 
 /**
@@ -66,6 +66,7 @@ interface ProgramInfo {
 export interface RecommendationResponse {
   term: string
   program: ProgramInfo | null
+  study_plan?: string | null
   open_mode: boolean
   notice: string | null
   total: number
@@ -78,6 +79,7 @@ export interface RecommendationResponse {
 export interface CombinationResponse {
   term: string
   program: ProgramInfo | null
+  study_plan?: string | null
   open_mode: boolean
   notice: string | null
   target_credits: number
@@ -154,7 +156,7 @@ function requestBody(profile: ElectiveProfile, week: MyWeek, term: string | null
     passed_codes: profile.passed.map((p) => p.catalog_code),
     interests: profile.interests.trim() || undefined,
     missing_credits: profile.missing_credits ?? undefined,
-    selected_codes: week.groups.map((g) => g.code),
+    courses: toFitCourses(week),
     freetime: week.freetime,
   }
 }

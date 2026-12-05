@@ -9,7 +9,7 @@ from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.schemas.fit import MAX_SELECTED_GROUPS, BlockOut
+from app.schemas.fit import MAX_COURSES, MAX_SELECTED_GROUPS, BlockOut, GeneratorCourseFilter
 from app.schemas.schedule import validate_freetime
 
 PASSED_MAX = 300
@@ -25,6 +25,7 @@ class ElectiveRequest(BaseModel):
     passed_codes: List[str] = Field(default_factory=list, max_length=PASSED_MAX)
     interests: Optional[str] = Field(default=None, max_length=INTERESTS_MAX)
     missing_credits: Optional[int] = Field(default=None, ge=0, le=300)
+    courses: List[GeneratorCourseFilter] = Field(default_factory=list, max_length=MAX_COURSES)
     selected_codes: List[int] = Field(default_factory=list, max_length=MAX_SELECTED_GROUPS)
     freetime: Optional[Dict[str, List[int]]] = Field(default_factory=dict)
     page: int = Field(default=1, ge=1)
@@ -86,6 +87,7 @@ class Excluded(BaseModel):
 class RecommendationResponse(BaseModel):
     term: str
     program: Optional[ProgramInfo] = None
+    study_plan: Optional[str] = None
     open_mode: bool
     notice: Optional[str] = None
     total: int
@@ -104,6 +106,7 @@ class Proposal(BaseModel):
 class CombinationResponse(BaseModel):
     term: str
     program: Optional[ProgramInfo] = None
+    study_plan: Optional[str] = None
     open_mode: bool
     notice: Optional[str] = None
     target_credits: int

@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useId } from "react"
 import { Input } from "@/components/ui/input"
 import { Loader, AlertCircle } from "lucide-react"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
+import { normalizeSubjectKey } from "@/lib/my-week"
 
 interface SubjectHit {
   subject: string
@@ -95,13 +96,13 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
+  const excludedKeys = new Set(excludedSubjects.map(normalizeSubjectKey))
+
   const handleSelectSubject = (hit: SubjectHit) => {
-    if (excludedSubjects.includes(hit.subject)) return
+    if (excludedKeys.has(normalizeSubjectKey(hit.subject))) return
     updateSearchTerm("")
     onSelectSubject(hit.subject, hit.catalog_code)
   }
-  // Names listed more than once (different catalog codes) show their code
-  const repeated = new Set(suggestions.map((h) => h.subject).filter((name, i, all) => all.indexOf(name) !== i))
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
@@ -164,7 +165,7 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
           className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-md z-50 max-h-48 overflow-y-auto"
         >
           {suggestions.map((hit, index) => {
-            const alreadyAdded = excludedSubjects.includes(hit.subject)
+            const alreadyAdded = excludedKeys.has(normalizeSubjectKey(hit.subject))
             return (
             <button
               key={index}
@@ -192,9 +193,6 @@ export function SubjectSearch({ onSelectSubject, disabled, excludedSubjects = []
             >
               <span className="min-w-0">
                 {hit.subject}
-                {repeated.has(hit.subject) && hit.catalog_code && (
-                  <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{hit.catalog_code}</span>
-                )}
               </span>
               {alreadyAdded && (
                 <span className="shrink-0 font-mono text-[0.6875rem] font-normal">already added</span>

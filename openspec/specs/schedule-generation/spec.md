@@ -128,9 +128,13 @@ Each `freetime` hour SHALL block that full hour on that weekday for the whole te
 - **WHEN** Monday hour 10 is blocked and a group meets Monday 10:30-12:00
 - **THEN** combinations with that group are excluded
 
-### Requirement: Ambiguous Subject Names Are Reported
-When a requested subject name matches several catalog codes in the term and no catalog code is given, the system SHALL answer `400 Bad Request` listing the matching codes.
+### Requirement: Merged Subject Names Combine All Catalog Groups
+When a requested subject matches a canonical subject with multiple catalog code aliases, schedule generation SHALL combine all active groups across those catalog codes into that subject's group pool, ignoring case and diacritic differences in the requested name.
 
-#### Scenario: Name shared by two codes
-- **WHEN** a name used by two catalog codes is requested without a code
-- **THEN** the response lists both and no schedule is generated
+#### Scenario: Name shared by two catalog codes
+- **WHEN** groups from two catalog codes share the normalized name "Base de datos" and the user generates schedules for "Base de datos"
+- **THEN** generation succeeds using the combined active groups from both catalog codes
+
+#### Scenario: Case-insensitive subject matching
+- **WHEN** a request specifies "BASE DE DATOS" and the canonical subject is stored as "Base de datos"
+- **THEN** generation resolves the canonical subject and builds schedules normally

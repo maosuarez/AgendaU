@@ -27,8 +27,8 @@ import {
 } from "@/components/ui/dialog"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { useActiveTerm } from "@/lib/terms"
-import { MY_WEEK_MAX_GROUPS, useMyWeek, weekIsSet } from "@/lib/my-week"
-import { clashText, fetchFit, VERDICT_LABEL, type FitResponse, type GroupFit, type SelectedGroupFit, type SubjectFit, type Verdict } from "@/lib/fit"
+import { MAX_WEEK_COURSES, useMyWeek, weekIsSet } from "@/lib/my-week"
+import { clashText, fetchFit, VERDICT_LABEL, type FitResponse, type GroupFit, type SubjectFit, type Verdict } from "@/lib/fit"
 
 interface Schedule {
   /** null for catalog meetings still "to be determined" */
@@ -73,14 +73,12 @@ const NO_INSTRUCTOR = "Instructor to be announced"
 interface FitState {
   subjects: Map<number, SubjectFit>
   groups: Map<number, GroupFit>
-  selection: SelectedGroupFit[]
 }
 
 function toFitState(data: FitResponse): FitState {
   return {
     subjects: new Map(data.subjects.map((s) => [s.subject_id, s])),
     groups: new Map(data.subjects.flatMap((s) => s.groups.map((g) => [g.code, g] as const))),
-    selection: data.selection,
   }
 }
 
@@ -264,19 +262,10 @@ export default function CoursesPage() {
   const pageSize = onlyFitting ? FIT_PAGE_SIZE : PAGE_SIZE
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const unit = onlyFitting ? (total === 1 ? "subject" : "subjects") : total === 1 ? "section" : "sections"
+  const activeWeekCourses = myWeek.week.courses.filter((c) => c.subject.trim().length > 0)
   const blockedHours = Object.values(myWeek.week.freetime).reduce((n, h) => n + h.length, 0)
-  const selectionByCode = new Map((fit?.selection ?? []).map((s) => [s.code, s]))
   const toggleWeek = (course: Course) => {
-    if (myWeek.has(course.code)) myWeek.remove(course.code)
-    else
-      myWeek.add({
-        code: course.code,
-        subject: course.subject,
-        subject_id: course.subject_id ?? null,
-        catalog_code: course.catalog_code ?? null,
-        component: course.component ?? null,
-        section: course.section ?? null,
-      })
+    myWeek.toggleSection(course.subject, course.code, course.catalog_code ?? null)
   }
 
   const handleBulkImport = async () => {
@@ -478,43 +467,34 @@ export default function CoursesPage() {
                 </div>
               )}
               <span className="ml-auto font-mono text-xs text-muted-foreground">
-                My week: {myWeek.week.groups.length} {myWeek.week.groups.length === 1 ? "group" : "groups"} · {blockedHours} h kept free
+                My week: {activeWeekCourses.length} {activeWeekCourses.length === 1 ? "course" : "courses"} · {blockedHours} h kept free
               </span>
             </div>
-            {myWeek.week.groups.length > 0 && (
+            {activeWeekCourses.length > 0 && (
               <ul className="flex flex-wrap items-center gap-1.5" aria-label="My week">
-                {myWeek.week.groups.map((g) => {
-                  const state = selectionByCode.get(g.code)
-                  const withdrawn = state?.found === false
-                  const clashing = state?.verdict === "conflicts"
-                  const note = withdrawn ? "No longer offered this term" : clashing ? state.clashes.map(clashText).join("\n") : undefined
-                  return (
-                    <li
-                      key={g.code}
-                      title={note}
-                      className={cn(
-                        "flex items-center gap-1 rounded-full border py-0.5 pl-2 pr-0.5 text-xs",
-                        withdrawn ? "border-border text-muted-foreground line-through" : clashing ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-primary/30 bg-primary/10 text-foreground",
-                      )}
+                {activeWeekCourses.map((c) => (
+                  <li
+                    key={c.id}
+                    className="flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs text-foreground"
+                  >
+                    <span className="max-w-44 truncate font-medium">{c.subject}</span>
+                    {c.codes.length > 0 && (
+                      <span className="font-mono text-[0.625rem] text-muted-foreground">
+                        {c.codes.length === 1 ? c.codes[0] : `${c.codes.length} sec`}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => myWeek.removeSubject(c.subject)}
+                      aria-label={`Remove ${c.subject} from my week`}
+                      className="rounded-full p-0.5 hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <span className="font-mono font-semibold">{g.code}</span>
-                      <span className="max-w-40 truncate">{g.subject}</span>
-                      {g.component && <span className="font-mono text-[0.625rem] opacity-80">{g.component}</span>}
-                      {withdrawn && <span className="sr-only">(no longer offered)</span>}
-                      {clashing && <span className="sr-only">(clashes with another group or your free time)</span>}
-                      <button
-                        type="button"
-                        onClick={() => myWeek.remove(g.code)}
-                        aria-label={`Remove ${g.subject} ${g.code} from my week`}
-                        className="rounded-full p-0.5 hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <X size={12} aria-hidden="true" />
-                      </button>
-                    </li>
-                  )
-                })}
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
                 <li>
-                  <Button variant="ghost" size="sm" onClick={myWeek.clearGroups} className="h-6 px-2 text-xs text-muted-foreground">
+                  <Button variant="ghost" size="sm" onClick={myWeek.clearCourses} className="h-6 px-2 text-xs text-muted-foreground">
                     Clear
                   </Button>
                 </li>
@@ -585,8 +565,9 @@ export default function CoursesPage() {
                         {group.courses.map((course) => {
                           const selected = selectedCourse?.id === course.id && !showForm
                           const groupFit = fit?.groups.get(course.code)
-                          const inWeek = myWeek.has(course.code)
-                          const weekFull = !inWeek && myWeek.week.groups.length >= MY_WEEK_MAX_GROUPS
+                          const inWeek = myWeek.hasCode(course.subject, course.code)
+                          const subjectInWeek = myWeek.hasSubject(course.subject)
+                          const weekFull = !subjectInWeek && activeWeekCourses.length >= MAX_WEEK_COURSES
                           return (
                             <li
                               key={course.id}
@@ -634,7 +615,7 @@ export default function CoursesPage() {
                                   disabled={!myWeek.ready || weekFull}
                                   aria-pressed={inWeek}
                                   aria-label={`${inWeek ? "Remove" : "Add"} ${course.subject} ${course.code} ${inWeek ? "from" : "to"} my week`}
-                                  title={weekFull ? `My week holds at most ${MY_WEEK_MAX_GROUPS} groups` : inWeek ? "In my week (click to remove)" : "Add to my week"}
+                                  title={weekFull ? `My week holds at most ${MAX_WEEK_COURSES} courses` : inWeek ? "In my week (click to remove)" : "Add section to my week"}
                                   className={inWeek ? "text-primary" : "text-muted-foreground hover:text-primary"}
                                 >
                                   {inWeek ? <CalendarCheck size={15} aria-hidden="true" /> : <CalendarPlus size={15} aria-hidden="true" />}

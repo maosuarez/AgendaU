@@ -1,8 +1,9 @@
 """Subject (asignatura): the catalog entity that groups course groups."""
 from sqlalchemy import JSON, Column, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 
 from app.database import Base
+from app.text_search import subject_name_key
 
 # Provenance of curated values (openspec add-course-metadata, decision 3).
 SOURCE_CATALOG = "catalog"      # from a published snapshot
@@ -14,11 +15,11 @@ class Subject(Base):
     __tablename__ = "subjects"
 
     id = Column(Integer, primary_key=True, index=True)
-    # Subject area + catalog number, e.g. "MATFISEI21302". Unique when
-    # present; subjects created from manual data have none until reconciled.
+    # Primary catalog code when known; additional merged codes live in subject_catalog_codes.
     catalog_code = Column(String(40), nullable=True, unique=True)
-    # Names are not unique: several catalog codes share a name.
+    # Canonical display name; unique per normalized_name (case/accent/space-insensitive).
     name = Column(String(255), nullable=False)
+    normalized_name = Column(String(255), nullable=False, unique=True, index=True)
     career = Column(String(20), nullable=True)
 
     # Descriptive data; NULL = unknown (openspec add-course-metadata).
@@ -38,6 +39,38 @@ class Subject(Base):
         cascade="all, delete-orphan",
         order_by="SubjectKeyword.id",
     )
+    catalog_code_aliases = relationship(
+        "SubjectCatalogCode",
+        back_populates="subject",
+        cascade="all, delete-orphan",
+        order_by="SubjectCatalogCode.id",
+    )
+
+    @validates("name")
+    def _set_normalized_name(self, key, value: str) -> str:
+        self.normalized_name = subject_name_key(value or "")
+        return value
+
+    @property
+    def all_catalog_codes(self) -> list[str]:
+        codes = [row.catalog_code for row in (self.catalog_code_aliases or [])]
+        if self.catalog_code and self.catalog_code not in codes:
+            codes.insert(0, self.catalog_code)
+        return codes
+
+
+class SubjectCatalogCode(Base):
+    """A catalog code mapped to a canonical Subject (supports multiple codes per name)."""
+    __tablename__ = "subject_catalog_codes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    subject_id = Column(
+        Integer, ForeignKey("subjects.id", name="fk_subject_catalog_codes_subject_id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    catalog_code = Column(String(40), nullable=False, unique=True, index=True)
+
+    subject = relationship("Subject", back_populates="catalog_code_aliases")
 
 
 class SubjectKeyword(Base):

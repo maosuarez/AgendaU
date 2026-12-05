@@ -20,6 +20,8 @@ from app.models.course import Course
 from app.models.course_schedule import CourseSchedule
 from app.models.profile import Profile
 from app.models.schedule_instructor import ScheduleInstructor
+from app.models.subject import Subject, SubjectCatalogCode
+from app.text_search import subject_name_key
 from app.scheduling import WEEKDAYS, Group, Meeting, Option, blocked_meetings, build_options, combine, parse_weekday, to_minutes
 from app.schemas.schedule import (
     CourseInfo,
@@ -99,6 +101,17 @@ class ScheduleGenerator:
         self.term_id = term_id
 
     def _subject_courses(self, subject: str, preference: SubjectPreference) -> List[Course]:
+        key = subject_name_key(subject)
+        canonical = self.db.query(Subject).filter(Subject.normalized_name == key).first()
+        if canonical is None and preference.catalog_code:
+            alias = (
+                self.db.query(SubjectCatalogCode)
+                .filter(SubjectCatalogCode.catalog_code == preference.catalog_code)
+                .first()
+            )
+            canonical = alias.subject if alias is not None else (
+                self.db.query(Subject).filter(Subject.catalog_code == preference.catalog_code).first()
+            )
         query = (
             self.db.query(Course)
             .options(
@@ -108,20 +121,15 @@ class ScheduleGenerator:
                 .selectinload(CourseSchedule.instructors)
                 .joinedload(ScheduleInstructor.teacher),
             )
-            .filter(Course.subject == subject, Course.is_active.is_(True))
+            .filter(Course.is_active.is_(True))
         )
+        if canonical is not None:
+            query = query.filter(Course.subject_id == canonical.id)
+        else:
+            query = query.filter(Course.subject == subject)
         if self.term_id is not None:
             query = query.filter(Course.term_id == self.term_id)
-        courses = query.order_by(Course.code).all()
-
-        if preference.catalog_code:
-            return [c for c in courses if c.subject_ref and c.subject_ref.catalog_code == preference.catalog_code]
-        if len({c.subject_id for c in courses}) > 1:
-            codes = sorted({c.subject_ref.catalog_code or f"#{c.subject_id}" for c in courses if c.subject_ref})
-            raise AmbiguousSubjectError(
-                f"'{subject}' matches several catalog codes ({', '.join(codes)}); choose one with catalog_code."
-            )
-        return courses
+        return query.order_by(Course.code).all()
 
     def subject_groups(self, subject: str, preference: SubjectPreference) -> List[Group]:
         """Groups of a subject after the per-component union filter."""

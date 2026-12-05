@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
 from app.models.curriculum import KIND_SUBJECT, Curriculum, CurriculumItem, CurriculumSemester
-from app.models.subject import Subject
+from app.models.subject import Subject, SubjectCatalogCode
 from app.schemas.curriculum import (
     CurriculumImportReport,
     CurriculumIn,
@@ -108,14 +108,24 @@ def _check_structure(body: CurriculumIn) -> Tuple[List[int], Dict[Position, Tupl
 def import_curriculum(db: Session, body: CurriculumIn) -> ImportResult:
     limits, refs = _check_structure(body)
 
-    # Catalog lookup: subjects with a code, by code and by folded name.
-    by_code = set()
+    # Catalog lookup: subjects with a code (including aliases), and by normalized name.
+    by_code: Dict[str, str] = {}
     by_name: Dict[str, List[str]] = {}
-    for code, name in db.query(Subject.catalog_code, Subject.name).filter(Subject.catalog_code.isnot(None)):
-        by_code.add(code)
-        codes = by_name.setdefault(name_key(name), [])
-        if code not in codes:
-            codes.append(code)
+    subjects_by_id = {s.id: s for s in db.query(Subject).all()}
+    for s in subjects_by_id.values():
+        if s.catalog_code:
+            by_code[s.catalog_code] = s.catalog_code
+            codes = by_name.setdefault(name_key(s.name), [])
+            if s.catalog_code not in codes:
+                codes.append(s.catalog_code)
+    for alias in db.query(SubjectCatalogCode).all():
+        s = subjects_by_id.get(alias.subject_id)
+        if s is not None:
+            by_code[alias.catalog_code] = s.catalog_code or alias.catalog_code
+            codes = by_name.setdefault(name_key(s.name), [])
+            canonical_code = s.catalog_code or alias.catalog_code
+            if canonical_code not in codes:
+                codes.append(canonical_code)
 
     program_code, version = body.program_code.strip(), body.version.strip()
     existing = (
@@ -145,7 +155,7 @@ def import_curriculum(db: Session, body: CurriculumIn) -> ImportResult:
             if item.kind == KIND_SUBJECT:
                 if item.catalog_code:
                     if item.catalog_code in by_code:
-                        code = item.catalog_code
+                        code = by_code[item.catalog_code]
                     else:
                         result.unmatched.append(UnmatchedItem(semester=s.number, name=item.name, catalog_code=item.catalog_code))
                 else:

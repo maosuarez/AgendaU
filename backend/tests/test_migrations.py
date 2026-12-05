@@ -22,7 +22,7 @@ import app.models  # noqa: F401
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRE_TERM_REVISION = "3c1e9a7d2b4f"
-HEAD = "b7d2e9f41c06"
+HEAD = "c8f1a3b94d12"
 
 
 @pytest.fixture
@@ -174,7 +174,7 @@ def test_block_dates_downgrade_refuses_with_unscheduled_blocks(sqlite_url):
             "INSERT INTO courses (id, subject, code, teacher_id, term_id, subject_id, is_active) "
             "VALUES (1, 'S', 1234, 1, (SELECT id FROM terms), 1, 1)"
         ))
-        conn.execute(text("INSERT INTO subjects (id, name) VALUES (1, 'S')"))
+        conn.execute(text("INSERT INTO subjects (id, name, normalized_name) VALUES (1, 'S', 's')"))
         conn.execute(text("INSERT INTO course_schedules (course_id, day) VALUES (1, NULL)"))
     engine.dispose()
     with pytest.raises(RuntimeError, match="no day or time"):
@@ -226,3 +226,46 @@ def test_curricula_round_trip(sqlite_url):
         tables = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
     engine.dispose()
     assert not {"curricula", "curriculum_semesters", "curriculum_items"} & tables
+
+
+def test_deduplicate_subjects_migration(sqlite_url):
+    """Duplicate subjects (different codes or casing) merge into one canonical subject with code aliases."""
+    cfg = _config()
+    command.upgrade(cfg, "b7d2e9f41c06")
+    engine = create_engine(sqlite_url)
+    with engine.begin() as conn:
+        term_id = conn.execute(text("SELECT id FROM terms LIMIT 1")).scalar()
+        conn.execute(text(
+            "INSERT INTO subjects (id, catalog_code, name, credits) VALUES "
+            "(10, 'SIS100', 'BASE DE DATOS', NULL), "
+            "(11, 'ADM200', 'Base de datos', 3), "
+            "(12, 'MAT100', 'CALCULO I', 3)"
+        ))
+        conn.execute(text(
+            "INSERT INTO subject_keywords (subject_id, keyword, source) VALUES "
+            "(10, 'sql', 'manual'), (11, 'SQL', 'suggested'), (11, 'modelado', 'manual')"
+        ))
+        conn.execute(text(
+            "INSERT INTO courses (id, subject, code, term_id, subject_id, is_active) VALUES "
+            f"(1, 'BASE DE DATOS', 1001, {term_id}, 10, 1), "
+            f"(2, 'Base de datos', 1002, {term_id}, 11, 1), "
+            f"(3, 'CALCULO I', 1003, {term_id}, 12, 1)"
+        ))
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        subs = conn.execute(text("SELECT id, name, normalized_name, catalog_code, credits FROM subjects ORDER BY id")).fetchall()
+        assert subs == [
+            (11, "Base de datos", "base de datos", "ADM200", 3),
+            (12, "Calculo I", "calculo i", "MAT100", 3),
+        ]
+        aliases = conn.execute(text("SELECT subject_id, catalog_code FROM subject_catalog_codes ORDER BY catalog_code")).fetchall()
+        assert aliases == [(11, "ADM200"), (12, "MAT100"), (11, "SIS100")]
+        courses = conn.execute(text("SELECT id, subject, subject_id FROM courses ORDER BY id")).fetchall()
+        assert courses == [
+            (1, "Base de datos", 11),
+            (2, "Base de datos", 11),
+            (3, "Calculo I", 12),
+        ]
+        kws = conn.execute(text("SELECT subject_id, keyword FROM subject_keywords ORDER BY id")).fetchall()
+        assert len(kws) == 2 and all(sid == 11 for sid, _ in kws)
+    engine.dispose()

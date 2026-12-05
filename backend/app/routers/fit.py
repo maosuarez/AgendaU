@@ -9,7 +9,7 @@ import logging
 import threading
 import time as clock
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import case, func
@@ -22,12 +22,15 @@ from app.database import get_db
 from app.models.course import Course
 from app.models.course_schedule import CourseSchedule
 from app.models.profile import Profile
+from app.models.schedule_instructor import ScheduleInstructor
 from app.models.subject import Subject
 from app.models.teacher import Teacher
-from app.scheduling import WEEKDAYS, Group, Meeting, blocked_meetings, parse_weekday, to_minutes
+from app.scheduling import WEEKDAYS, Group, Meeting, Option, blocked_meetings, build_options, parse_weekday, to_minutes
 from app.scheduling.fit import CONFLICTS, FITS, PENDING, Clash, FitContext, GroupVerdict
-from app.schemas.fit import BlockOut, ClashOut, FitRequest, FitResponse, GroupFit, SelectedGroupOut, SubjectFit
-from app.text_search import fold
+from app.schemas.fit import (
+    BlockOut, ClashOut, FitRequest, FitResponse, GeneratorCourseFilter, GroupFit, SelectedGroupOut, SubjectFit,
+)
+from app.text_search import fold, subject_name_key
 
 logger = logging.getLogger("app")
 
@@ -45,6 +48,7 @@ class GroupInfo:
     section: Optional[str]
     teacher_name: Optional[str]
     blocks: Tuple[BlockOut, ...] = ()
+    instructors: Tuple[str, ...] = ()
 
 
 @dataclass
@@ -55,6 +59,7 @@ class TermCatalog:
     by_subject: Dict[int, List[Group]]       # sorted by code
     subject_order: List[int]                 # by subject name, then id
     search_text: Dict[int, str]              # subject_id -> folded name, codes, teachers
+    by_normalized_name: Dict[str, int]       # subject_name_key(name) -> subject_id
 
 
 _cache: Dict[int, Tuple[tuple, float, TermCatalog]] = {}
@@ -82,7 +87,8 @@ def _fingerprint(db: Session, term_id: int) -> tuple:
 def _load(db: Session, term_id: int) -> TermCatalog:
     rows = (
         db.query(
-            Course.id, Course.code, Course.subject_id, Course.subject, Subject.catalog_code,
+            Course.id, Course.code, Course.subject_id,
+            func.coalesce(Subject.name, Course.subject), Subject.catalog_code,
             Course.component, Course.section, Teacher.full_name,
         )
         .outerjoin(Subject, Course.subject_id == Subject.id)
@@ -91,6 +97,20 @@ def _load(db: Session, term_id: int) -> TermCatalog:
         .order_by(Course.code)
         .all()
     )
+    block_instructors: Dict[int, List[str]] = {}
+    for cid, tname in (
+        db.query(CourseSchedule.course_id, Teacher.full_name)
+        .join(Course, CourseSchedule.course_id == Course.id)
+        .join(ScheduleInstructor, ScheduleInstructor.schedule_id == CourseSchedule.id)
+        .join(Teacher, ScheduleInstructor.teacher_id == Teacher.id)
+        .filter(Course.term_id == term_id, Course.is_active.is_(True))
+        .order_by(ScheduleInstructor.position)
+        .all()
+    ):
+        lst = block_instructors.setdefault(cid, [])
+        if tname and tname not in lst:
+            lst.append(tname)
+
     meetings: Dict[int, List[Meeting]] = {}
     shown: Dict[int, List[BlockOut]] = {}
     blocks = (
@@ -117,19 +137,28 @@ def _load(db: Session, term_id: int) -> TermCatalog:
 
     groups, by_code, by_subject = [], {}, {}
     names: Dict[int, str] = {}
+    by_normalized_name: Dict[str, int] = {}
     texts: Dict[int, List[str]] = {}
     for r in rows:
-        info = GroupInfo(r.id, r.code, r.subject_id, r.subject, r.catalog_code, r.component, r.section,
-                         r.full_name, tuple(shown.get(r.id, ())))
+        insts: List[str] = []
+        if r[7]:
+            insts.append(r[7])
+        for n in block_instructors.get(r.id, ()):
+            if n not in insts:
+                insts.append(n)
+        subj_name = r[3]
+        info = GroupInfo(r.id, r.code, r.subject_id, subj_name, r.catalog_code, r.component, r.section,
+                         r[7], tuple(shown.get(r.id, ())), tuple(insts))
         g = Group(code=r.code, subject=r.subject_id, component=r.component or "",
                   meetings=tuple(meetings.get(r.id, ())), payload=info)
         groups.append(g)
         by_code[r.code] = g
         by_subject.setdefault(r.subject_id, []).append(g)
-        names.setdefault(r.subject_id, r.subject)
-        texts.setdefault(r.subject_id, [fold(r.subject)]).extend([str(r.code), fold(r.full_name or "")])
+        names.setdefault(r.subject_id, subj_name)
+        by_normalized_name.setdefault(subject_name_key(subj_name), r.subject_id)
+        texts.setdefault(r.subject_id, [fold(subj_name)]).extend([str(r.code), fold(r[7] or "")])
     order = sorted(by_subject, key=lambda sid: (names[sid].casefold(), sid))
-    return TermCatalog(groups, by_code, by_subject, order, {sid: " ".join(t) for sid, t in texts.items()})
+    return TermCatalog(groups, by_code, by_subject, order, {sid: " ".join(t) for sid, t in texts.items()}, by_normalized_name)
 
 
 def term_catalog(db: Session, term_id: int) -> TermCatalog:
@@ -180,6 +209,54 @@ def _group_out(v: GroupVerdict, selected_codes) -> GroupFit:
     )
 
 
+def build_fit_context(
+    catalog: TermCatalog,
+    courses: Sequence[GeneratorCourseFilter],
+    selected_codes: Sequence[int],
+    freetime: Optional[Dict[str, List[int]]],
+) -> Tuple[FitContext, Set[int]]:
+    """Build a ``FitContext`` from Generator course filters, fixed codes, and blocked time."""
+    subject_options: Dict[int, List[Option]] = {}
+    selected_subjects: Set[int] = set()
+    for cf in courses:
+        sid = catalog.by_normalized_name.get(subject_name_key(cf.subject))
+        if sid is None or sid not in catalog.by_subject:
+            continue
+        selected_subjects.add(sid)
+        all_groups = catalog.by_subject[sid]
+        professors = set(cf.profesores or ())
+        codes = set(cf.codes or ())
+        if not professors and not codes:
+            usable = all_groups
+        else:
+            by_component: Dict[str, List[Group]] = {}
+            for g in all_groups:
+                by_component.setdefault(g.component or "", []).append(g)
+            usable = []
+            any_match = False
+            for comp_groups in by_component.values():
+                matched = [
+                    g for g in comp_groups
+                    if g.code in codes or bool(professors.intersection(g.payload.instructors))
+                ]
+                any_match = any_match or bool(matched)
+                usable.extend(matched or comp_groups)
+            if not any_match:
+                usable = []
+        subject_options[sid] = build_options(str(sid), usable) if usable else []
+
+    dedup_codes = list(dict.fromkeys(selected_codes))
+    selected = [catalog.by_code[c] for c in dedup_codes if c in catalog.by_code]
+    for g in selected:
+        selected_subjects.add(g.subject)
+    ctx = FitContext(
+        selected,
+        blocked_meetings(freetime or {}),
+        subject_options=subject_options,
+    )
+    return ctx, selected_subjects
+
+
 router = APIRouter(prefix="/catalog", tags=["Catalog fit"])
 
 
@@ -203,9 +280,7 @@ def catalog_fit(
         term = resolve_term(db, body.term)
         catalog = term_catalog(db, term.id)
         selected_codes = list(dict.fromkeys(body.selected_codes))
-        selected = [catalog.by_code[c] for c in selected_codes if c in catalog.by_code]
-        ctx = FitContext(selected, blocked_meetings(body.freetime or {}))
-        selected_subjects = {g.subject for g in selected}
+        ctx, selected_subjects = build_fit_context(catalog, body.courses, selected_codes, body.freetime)
 
         selection_out = []
         for code in selected_codes:

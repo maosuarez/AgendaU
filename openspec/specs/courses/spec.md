@@ -91,11 +91,19 @@ The system SHALL allow a creator to `DELETE /courses/{course_id}`, which removes
 - **THEN** the response is `404 Not Found` ("Course not found")
 
 ### Requirement: Typeahead and Lookup Search Endpoints
-The system SHALL expose public search endpoints under `/courses/search/`: `subjects`, `codes`, `teachers`, `teacher-names` and `locations`. Text queries SHALL ignore letter case and diacritics, results SHALL keep their stored spelling, and typeahead results SHALL be limited to 20. All but `teacher-names` SHALL consider only active groups of the requested term, defaulting to the active term.
+The system SHALL expose public `/courses/search/` endpoints: `subjects`, `codes`, `teachers`, `teacher-names`, and `locations`. Queries ignore case and diacritics, preserve stored spelling, and cap typeahead at 20 results. Active-term filtering applies to all except `teacher-names`. `subjects` returns one canonical entry per normalized name with combined group counts, while `codes` and `teachers` return all groups/teachers of that subject or narrow to an optional `catalog_code`.
 
 #### Scenario: Subject prefix search
 - **WHEN** `GET /courses/search/subjects?query=Cal` is called
-- **THEN** subjects of the term starting with "Cal" are returned, each with its group count, up to 20
+- **THEN** subjects of the term starting with "Cal" are returned, each with its group count and primary catalog code, up to 20
+
+#### Scenario: Two subjects share a name
+- **WHEN** two catalog codes are both named "Base de datos" and `GET /courses/search/subjects?query=base` is called
+- **THEN** a single canonical entry named "Base de datos" is returned with the combined group count across both catalog codes
+
+#### Scenario: Codes narrowed by catalog code
+- **WHEN** `GET /courses/search/codes?subject=Base de datos&catalog_code=X1` is called
+- **THEN** only the groups of the subject linked to catalog code X1 are returned
 
 #### Scenario: Query without accents finds an accented subject
 - **WHEN** the catalog has the subject "Física" and `GET /courses/search/subjects?query=fisica` is called
@@ -110,11 +118,15 @@ The system SHALL expose public search endpoints under `/courses/search/`: `subje
 - **THEN** distinct non-empty locations containing "418" are returned
 
 #### Scenario: Codes and teachers of a subject
-- **WHEN** `codes` or `teachers` is called with an exact subject name offered in the term
-- **THEN** all its codes, or its distinct teachers, are returned
+- **WHEN** `codes` or `teachers` is called with a subject name offered in the term (ignoring case and accents)
+- **THEN** all its codes, or its distinct teachers, across all catalog code aliases of that subject are returned
+
+#### Scenario: Offered subject without professors
+- **WHEN** `teachers` is called for a subject offered in the term whose groups have no professor
+- **THEN** the response is an empty list
 
 #### Scenario: Codes for unknown subject
-- **WHEN** `GET /courses/search/codes?subject=Unknown` is called and no course has that exact subject
+- **WHEN** `GET /courses/search/codes?subject=Unknown` is called and no course has that subject
 - **THEN** the response is `404 Not Found`
 
 #### Scenario: Subject only offered in another term

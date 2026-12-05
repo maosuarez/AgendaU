@@ -26,7 +26,9 @@ router = APIRouter(prefix="/electives", tags=["Electives"])
 def _notice(ctx: el.Context) -> str:
     if not ctx.open_mode:
         return el.LIST_NOTICE
-    return el.OPEN_NOTICE if ctx.program is not None else el.NO_PROGRAM_NOTICE
+    if ctx.program is not None:
+        return el.OPEN_NOTICE
+    return el.STUDY_PLAN_NOTICE if ctx.study_plan is not None else el.NO_PROGRAM_NOTICE
 
 
 @router.post("/recommend", response_model=RecommendationResponse)
@@ -34,10 +36,11 @@ def recommend(body: ElectiveRequest, db: Session = Depends(get_db), current_user
     """Electives that fit the selection and blocked time, ranked with reasons."""
     try:
         term = resolve_term(db, body.term)
-        ctx = el.build_context(db, term.id, term.code, body)
+        ctx = el.build_context(db, term.id, term.code, body, user_id=current_user.id)
         page = el.ranked_page(ctx.candidates, body.page, body.page_size)
         return RecommendationResponse(
-            term=term.code, program=el.program_info(ctx.program), open_mode=ctx.open_mode, notice=_notice(ctx),
+            term=term.code, program=el.program_info(ctx.program), study_plan=ctx.study_plan,
+            open_mode=ctx.open_mode, notice=_notice(ctx),
             total=len(ctx.candidates), page=body.page, page_size=body.page_size, excluded=Excluded(**ctx.excluded),
             items=[el.recommendation(c, c.options[0], ctx.selected_days, ctx.missing_credits) for c in page],
         )
@@ -53,7 +56,7 @@ def combinations(body: CombinationRequest, db: Session = Depends(get_db), curren
     """Conflict-free sets of fitting electives reaching ``target_credits`` (at most 2 over)."""
     try:
         term = resolve_term(db, body.term)
-        ctx = el.build_context(db, term.id, term.code, body)
+        ctx = el.build_context(db, term.id, term.code, body, user_id=current_user.id)
         sets, truncated = el.combinations(ctx, body.target_credits)
         proposals = []
         for chosen in sets:
@@ -68,7 +71,8 @@ def combinations(body: CombinationRequest, db: Session = Depends(get_db), curren
                 subjects=subjects,
             ))
         return CombinationResponse(
-            term=term.code, program=el.program_info(ctx.program), open_mode=ctx.open_mode, notice=_notice(ctx),
+            term=term.code, program=el.program_info(ctx.program), study_plan=ctx.study_plan,
+            open_mode=ctx.open_mode, notice=_notice(ctx),
             target_credits=body.target_credits, truncated=truncated, proposals=proposals,
         )
     except HTTPException:

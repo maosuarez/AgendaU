@@ -7,11 +7,19 @@ from pydantic import BaseModel, Field, field_validator
 from app.schemas.schedule import validate_freetime
 
 MAX_SELECTED_GROUPS = 20
+MAX_COURSES = 12
 MAX_SUBJECT_IDS = 50
 FIT_PAGE_SIZE_MAX = 100
 FIT_QUERY_MAX = 100
 
 Verdict = Literal["fits", "conflicts", "pending"]
+
+
+class GeneratorCourseFilter(BaseModel):
+    """One course from the student's Generator selection (subject + optional filters)."""
+    subject: str = Field(min_length=1, max_length=255)
+    profesores: List[str] = Field(default_factory=list, max_length=50)
+    codes: List[int] = Field(default_factory=list, max_length=50)
 
 
 class TopicFilter(BaseModel):
@@ -32,6 +40,7 @@ class FitRequest(BaseModel):
     full; pending subjects are kept only with ``include_pending``.
     """
     term: Optional[str] = Field(default=None, min_length=1, max_length=20)
+    courses: List[GeneratorCourseFilter] = Field(default_factory=list, max_length=MAX_COURSES)
     selected_codes: List[int] = Field(default_factory=list, max_length=MAX_SELECTED_GROUPS)
     freetime: Optional[Dict[str, List[int]]] = Field(default_factory=dict)
     subject_ids: Optional[List[int]] = Field(default=None, max_length=MAX_SUBJECT_IDS)

@@ -1,5 +1,5 @@
 import { getApiUrl, apiErrorMessage } from "@/lib/api-client"
-import type { MyWeek } from "@/lib/my-week"
+import { toFitCourses, type MyWeek } from "@/lib/my-week"
 
 /** Response types of POST /catalog/fit (openspec change add-fit-filter). */
 export type Verdict = "fits" | "conflicts" | "pending"
@@ -94,7 +94,7 @@ export async function fetchFit(week: MyWeek, query: FitQuery, signal?: AbortSign
     body: JSON.stringify({
       ...query,
       term: query.term ?? undefined,
-      selected_codes: week.groups.map((g) => g.code),
+      courses: toFitCourses(week),
       freetime: week.freetime,
     }),
   })

@@ -76,7 +76,11 @@ export default function SubjectPage() {
       {subject && (
         <>
           <PageHeader
-            eyebrow={subject.catalog_code ?? "Subject"}
+            eyebrow={
+              subject.catalog_codes && subject.catalog_codes.length > 0
+                ? subject.catalog_codes.join(" · ")
+                : subject.catalog_code ?? "Subject"
+            }
             title={subject.name}
             description={subject.area ? subject.area.name ?? subject.area.code : undefined}
             actions={

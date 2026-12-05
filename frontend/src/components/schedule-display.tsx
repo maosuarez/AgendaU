@@ -544,7 +544,6 @@ export function ScheduleDisplay({
               const dates = itemDates(item)
               const rowStart = rowOf(item.start)
               const rowEnd = Math.max(rowStart + 1, Math.ceil((item.end - firstHour * 60) / (60 / ROWS_PER_HOUR)) + 2)
-              const tall = rowEnd - rowStart > ROWS_PER_HOUR
               const selected = selectedSubject === subject
               const dimmed = selectedSubject !== null && !selected
               const dayName = DAY_DISPLAY_MAP[layout.days[item.col]] ?? layout.days[item.col]
@@ -582,25 +581,13 @@ export function ScheduleDisplay({
                     marginLeft: `calc(100% * ${item.lane} / ${item.lanes} + 2px)`,
                   }}
                 >
-                  {/* What a block shows depends on its own width (container queries), not the viewport:
-                      narrow → abbreviation + "13–15"; wider → full name + "13:00–15:00"; wide → + room */}
+                  {/* Week blocks show only the subject name; full details live in the side panel and dialog. */}
                   <span aria-hidden="true" className="font-mono text-[0.6875rem] font-bold leading-tight text-foreground @min-[4.5rem]:hidden">
                     {abbreviate(subject)}
                   </span>
-                  <span aria-hidden="true" className="hidden max-w-full text-xs font-semibold leading-tight text-foreground [overflow-wrap:anywhere] @min-[4.5rem]:line-clamp-3 sm:text-[0.8125rem]">
+                  <span aria-hidden="true" className="hidden max-w-full text-xs font-semibold leading-tight text-foreground [overflow-wrap:anywhere] @min-[4.5rem]:line-clamp-4 sm:text-[0.8125rem]">
                     {subject}
-                    {item.component && <span className="ml-1 font-mono text-[0.625rem] font-medium text-muted-foreground">{item.component}</span>}
                   </span>
-                  <span aria-hidden="true" className="mt-0.5 font-mono text-[0.625rem] leading-tight text-muted-foreground @min-[4.5rem]:text-[0.6875rem]">
-                    <span className="@min-[6rem]:hidden">{Math.floor(item.start / 60)}–{Math.ceil(item.end / 60)}</span>
-                    <span className="hidden @min-[6rem]:inline">{itemTimes(item)}</span>
-                  </span>
-                  {dates && tall && (
-                    <span aria-hidden="true" className="hidden max-w-full truncate font-mono text-[0.625rem] text-muted-foreground @min-[6rem]:block">{dates}</span>
-                  )}
-                  {location && tall && (
-                    <span aria-hidden="true" className="mt-auto hidden max-w-full truncate text-[0.6875rem] text-muted-foreground @min-[7rem]:block">{location}</span>
-                  )}
                 </button>
               )
             })}

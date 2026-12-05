@@ -63,12 +63,18 @@ def test_unique_name_match_links_ignoring_accents():
     assert [link["subject_id"] for link in body["prerequisites"]["links"]] == [target]
 
 
-def test_ambiguous_name_shows_text_only():
-    add(name="Seminario Repetido XJ", catalog_code="XJ1")
-    add(name="Seminario Repetido XJ", catalog_code="XJ2")
-    sid = add(name="Tesis XJ", prerequisites="Seminario repetido XJ")
+def test_merged_subject_with_multiple_codes_links_cleanly():
+    from app.models.subject import SubjectCatalogCode
+    with TestingSessionLocal() as db:
+        s = Subject(name="Seminario Unico XJ", catalog_code="XJ1")
+        s.catalog_code_aliases.append(SubjectCatalogCode(catalog_code="XJ1"))
+        s.catalog_code_aliases.append(SubjectCatalogCode(catalog_code="XJ2"))
+        db.add(s)
+        db.commit()
+        target_id = s.id
+    sid = add(name="Tesis XJ", prerequisites="Seminario unico XJ")
     body = client.get(f"/subjects/{sid}").json()
-    assert body["prerequisites"] == {"text": "Seminario repetido XJ", "links": []}
+    assert [link["subject_id"] for link in body["prerequisites"]["links"]] == [target_id]
 
 
 def test_missing_subject_is_404():

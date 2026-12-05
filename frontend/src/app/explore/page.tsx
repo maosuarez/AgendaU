@@ -1,9 +1,24 @@
 "use client"
 
-import { Suspense, useEffect, useRef, useState, type ChangeEvent } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
-import { ChevronLeft, ChevronRight, Search, Upload, X } from "lucide-react"
+import { useRouter, useSearchParams } from "next/navigation"
+import {
+  BookOpen,
+  CalendarCheck,
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  FolderOpen,
+  Layers,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react"
 import { AppShell, PageLoader } from "@/components/app/app-shell"
 import { PageHeader } from "@/components/app/page-header"
 import { Notice, Panel } from "@/components/app/panel"
@@ -12,10 +27,17 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { useAuth } from "@/app/auth-context"
 import { getErrorMessage } from "@/lib/api-client"
 import { useActiveTerm } from "@/lib/terms"
-import { useMyWeek, weekIsSet } from "@/lib/my-week"
+import { MAX_WEEK_COURSES, useMyWeek, weekIsSet } from "@/lib/my-week"
 import { fetchFit, VERDICT_LABEL, type Verdict } from "@/lib/fit"
 import {
   fetchAreas,
@@ -25,15 +47,31 @@ import {
   searchSubjects,
   type AreaCount,
   type MatchField,
+  type SearchItem,
   type SearchResponse,
   type SuggestionReport,
 } from "@/lib/subjects"
+import {
+  fetchCombinations,
+  fetchPrograms,
+  fetchRecommendations,
+  INTERESTS_MAX,
+  PASSED_MAX,
+  useElectiveProfile,
+  type CombinationResponse,
+  type ProgramSummary,
+  type Recommendation,
+  type RecommendationResponse,
+} from "@/lib/electives"
+import { usePlanPassedCodes } from "@/lib/curricula"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 20
-const SELECT_CLS = "h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+const SELECT_CLS = "h-9 w-full rounded-md border border-border bg-background px-2.5 text-sm"
 
-/** One result row, from the plain search or from the fit-filtered search. */
+type ExploreMode = "browse" | "electives"
+type ElectiveTab = "recommended" | "combinations"
+
 interface Row {
   subject_id: number
   name: string
@@ -59,28 +97,49 @@ function useDebounced<T>(value: T, ms: number): T {
   return debounced
 }
 
+function slot(s: { day: string | null; start_time: string | null; end_time: string | null }) {
+  return s.day && s.start_time && s.end_time ? `${s.day.slice(0, 3)} ${s.start_time}–${s.end_time}` : "Time TBD"
+}
+
 export default function ExplorePage() {
   return (
-    <AppShell fit>
+    <AppShell>
       <Suspense fallback={<PageLoader />}>
-        <Explore />
+        <ExploreWorkspace />
       </Suspense>
     </AppShell>
   )
 }
 
-function Explore() {
+function ExploreWorkspace() {
+  const router = useRouter()
   const params = useSearchParams()
   const { user } = useAuth()
   const term = useActiveTerm()
   const myWeek = useMyWeek(term)
 
+  useEffect(() => {
+    myWeek.ensureMigrated()
+  }, [myWeek])
+
+  const mode: ExploreMode = params.get("mode") === "electives" ? "electives" : "browse"
+
+  const switchMode = (next: ExploreMode) => {
+    const nextParams = new URLSearchParams(params.toString())
+    if (next === "electives") nextParams.set("mode", "electives")
+    else nextParams.delete("mode")
+    const qs = nextParams.toString()
+    router.replace(qs ? `/explore?${qs}` : "/explore", { scroll: false })
+  }
+
+  // ── Browse state ──────────────────────────────────────────────────────────
   const [query, setQuery] = useState(params.get("q") ?? "")
   const [area, setArea] = useState(params.get("area") ?? "")
   const [attribute, setAttribute] = useState("")
   const [credits, setCredits] = useState("")
   const [onlyFits, setOnlyFits] = useState(false)
   const [page, setPage] = useState(1)
+  const [areaModalOpen, setAreaModalOpen] = useState(false)
 
   const [areas, setAreas] = useState<AreaCount[]>([])
   const [facets, setFacets] = useState<SearchResponse["facets"]>({ attributes: [], credits: [] })
@@ -88,18 +147,51 @@ function Explore() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  // ── Electives state ───────────────────────────────────────────────────────
+  const { profile, update: updateElectiveProfile, clear: clearElectiveProfile } = useElectiveProfile()
+  const [programs, setPrograms] = useState<ProgramSummary[] | null>(null)
+  const [electiveResults, setElectiveResults] = useState<RecommendationResponse | null>(null)
+  const [electivePage, setElectivePage] = useState(1)
+  const [electiveError, setElectiveError] = useState<string | null>(null)
+  const [electiveLoading, setElectiveLoading] = useState(false)
+  const [electiveTab, setElectiveTab] = useState<ElectiveTab>("recommended")
+  const [combos, setCombos] = useState<CombinationResponse | null>(null)
+  const [combosError, setCombosError] = useState<string | null>(null)
+  const [combosLoading, setCombosLoading] = useState(false)
+  const [interestsDraft, setInterestsDraft] = useState<string | null>(null)
+
+  const planPassed = usePlanPassedCodes()
+  const extraPassed = planPassed.filter((code) => !profile.passed.some((p) => p.catalog_code === code))
+  const requestProfile = extraPassed.length
+    ? {
+        ...profile,
+        passed: [...profile.passed, ...extraPassed.map((code) => ({ catalog_code: code, name: code }))].slice(
+          0,
+          PASSED_MAX,
+        ),
+      }
+    : profile
+
   const q = useDebounced(query.trim(), 300)
   const weekKey = JSON.stringify(myWeek.week)
+  const profileKey = JSON.stringify(requestProfile)
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchAreas(undefined, controller.signal).then(setAreas).catch(() => {
-      // The area list only helps browsing; search still works without it.
-    })
+    fetchAreas(undefined, controller.signal)
+      .then(setAreas)
+      .catch(() => {
+        // Area counts help browsing; search works without them.
+      })
+    fetchPrograms(controller.signal)
+      .then(setPrograms)
+      .catch(() => setPrograms([]))
     return () => controller.abort()
   }, [])
 
+  // Browse search request
   useEffect(() => {
+    if (mode !== "browse") return
     if (onlyFits && !myWeek.ready) return
     const controller = new AbortController()
     const filter = {
@@ -109,19 +201,21 @@ function Explore() {
       credits: credits ? Number(credits) : undefined,
     }
     const request: Promise<Results> = onlyFits
-      ? fetchFit(myWeek.week, { search: filter, only_fitting: true, page, page_size: PAGE_SIZE }, controller.signal).then((data) => ({
-          total: data.total,
-          rows: data.subjects.map((s) => ({
-            subject_id: s.subject_id,
-            name: s.subject,
-            catalog_code: s.catalog_code,
-            area: null,
-            credits: null,
-            description: null,
-            reasons: (s.reasons ?? []) as MatchField[],
-            verdict: s.verdict,
-          })),
-        }))
+      ? fetchFit(myWeek.week, { search: filter, only_fitting: true, page, page_size: PAGE_SIZE }, controller.signal).then(
+          (data) => ({
+            total: data.total,
+            rows: data.subjects.map((s) => ({
+              subject_id: s.subject_id,
+              name: s.subject,
+              catalog_code: s.catalog_code,
+              area: null,
+              credits: null,
+              description: null,
+              reasons: (s.reasons ?? []) as MatchField[],
+              verdict: s.verdict,
+            })),
+          }),
+        )
       : searchSubjects({ ...filter, page, page_size: PAGE_SIZE }, controller.signal).then((data) => {
           setFacets(data.facets)
           return {
@@ -151,37 +245,163 @@ function Explore() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-    // weekKey stands for myWeek.week (a new object on every storage change)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, area, attribute, credits, onlyFits, page, weekKey, myWeek.ready])
+  }, [mode, q, area, attribute, credits, onlyFits, page, weekKey, myWeek.ready])
 
-  // Any filter change starts again from the first page.
-  const resetPage = <T,>(set: (v: T) => void) => (v: T) => {
-    set(v)
-    setPage(1)
+  // Electives recommendations request
+  useEffect(() => {
+    if (mode !== "electives" || !myWeek.ready) return
+    const controller = new AbortController()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag for the request started here
+    setElectiveLoading(true)
+    fetchRecommendations(requestProfile, myWeek.week, term, electivePage, controller.signal)
+      .then((r) => {
+        setElectiveResults(r)
+        setElectiveError(null)
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setElectiveError(getErrorMessage(e, "Couldn't get recommendations."))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setElectiveLoading(false)
+      })
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, profileKey, weekKey, term, electivePage, myWeek.ready])
+
+  const resetPage =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v)
+      setPage(1)
+    }
+
+  const setElective = (change: Parameters<typeof updateElectiveProfile>[0]) => {
+    updateElectiveProfile(change)
+    setElectivePage(1)
+    setCombos(null)
   }
 
-  const filtersActive = Boolean(query || area || attribute || credits)
+  async function buildCombos() {
+    if (!profile.missing_credits) return
+    setCombosLoading(true)
+    setCombosError(null)
+    try {
+      setCombos(await fetchCombinations(requestProfile, myWeek.week, term, Math.min(profile.missing_credits, 30)))
+    } catch (e) {
+      setCombosError(getErrorMessage(e, "Couldn't build combinations."))
+    } finally {
+      setCombosLoading(false)
+    }
+  }
+
+  const activeCoursesCount = myWeek.week.courses.filter((c) => c.subject.trim().length > 0).length
+  const weekFull = activeCoursesCount >= MAX_WEEK_COURSES
+  const selectedAreaObj = useMemo(() => areas.find((a) => a.code === area) ?? null, [areas, area])
+  const selectedProgram = programs?.find((p) => p.code === profile.program) ?? null
+
+  const filtersActive = Boolean(query || area || attribute || credits || onlyFits)
   const pages = results ? Math.max(1, Math.ceil(results.total / PAGE_SIZE)) : 1
+
+  const addRecommendationToWeek = (subjects: Recommendation[]) => {
+    for (const r of subjects) {
+      myWeek.addSubject(r.name, {
+        catalogCode: r.catalog_code,
+        codes: r.groups.map((g) => g.code),
+      })
+    }
+  }
 
   return (
     <>
       <PageHeader
-        eyebrow={term ? `Term ${term}` : "Catalog"}
+        eyebrow={term ? `Catalog · Term ${term}` : "Catalog"}
         title="Explore"
-        accent="subjects"
-        description="Find subjects by theme, area or attribute, even when you don't know their names."
-        actions={user?.role === "creator" ? <SuggestionImport /> : undefined}
+        accent={mode === "electives" ? "electives." : "subjects."}
+        description={
+          mode === "electives"
+            ? "Prerequisite-free subjects outside your study plan that fit your current schedule."
+            : "Find subjects by theme, area, or attribute and add them directly to your generator week."
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {user?.role === "creator" && mode === "browse" && <SuggestionImport />}
+            <div role="tablist" aria-label="Discovery mode" className="inline-flex rounded-lg border border-border bg-muted p-1">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "browse"}
+                onClick={() => switchMode("browse")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  mode === "browse" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Compass className="size-3.5" aria-hidden="true" />
+                All subjects
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "electives"}
+                onClick={() => switchMode("electives")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  mode === "electives" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                Electives
+              </button>
+            </div>
+          </div>
+        }
       />
 
-      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <div className="flex flex-col gap-5 lg:min-h-0">
-          <Panel title="Filters" className="shrink-0">
+      <div className="grid items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        {/* ── Single Filter / Context Panel ── */}
+        <Panel
+          title={mode === "browse" ? "Filters" : "Elective preferences"}
+          description={
+            mode === "browse"
+              ? `${activeCoursesCount} ${activeCoursesCount === 1 ? "course" : "courses"} in your week`
+              : "Stored only on this device."
+          }
+          className="lg:sticky lg:top-20"
+          footer={
+            mode === "browse" ? (
+              filtersActive ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("")
+                    setArea("")
+                    setAttribute("")
+                    setCredits("")
+                    setOnlyFits(false)
+                    setPage(1)
+                  }}
+                >
+                  <X className="size-4" aria-hidden="true" /> Clear filters
+                </Button>
+              ) : undefined
+            ) : (
+              <Button variant="ghost" size="sm" onClick={clearElectiveProfile} className="text-destructive hover:text-destructive">
+                <Trash2 className="size-4" aria-hidden="true" /> Reset elective preferences
+              </Button>
+            )
+          }
+        >
+          {mode === "browse" ? (
             <div className="flex flex-col gap-4 p-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="explore-q">Theme or name</Label>
+                <Label htmlFor="explore-q">Theme, name, or code</Label>
                 <div className="relative">
-                  <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  />
                   <Input
                     id="explore-q"
                     value={query}
@@ -192,21 +412,53 @@ function Explore() {
                   />
                 </div>
               </div>
+
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="explore-area">Area</Label>
-                <select id="explore-area" className={SELECT_CLS} value={area} onChange={(e) => resetPage(setArea)(e.target.value)}>
-                  <option value="">All areas</option>
-                  {areas.map((a) => (
-                    <option key={a.code} value={a.code}>
-                      {a.name ?? a.code} ({a.count})
-                    </option>
-                  ))}
-                </select>
+                <Label>Area</Label>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAreaModalOpen(true)}
+                    className="h-9 min-w-0 flex-1 justify-between px-3 text-left font-normal"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <FolderOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="truncate">
+                        {selectedAreaObj
+                          ? `${selectedAreaObj.name ?? selectedAreaObj.code} (${selectedAreaObj.count})`
+                          : areas.length > 0
+                            ? `All areas (${areas.length})`
+                            : "All areas"}
+                      </span>
+                    </span>
+                    <span className="ml-2 shrink-0 font-mono text-[0.6875rem] text-primary">Browse</span>
+                  </Button>
+                  {area && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => resetPage(setArea)("")}
+                      aria-label="Clear area filter"
+                      title="Clear area"
+                      className="size-9 shrink-0"
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="explore-attribute">Attribute</Label>
-                  <select id="explore-attribute" className={SELECT_CLS} value={attribute} onChange={(e) => resetPage(setAttribute)(e.target.value)}>
+                  <select
+                    id="explore-attribute"
+                    className={SELECT_CLS}
+                    value={attribute}
+                    onChange={(e) => resetPage(setAttribute)(e.target.value)}
+                  >
                     <option value="">Any</option>
                     {facets.attributes.map((a) => (
                       <option key={a.name} value={a.name}>
@@ -217,7 +469,12 @@ function Explore() {
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="explore-credits">Credits</Label>
-                  <select id="explore-credits" className={SELECT_CLS} value={credits} onChange={(e) => resetPage(setCredits)(e.target.value)}>
+                  <select
+                    id="explore-credits"
+                    className={SELECT_CLS}
+                    value={credits}
+                    onChange={(e) => resetPage(setCredits)(e.target.value)}
+                  >
                     <option value="">Any</option>
                     {facets.credits.map((c) => (
                       <option key={c} value={c}>
@@ -227,138 +484,730 @@ function Explore() {
                   </select>
                 </div>
               </div>
+
               <div className="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
                 <div className="flex flex-col gap-0.5">
                   <Label htmlFor="explore-fits">Only what fits my week</Label>
                   <span className="text-xs text-muted-foreground">
-                    {weekIsSet(myWeek.week) ? "Around the sections and free time in My week." : "My week is empty: every scheduled subject fits."}
+                    {weekIsSet(myWeek.week)
+                      ? "Checks compatibility with your Generator courses and free hours."
+                      : "Your week is empty: every scheduled subject fits."}
                   </span>
                 </div>
                 <Switch id="explore-fits" checked={onlyFits} onCheckedChange={resetPage(setOnlyFits)} />
               </div>
-              {filtersActive && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="self-start"
-                  onClick={() => {
-                    setQuery("")
-                    setArea("")
-                    setAttribute("")
-                    setCredits("")
-                    setPage(1)
-                  }}
-                >
-                  <X className="size-4" aria-hidden="true" /> Clear filters
-                </Button>
-              )}
             </div>
-          </Panel>
-
-          {areas.length > 0 && (
-            <Panel title="Browse areas" meta={areas.length} className="hidden lg:flex lg:flex-1" bodyClassName="overflow-y-auto">
-              <ul className="flex flex-col py-1">
-                {areas.map((a) => (
-                  <li key={a.code}>
-                    <button
-                      type="button"
-                      onClick={() => resetPage(setArea)(a.code === area ? "" : a.code)}
-                      aria-pressed={a.code === area}
-                      className={cn(
-                        "flex w-full items-center justify-between gap-2 px-4 py-1.5 text-left text-sm hover:bg-muted/50",
-                        a.code === area && "bg-primary/10 text-primary",
-                      )}
-                    >
-                      <span className="truncate">{a.name ?? a.code}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{a.count}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
-        </div>
-
-        <Panel
-          title="Subjects"
-          bodyClassName="lg:overflow-y-auto"
-          meta={results ? `${results.total} found` : undefined}
-          footer={
-            results && pages > 1 ? (
-              <div className="flex items-center justify-between gap-2">
-                <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>
-                  <ChevronLeft className="size-4" aria-hidden="true" /> Previous
-                </Button>
-                <span className="font-mono text-xs text-muted-foreground">
-                  Page {page} of {pages}
-                </span>
-                <Button variant="outline" size="sm" disabled={page >= pages || loading} onClick={() => setPage(page + 1)}>
-                  Next <ChevronRight className="size-4" aria-hidden="true" />
-                </Button>
-              </div>
-            ) : undefined
-          }
-        >
-          {error ? (
-            <div className="p-4">
-              <Notice>{error}</Notice>
-            </div>
-          ) : !results ? (
-            <PageLoader label="Searching…" />
-          ) : results.rows.length === 0 ? (
-            <EmptyState
-              title={onlyFits ? "Nothing that matches fits your week" : "No subjects match"}
-              description={
-                filtersActive
-                  ? "Try fewer words, a broader area or another attribute. Subjects without the data a filter needs are left out."
-                  : "This term has no offered subjects yet."
-              }
-            />
           ) : (
-            <ul aria-busy={loading} className={cn("divide-y divide-border", loading && "opacity-60")}>
-              {results.rows.map((r) => (
-                <li key={r.subject_id}>
-                  <Link
-                    href={`/subjects/${r.subject_id}`}
-                    className="flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
-                  >
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-foreground">{r.name}</span>
-                      {r.catalog_code && <span className="font-mono text-xs text-muted-foreground">{r.catalog_code}</span>}
-                      {r.verdict && (
-                        <span className="rounded-full border border-chart-3/40 bg-chart-3/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide">
-                          {VERDICT_LABEL[r.verdict]}
-                        </span>
-                      )}
-                    </span>
-                    {(r.area || r.credits !== null) && (
-                      <span className="text-xs text-muted-foreground">
-                        {[r.area, r.credits !== null ? `${r.credits} credits` : null].filter(Boolean).join(" · ")}
-                      </span>
-                    )}
-                    {r.description && <span className="line-clamp-2 text-sm text-muted-foreground">{r.description}</span>}
-                    {r.reasons.length > 0 && (
-                      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        Matched in
-                        {r.reasons.map((reason) => (
-                          <span key={reason} className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[0.625rem] uppercase">
-                            {MATCH_LABEL[reason] ?? reason}
-                          </span>
+            <div className="flex flex-col gap-4 p-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="el-interests">Interests</Label>
+                <Input
+                  id="el-interests"
+                  maxLength={INTERESTS_MAX}
+                  placeholder="data, environment, music…"
+                  value={interestsDraft ?? profile.interests}
+                  onChange={(e) => setInterestsDraft(e.target.value)}
+                  onBlur={() => {
+                    if (interestsDraft !== null) setElective((p) => ({ ...p, interests: interestsDraft }))
+                    setInterestsDraft(null)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur()
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="el-credits">Credits you still need</Label>
+                <Input
+                  id="el-credits"
+                  type="number"
+                  min={0}
+                  max={300}
+                  inputMode="numeric"
+                  placeholder="e.g. 4"
+                  value={profile.missing_credits ?? ""}
+                  onChange={(e) => {
+                    const n = Number.parseInt(e.target.value, 10)
+                    setElective((p) => ({
+                      ...p,
+                      missing_credits: Number.isInteger(n) && n >= 0 && n <= 300 ? n : null,
+                    }))
+                  }}
+                />
+              </div>
+
+              {programs && programs.length > 0 && (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="el-program">Curated elective list (optional)</Label>
+                    <select
+                      id="el-program"
+                      className={SELECT_CLS}
+                      value={profile.program}
+                      onChange={(e) => setElective((p) => ({ ...p, program: e.target.value, category: "" }))}
+                    >
+                      <option value="">Open (use my study plan, no prerequisites)</option>
+                      {programs.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {selectedProgram && (
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="el-category">Category</Label>
+                      <select
+                        id="el-category"
+                        className={SELECT_CLS}
+                        value={profile.category}
+                        onChange={(e) => setElective((p) => ({ ...p, category: e.target.value }))}
+                      >
+                        <option value="">All categories</option>
+                        {selectedProgram.categories.map((c) => (
+                          <option key={c.name} value={c.name}>
+                            {c.name}
+                            {c.required_credits !== null ? ` (${c.required_credits} cr)` : ""}
+                          </option>
                         ))}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+                      </select>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {extraPassed.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {extraPassed.length} passed {extraPassed.length === 1 ? "subject" : "subjects"} from{" "}
+                  <Link href="/profile" className="text-primary underline-offset-4 hover:underline">
+                    your study plan
+                  </Link>{" "}
+                  excluded automatically.
+                </p>
+              )}
+
+              <PassedPicker
+                passed={profile.passed}
+                onAdd={(s) =>
+                  setElective((p) =>
+                    p.passed.some((x) => x.catalog_code === s.catalog_code) || p.passed.length >= PASSED_MAX
+                      ? p
+                      : { ...p, passed: [...p.passed, s] },
+                  )
+                }
+                onRemove={(code) =>
+                  setElective((p) => ({ ...p, passed: p.passed.filter((x) => x.catalog_code !== code) }))
+                }
+              />
+            </div>
           )}
         </Panel>
+
+        {/* ── Main Content Column (natural scroll, no cramped nested boxes) ── */}
+        <div className="flex min-w-0 flex-col gap-5">
+          {mode === "browse" ? (
+            <Panel
+              title="Subjects"
+              meta={results ? `${results.total} found` : undefined}
+              footer={
+                results && pages > 1 ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>
+                      <ChevronLeft className="size-4" aria-hidden="true" /> Previous
+                    </Button>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      Page {page} of {pages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page >= pages || loading}
+                      onClick={() => setPage(page + 1)}
+                    >
+                      Next <ChevronRight className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                ) : undefined
+              }
+            >
+              {error ? (
+                <div className="p-4">
+                  <Notice>{error}</Notice>
+                </div>
+              ) : !results ? (
+                <PageLoader label="Searching…" />
+              ) : results.rows.length === 0 ? (
+                <EmptyState
+                  title={onlyFits ? "Nothing that matches fits your week" : "No subjects match"}
+                  description={
+                    filtersActive
+                      ? "Try fewer words, a broader area, or another attribute. Subjects lacking the data a filter needs are omitted."
+                      : "This term has no offered subjects yet."
+                  }
+                />
+              ) : (
+                <ul aria-busy={loading} className={cn("divide-y divide-border", loading && "opacity-60")}>
+                  {results.rows.map((r) => {
+                    const inWeek = myWeek.hasSubject(r.name)
+                    return (
+                      <li
+                        key={r.subject_id}
+                        className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/35 sm:flex-row sm:items-start sm:justify-between sm:px-5"
+                      >
+                        <Link
+                          href={`/subjects/${r.subject_id}`}
+                          className="flex min-w-0 flex-1 flex-col gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-foreground hover:underline underline-offset-4">
+                              {r.name}
+                            </span>
+                            {r.catalog_code && (
+                              <span className="font-mono text-xs text-muted-foreground">{r.catalog_code}</span>
+                            )}
+                            {r.verdict && (
+                              <span className="rounded-full border border-chart-3/40 bg-chart-3/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide">
+                                {VERDICT_LABEL[r.verdict]}
+                              </span>
+                            )}
+                          </span>
+                          {(r.area || r.credits !== null) && (
+                            <span className="text-xs text-muted-foreground">
+                              {[r.area, r.credits !== null ? `${r.credits} credits` : null].filter(Boolean).join(" · ")}
+                            </span>
+                          )}
+                          {r.description && (
+                            <span className="line-clamp-2 text-sm text-muted-foreground">{r.description}</span>
+                          )}
+                          {r.reasons.length > 0 && (
+                            <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              Matched in
+                              {r.reasons.map((reason) => (
+                                <span
+                                  key={reason}
+                                  className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[0.625rem] uppercase"
+                                >
+                                  {MATCH_LABEL[reason] ?? reason}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </Link>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={inWeek ? "outline" : "secondary"}
+                          disabled={!myWeek.ready || (!inWeek && weekFull)}
+                          onClick={() =>
+                            inWeek
+                              ? myWeek.removeSubject(r.name)
+                              : myWeek.addSubject(r.name, { catalogCode: r.catalog_code })
+                          }
+                          className={cn("shrink-0 self-start", inWeek && "border-primary/40 text-primary")}
+                        >
+                          {inWeek ? (
+                            <>
+                              <CalendarCheck className="size-4" aria-hidden="true" /> In my week
+                            </>
+                          ) : (
+                            <>
+                              <CalendarPlus className="size-4" aria-hidden="true" /> Add to week
+                            </>
+                          )}
+                        </Button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </Panel>
+          ) : (
+            <>
+              {/* Active Study Plan & Eligibility Notice */}
+              {electiveResults && (
+                <Notice tone="info" className="items-center justify-between">
+                  <div className="flex items-start gap-2.5">
+                    <BookOpen className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                    <div className="flex flex-col gap-0.5">
+                      {electiveResults.study_plan && (
+                        <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                          Study plan active: {electiveResults.study_plan}
+                        </span>
+                      )}
+                      <span>{electiveResults.notice}</span>
+                    </div>
+                  </div>
+                  {!electiveResults.study_plan && !electiveResults.program && (
+                    <Link
+                      href="/profile"
+                      className="shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground hover:border-primary/50"
+                    >
+                      Set plan in Profile
+                    </Link>
+                  )}
+                </Notice>
+              )}
+
+              {/* Sub-navigation between Recommendations and Credit Combinations (eliminates nested scrolling) */}
+              <Panel
+                title={electiveTab === "recommended" ? "Recommended electives" : "Build credit combinations"}
+                meta={
+                  electiveTab === "recommended" && electiveResults
+                    ? `${electiveResults.total} fit your week`
+                    : combos
+                      ? `${combos.proposals.length} options`
+                      : undefined
+                }
+                actions={
+                  <div role="tablist" aria-label="Elective tools" className="inline-flex rounded-lg bg-muted p-1">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={electiveTab === "recommended"}
+                      onClick={() => setElectiveTab("recommended")}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors",
+                        electiveTab === "recommended"
+                          ? "bg-card text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Sparkles className="size-3.5" aria-hidden="true" />
+                      Individual
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={electiveTab === "combinations"}
+                      onClick={() => setElectiveTab("combinations")}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors",
+                        electiveTab === "combinations"
+                          ? "bg-card text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Layers className="size-3.5" aria-hidden="true" />
+                      Credit bundles
+                    </button>
+                  </div>
+                }
+                footer={
+                  electiveTab === "recommended" && electiveResults && electiveResults.total > electiveResults.page_size ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={electivePage <= 1 || electiveLoading}
+                        onClick={() => setElectivePage(electivePage - 1)}
+                      >
+                        <ChevronLeft className="size-4" aria-hidden="true" /> Previous
+                      </Button>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Page {electivePage} of {Math.ceil(electiveResults.total / electiveResults.page_size)}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={electivePage * electiveResults.page_size >= electiveResults.total || electiveLoading}
+                        onClick={() => setElectivePage(electivePage + 1)}
+                      >
+                        Next <ChevronRight className="size-4" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  ) : undefined
+                }
+              >
+                {electiveTab === "recommended" ? (
+                  electiveError ? (
+                    <div className="p-4">
+                      <Notice>{electiveError}</Notice>
+                    </div>
+                  ) : !electiveResults ? (
+                    <PageLoader label="Finding electives…" />
+                  ) : electiveResults.items.length === 0 ? (
+                    <EmptyState
+                      title="No eligible elective fits your week"
+                      description={`${electiveResults.excluded.conflicts} clash with your week${electiveResults.excluded.pending ? `, ${electiveResults.excluded.pending} have no time yet` : ""}${electiveResults.excluded.passed ? `, ${electiveResults.excluded.passed} already passed` : ""}. Free up some hours in Generate or adjust your preferences.`}
+                    />
+                  ) : (
+                    <ul aria-busy={electiveLoading} className={cn("divide-y divide-border", electiveLoading && "opacity-60")}>
+                      {electiveResults.items.map((r) => {
+                        const inWeek = myWeek.hasSubject(r.name)
+                        return (
+                          <RecommendationRow
+                            key={r.subject_id}
+                            r={r}
+                            added={inWeek}
+                            disabled={!myWeek.ready || (!inWeek && weekFull)}
+                            onToggle={() =>
+                              inWeek ? myWeek.removeSubject(r.name) : addRecommendationToWeek([r])
+                            }
+                          />
+                        )
+                      })}
+                    </ul>
+                  )
+                ) : (
+                  <div className="flex flex-col gap-4 p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-foreground">Reach your missing credits</p>
+                        <p className="text-xs text-muted-foreground">
+                          Finds conflict-free sets of electives totaling your target credits (up to +2 credits over), using subjects with known credits.
+                        </p>
+                      </div>
+                      <Button size="sm" onClick={buildCombos} disabled={!profile.missing_credits || combosLoading}>
+                        {combosLoading
+                          ? "Building…"
+                          : profile.missing_credits
+                            ? `Combine for ${Math.min(profile.missing_credits, 30)} credits`
+                            : "Enter missing credits on the left"}
+                      </Button>
+                    </div>
+
+                    {combosError && <Notice>{combosError}</Notice>}
+                    {!combos && !combosError && (
+                      <p className="text-sm text-muted-foreground">
+                        {profile.missing_credits
+                          ? `Click "Combine for ${Math.min(profile.missing_credits, 30)} credits" to generate conflict-free bundles.`
+                          : "Enter the credits you still need in the left panel first."}
+                      </p>
+                    )}
+                    {combos && combos.proposals.length === 0 && (
+                      <EmptyState
+                        title={`No set reaches ${combos.target_credits} credits`}
+                        description="Try freeing more hours in your Generator schedule or adjusting your target credits."
+                      />
+                    )}
+                    {combos && combos.proposals.length > 0 && (
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {combos.proposals.map((p, i) => {
+                          const allAdded = p.subjects.every((s) => myWeek.hasSubject(s.name))
+                          const neededSlots = p.subjects.filter((s) => !myWeek.hasSubject(s.name)).length
+                          const cantFitSlots = activeCoursesCount + neededSlots > MAX_WEEK_COURSES
+                          return (
+                            <article key={i} className="flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-sm font-semibold">
+                                  {p.total_credits} credits · {p.subjects.length}{" "}
+                                  {p.subjects.length === 1 ? "subject" : "subjects"}
+                                </span>
+                                <span className="font-mono text-xs text-muted-foreground">
+                                  {p.new_days.length ? `+ ${p.new_days.join(", ")}` : "No extra days"}
+                                </span>
+                              </div>
+                              <ul className="flex flex-col gap-2 text-sm">
+                                {p.subjects.map((s) => (
+                                  <li key={s.subject_id} className="rounded-lg border border-border/70 bg-card px-3 py-2">
+                                    <div className="flex items-baseline justify-between gap-2">
+                                      <Link
+                                        href={`/subjects/${s.subject_id}`}
+                                        className="font-medium text-primary underline-offset-4 hover:underline"
+                                      >
+                                        {s.name}
+                                      </Link>
+                                      <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                                        {s.credits} cr
+                                      </span>
+                                    </div>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                      {s.groups.map((g) => `${g.code} (${g.schedules.map(slot).join(", ")})`).join(" · ")}
+                                    </p>
+                                  </li>
+                                ))}
+                              </ul>
+                              <Button
+                                size="sm"
+                                variant={allAdded ? "outline" : "default"}
+                                disabled={allAdded || cantFitSlots || !myWeek.ready}
+                                onClick={() => addRecommendationToWeek(p.subjects)}
+                                className="mt-auto self-start"
+                              >
+                                {allAdded ? (
+                                  <>
+                                    <CalendarCheck className="size-4" aria-hidden="true" /> In my week
+                                  </>
+                                ) : (
+                                  <>
+                                    <CalendarPlus className="size-4" aria-hidden="true" /> Add bundle to my week
+                                  </>
+                                )}
+                              </Button>
+                            </article>
+                          )
+                        })}
+                      </div>
+                    )}
+                    {combos?.truncated && (
+                      <p className="text-xs text-muted-foreground">
+                        Showing the best bundles found within the search limits.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </Panel>
+            </>
+          )}
+        </div>
       </div>
+
+      {/* ── Rich Area Selection Modal ── */}
+      <AreaBrowserDialog
+        open={areaModalOpen}
+        onOpenChange={setAreaModalOpen}
+        areas={areas}
+        selectedCode={area}
+        onSelect={(code) => {
+          resetPage(setArea)(code)
+          setAreaModalOpen(false)
+        }}
+      />
     </>
   )
 }
 
-/** Creator import of an offline suggestion file (openspec add-topic-search, decision 3). */
+function AreaBrowserDialog({
+  open,
+  onOpenChange,
+  areas,
+  selectedCode,
+  onSelect,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  areas: AreaCount[]
+  selectedCode: string
+  onSelect: (code: string) => void
+}) {
+  const [filter, setFilter] = useState("")
+  const needle = filter.trim().toLowerCase()
+  const filtered = useMemo(
+    () =>
+      needle
+        ? areas.filter(
+            (a) =>
+              a.code.toLowerCase().includes(needle) ||
+              (a.name && a.name.toLowerCase().includes(needle)),
+          )
+        : areas,
+    [areas, needle],
+  )
+  const totalSubjects = useMemo(() => areas.reduce((n, a) => n + a.count, 0), [areas])
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Browse subject areas</DialogTitle>
+          <DialogDescription>
+            Choose an academic area to filter subjects, or show all {areas.length} areas ({totalSubjects} subjects total).
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-3">
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              placeholder="Filter areas by name or code…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+
+          <div className="max-h-[55vh] overflow-y-auto pr-1">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {!needle && (
+                <button
+                  type="button"
+                  onClick={() => onSelect("")}
+                  className={cn(
+                    "flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors sm:col-span-2",
+                    selectedCode === ""
+                      ? "border-primary bg-primary/10 text-foreground"
+                      : "border-border bg-card hover:border-primary/40 hover:bg-muted/40",
+                  )}
+                >
+                  <div>
+                    <p className="text-sm font-semibold">All academic areas</p>
+                    <p className="text-xs text-muted-foreground">Show subjects from every area in this term</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
+                      {totalSubjects}
+                    </span>
+                    {selectedCode === "" && <Check className="size-4 text-primary" aria-hidden="true" />}
+                  </div>
+                </button>
+              )}
+
+              {filtered.map((a) => {
+                const active = a.code === selectedCode
+                return (
+                  <button
+                    key={a.code}
+                    type="button"
+                    onClick={() => onSelect(active ? "" : a.code)}
+                    className={cn(
+                      "flex items-start justify-between gap-3 rounded-xl border p-3 text-left transition-colors",
+                      active
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-border bg-card hover:border-primary/40 hover:bg-muted/40",
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-foreground">{a.name ?? a.code}</p>
+                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                        {a.code} · {a.count} {a.count === 1 ? "subject" : "subjects"}
+                      </p>
+                    </div>
+                    {active && <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />}
+                  </button>
+                )
+              })}
+
+              {filtered.length === 0 && (
+                <p className="py-6 text-center text-sm text-muted-foreground sm:col-span-2">
+                  No areas match &ldquo;{filter}&rdquo;.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function RecommendationRow({
+  r,
+  added,
+  disabled,
+  onToggle,
+}: {
+  r: Recommendation
+  added: boolean
+  disabled: boolean
+  onToggle: () => void
+}) {
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/35 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <span className="flex flex-wrap items-baseline gap-2">
+          <Link href={`/subjects/${r.subject_id}`} className="font-semibold text-foreground underline-offset-4 hover:underline">
+            {r.name}
+          </Link>
+          {r.catalog_code && <span className="font-mono text-xs text-muted-foreground">{r.catalog_code}</span>}
+          {r.credits !== null && (
+            <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[0.6875rem] text-muted-foreground">
+              {r.credits} cr
+            </span>
+          )}
+        </span>
+        <ul className="flex flex-wrap gap-1.5">
+          {r.reasons.map((reason) => (
+            <li key={reason} className="rounded border border-border bg-muted px-1.5 py-0.5 text-[0.6875rem] text-muted-foreground">
+              {reason}
+            </li>
+          ))}
+        </ul>
+        <span className="text-xs text-muted-foreground">
+          {r.groups
+            .map((g) => `${g.component ?? "Section"} ${g.code}: ${g.schedules.map(slot).join(", ") || "Time TBD"}`)
+            .join(" · ")}
+        </span>
+      </div>
+      <Button
+        size="sm"
+        variant={added ? "outline" : "default"}
+        disabled={disabled}
+        onClick={onToggle}
+        className={cn("shrink-0 self-start", added && "border-primary/40 text-primary")}
+      >
+        {added ? <CalendarCheck className="size-4" aria-hidden="true" /> : <CalendarPlus className="size-4" aria-hidden="true" />}
+        {added ? "In my week" : "Add to week"}
+      </Button>
+    </li>
+  )
+}
+
+function PassedPicker({
+  passed,
+  onAdd,
+  onRemove,
+}: {
+  passed: { catalog_code: string; name: string }[]
+  onAdd: (s: { catalog_code: string; name: string }) => void
+  onRemove: (code: string) => void
+}) {
+  const [query, setQuery] = useState("")
+  const [hits, setHits] = useState<SearchItem[]>([])
+
+  useEffect(() => {
+    const q = query.trim()
+    if (q.length < 2) return
+    const controller = new AbortController()
+    const id = setTimeout(() => {
+      searchSubjects({ q, page_size: 6 }, controller.signal)
+        .then((r) => setHits(r.items.filter((i) => i.catalog_code)))
+        .catch(() => setHits([]))
+    }, 250)
+    return () => {
+      clearTimeout(id)
+      controller.abort()
+    }
+  }, [query])
+
+  const shown = query.trim().length < 2 ? [] : hits
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor="el-passed">Extra passed subjects</Label>
+      <div className="relative">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input id="el-passed" className="pl-8" placeholder="Search to exclude…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      {shown.length > 0 && (
+        <ul className="rounded-md border border-border bg-card">
+          {shown.map((h) => (
+            <li key={h.subject_id}>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-sm hover:bg-muted/50"
+                onClick={() => {
+                  onAdd({ catalog_code: h.catalog_code as string, name: h.name })
+                  setQuery("")
+                }}
+              >
+                <span className="truncate">{h.name}</span>
+                <span className="font-mono text-xs text-muted-foreground">{h.catalog_code}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {passed.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {passed.map((p) => (
+            <li key={p.catalog_code} className="flex items-center gap-1 rounded-full border border-border bg-muted py-0.5 pl-2.5 pr-1 text-xs">
+              {p.name}
+              <button type="button" aria-label={`Remove ${p.name}`} onClick={() => onRemove(p.catalog_code)} className="rounded-full p-0.5 hover:bg-background">
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground">Only which subjects, never grades.</p>
+    </div>
+  )
+}
+
 function SuggestionImport() {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -385,7 +1234,7 @@ function SuggestionImport() {
     <div className="flex flex-col items-end gap-2">
       <input ref={input} type="file" accept="application/json,.json" className="hidden" onChange={onFile} />
       <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>
-        <Upload className="size-4" aria-hidden="true" /> {busy ? "Importing…" : "Import keyword suggestions"}
+        <Upload className="size-4" aria-hidden="true" /> {busy ? "Importing…" : "Import keywords"}
       </Button>
       {error && <Notice className="max-w-sm">{error}</Notice>}
       {report && (

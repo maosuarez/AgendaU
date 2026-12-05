@@ -79,7 +79,7 @@ def test_only_fitting_unpassed_unselected_subjects_with_reasons(term):
     item = body["items"][0]
     assert item["reasons"] == ["Fits your week", "No extra days on campus", "3 credits (you need 4)"]
     assert [g["code"] for g in item["groups"]] and item["new_days"] == []
-    assert body["open_mode"] is True and body["notice"].startswith("Choose your program")
+    assert body["open_mode"] is True and body["notice"].startswith("Choose your study plan")
 
 
 def test_nothing_fits_reports_conflicts(term):
@@ -205,3 +205,47 @@ def test_combinations_respect_the_time_bound(term):
     elapsed = clock.perf_counter() - start
     assert r.status_code == 200 and r.json()["proposals"] == []  # 4 subjects can never reach 30
     assert r.json()["truncated"] is True and elapsed < 2.5, elapsed
+
+
+def test_study_plan_and_prerequisite_exclusions_and_generator_courses(term):
+    from app.models.curriculum import Curriculum, CurriculumItem, CurriculumSemester
+    from app.models.profile_curriculum import ProfileCurriculum
+
+    plan_subj = offer(term, "Plan Core", credits=3, meetings=[("Monday", 7, 9)])
+    with_prereq = offer(term, "Advanced Topic", credits=3, meetings=[("Tuesday", 10, 12)])
+    open_elective = offer(term, "Music Appreciation", credits=2, meetings=[("Wednesday", 10, 12)])
+    # Flexible Generator course: Monday 10-12 or Tuesday 10-12 -> Wednesday 10-12 fits!
+    gen_a = offer(term, "Flexible Math", meetings=[("Monday", 10, 12)])
+    offer(term, None, subject=gen_a["subject_id"], meetings=[("Tuesday", 10, 12)])
+
+    with TestingSessionLocal() as db:
+        p = db.query(Profile).filter(Profile.id == 1).first()
+        if p is None:
+            p = Profile(id=1, name="V", email="v@x.com", role="viewer")
+            p.set_password("Secret123!")
+            db.add(p)
+            db.flush()
+        db.query(Subject).filter(Subject.id == with_prereq["subject_id"]).update(
+            {Subject.prerequisites: "REQUIRES: Intro"}, synchronize_session=False
+        )
+        cur = Curriculum(program_code="ING-INF", program_name="Ing Inf", version="2025-1")
+        sem = CurriculumSemester(number=1, credit_limit=16, items=[
+            CurriculumItem(position=0, name="Plan Core", kind="subject", credits=3, catalog_code=plan_subj["catalog_code"]),
+        ])
+        cur.semesters.append(sem)
+        db.add(cur)
+        db.add(ProfileCurriculum(profile_id=1, program_code="ING-INF", version="2025-1", passed_keys=[]))
+        db.commit()
+
+    try:
+        body = recommend(term, courses=[{"subject": "Flexible Math"}])
+        assert names(body) == ["Music Appreciation"]
+        assert body["study_plan"] == "Ing Inf · 2025-1"
+        assert "outside your study plan" in body["notice"]
+    finally:
+        with TestingSessionLocal() as db:
+            db.query(ProfileCurriculum).filter(ProfileCurriculum.profile_id == 1).delete()
+            db.query(CurriculumItem).delete()
+            db.query(CurriculumSemester).delete()
+            db.query(Curriculum).delete()
+            db.commit()

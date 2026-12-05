@@ -145,6 +145,7 @@ def test_fit_agrees_with_generator():
 
 @pytest.mark.parametrize("body", [
     {"selected_codes": list(range(1000, 1021))},
+    {"courses": [{"subject": f"S{i}"} for i in range(13)]},
     {"subject_ids": list(range(1, 52))},
     {"page_size": 101},
     {"q": "x" * 101},
@@ -156,3 +157,19 @@ def test_bounds_are_422(body):
 
 def test_limits_accepted():
     assert fit(selected_codes=list(range(1000, 1020)), subject_ids=list(range(1, 51))).status_code == 200
+
+
+def test_generator_courses_multi_option_fit():
+    # Física has 2001 (Mon 08-10) and 2002 (Tue 08-10).
+    # Cálculo 1001 is Mon 07-09 (clashes with Física 2001, fits Física 2002).
+    # Passing Cálculo 1001 as a flexible Generator course means Física 2002 fits and 2001 conflicts.
+    # Passing Cálculo without code restrictions (1001 Mon 07-09 OR 1002 Wed 07-09) means BOTH Física 2001 and 2002 fit!
+    r_one = fit(courses=[{"subject": "Cálculo", "codes": [1001]}], page_size=100)
+    assert r_one.status_code == 200
+    fis_one = {g["code"]: g["verdict"] for g in by_name(r_one)["Física"]["groups"]}
+    assert fis_one[2001] == "conflicts" and fis_one[2002] == "fits"
+
+    r_flex = fit(courses=[{"subject": "Cálculo"}], page_size=100)
+    assert r_flex.status_code == 200
+    fis_flex = {g["code"]: g["verdict"] for g in by_name(r_flex)["Física"]["groups"]}
+    assert fis_flex[2001] == "fits" and fis_flex[2002] == "fits"

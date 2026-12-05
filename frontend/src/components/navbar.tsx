@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
 import type { LucideIcon } from "lucide-react"
-import { Menu, X, LogOut, User, BookOpen, Settings, Users, Share2, Bookmark, CalendarRange, ChevronDown, Compass, Sparkles } from "lucide-react"
+import { Menu, X, LogOut, User, BookOpen, Settings, Users, Share2, Bookmark, CalendarRange, ChevronDown, Compass } from "lucide-react"
 import { useAuth } from "@/app/auth-context"
 import { Button } from "@/components/ui/button"
 import { LogoMark } from "@/components/logo"
@@ -30,7 +30,6 @@ export function Navbar() {
     ? [
         { href: "/dashboard", label: "Generate", icon: CalendarRange },
         { href: "/explore", label: "Explore", icon: Compass },
-        { href: "/electives", label: "Electives", icon: Sparkles },
         { href: "/saved-schedules", label: "Saved", icon: Bookmark },
         { href: "/shared-schedules", label: "Shared", icon: Share2 },
         ...(user.role === "creator" ? [{ href: "/courses", label: "Courses", icon: BookOpen }] : []),

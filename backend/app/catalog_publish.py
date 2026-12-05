@@ -42,10 +42,10 @@ from app.models.comment import Comment
 from app.models.course import Course
 from app.models.course_schedule import CourseSchedule
 from app.models.schedule_instructor import ScheduleInstructor
-from app.models.subject import SOURCE_CATALOG, SOURCE_MANUAL, Subject
+from app.models.subject import SOURCE_CATALOG, SOURCE_MANUAL, Subject, SubjectCatalogCode
 from app.models.teacher import Teacher
 from app.models.term import Term
-from app.text_search import fold
+from app.text_search import fold, normalize_subject_name, subject_name_key
 
 # More than this share of active groups disappearing needs a second confirmation.
 DROP_CONFIRM_RATIO = 0.20
@@ -96,9 +96,16 @@ class _Resolver:
     """Maps snapshot subjects and instructors to existing rows, without writing."""
 
     def __init__(self, db: Session, existing: Sequence[Course], groups: Dict[int, Group]):
-        self.by_code: Dict[str, Subject] = {
-            s.catalog_code: s for s in db.query(Subject).filter(Subject.catalog_code.isnot(None))
-        }
+        self.by_code: Dict[str, Subject] = {}
+        for row in db.query(SubjectCatalogCode).options(joinedload(SubjectCatalogCode.subject)).all():
+            if row.subject is not None:
+                self.by_code[row.catalog_code] = row.subject
+        self.by_name: Dict[str, Subject] = {}
+        for s in db.query(Subject).order_by(Subject.id):
+            if s.catalog_code and s.catalog_code not in self.by_code:
+                self.by_code[s.catalog_code] = s
+            self.by_name[s.normalized_name or subject_name_key(s.name)] = s
+
         # A manual subject (no catalog code) is reconciled with the catalog code
         # of its own groups when the names match ignoring case and accents.
         self.claims: Dict[str, Subject] = {}
@@ -108,7 +115,7 @@ class _Resolver:
             if (
                 g is not None and s is not None and s.catalog_code is None and s.id not in claimed
                 and g.catalog_code not in self.by_code and g.catalog_code not in self.claims
-                and fold(s.name) == fold(g.name)
+                and subject_name_key(s.name) == subject_name_key(g.name)
             ):
                 self.claims[g.catalog_code] = s
                 claimed.add(s.id)
@@ -119,19 +126,25 @@ class _Resolver:
         self.new_teachers: Dict[str, str] = {}
         self.subject_names: Dict[str, str] = {}
 
-    def subject(self, code: str) -> Optional[Subject]:
-        return self.by_code.get(code) or self.claims.get(code)
+    def subject(self, code: str, name: Optional[str] = None) -> Optional[Subject]:
+        s = self.by_code.get(code) or self.claims.get(code)
+        if s is None and name:
+            s = self.by_name.get(subject_name_key(name))
+        return s
 
     def subject_key(self, g: Group) -> Key:
-        s = self.subject(g.catalog_code)
-        return ("id", s.id) if s is not None else ("new", g.catalog_code)
+        s = self.subject(g.catalog_code, g.name)
+        return ("id", s.id) if s is not None else ("new", subject_name_key(g.name))
 
     def subject_name(self, g: Group) -> str:
-        if g.catalog_code not in self.subject_names:
-            s = self.subject(g.catalog_code)
-            keep = s is not None and fold(s.name) == fold(g.name)
-            self.subject_names[g.catalog_code] = s.name if keep else g.name
-        return self.subject_names[g.catalog_code]
+        norm = subject_name_key(g.name)
+        if norm not in self.subject_names:
+            s = self.subject(g.catalog_code, g.name)
+            if s is not None and subject_name_key(s.name) == norm:
+                self.subject_names[norm] = s.name
+            else:
+                self.subject_names[norm] = normalize_subject_name(g.name)
+        return self.subject_names[norm]
 
     def teacher_key(self, name: str) -> Key:
         folded = fold(name)
@@ -186,7 +199,8 @@ class Plan:
     inactivated: List[Course] = field(default_factory=list)
     active_before: int = 0
     subject_updates: List[Tuple[Subject, Dict[str, object]]] = field(default_factory=list)
-    new_subjects: Dict[str, Group] = field(default_factory=dict)
+    new_subjects: Dict[str, Tuple[Group, List[str]]] = field(default_factory=dict)
+    new_aliases: List[Tuple[Subject, str]] = field(default_factory=list)
 
     @property
     def report(self) -> Report:
@@ -198,7 +212,10 @@ class Plan:
 
     @property
     def has_changes(self) -> bool:
-        return bool(self.new or self.changed or self.inactivated or self.subject_updates or self.term is None)
+        return bool(
+            self.new or self.changed or self.inactivated
+            or self.subject_updates or self.new_aliases or self.term is None
+        )
 
     def counts(self) -> Dict[str, int]:
         return {
@@ -249,29 +266,38 @@ def plan_publication(db: Session, parsed: Parsed) -> Plan:
         (c for c in existing if c.is_active and c.code not in groups), key=lambda c: c.code
     )
 
-    # Subject rows to create or update (catalog code, name, career).
+    # Subject rows to create or update (catalog code, name, career, aliases).
     career = clean_text(parsed.snapshot.career)
-    seen: set = set()
+    seen_codes: set = set()
+    pending_updates: Dict[int, Tuple[Subject, Dict[str, object]]] = {}
+    seen_aliases: set = set()
     for g in parsed.groups:
-        if g.catalog_code in seen:
+        if g.catalog_code in seen_codes:
             continue
-        seen.add(g.catalog_code)
-        s = resolver.subject(g.catalog_code)
+        seen_codes.add(g.catalog_code)
+        norm = subject_name_key(g.name)
+        s = resolver.subject(g.catalog_code, g.name)
         if s is None:
-            plan.new_subjects[g.catalog_code] = g
+            if norm not in plan.new_subjects:
+                plan.new_subjects[norm] = (g, [g.catalog_code])
+            elif g.catalog_code not in plan.new_subjects[norm][1]:
+                plan.new_subjects[norm][1].append(g.catalog_code)
             continue
-        update: Dict[str, object] = {}
-        if s.catalog_code != g.catalog_code:
+        if g.catalog_code not in resolver.by_code and g.catalog_code not in seen_aliases:
+            seen_aliases.add(g.catalog_code)
+            plan.new_aliases.append((s, g.catalog_code))
+        _, update = pending_updates.setdefault(s.id, (s, {}))
+        if s.catalog_code is None and "catalog_code" not in update:
             update["catalog_code"] = g.catalog_code
-        if s.name != resolver.subject_name(g):
-            update["name"] = resolver.subject_name(g)
+        desired_name = resolver.subject_name(g)
+        if s.name != desired_name:
+            update["name"] = desired_name
         if s.career is None and career:
             update["career"] = career
         for attr, value in _detail_values(parsed.details.get(g.catalog_code), s).items():
             if getattr(s, attr) != value:
                 update[attr] = value
-        if update:
-            plan.subject_updates.append((s, update))
+    plan.subject_updates = [(s, u) for s, u in pending_updates.values() if u]
     return plan
 
 
@@ -321,12 +347,27 @@ def apply_plan(db: Session, plan: Plan, snapshot_sha256: str) -> CatalogPublicat
 
     career = clean_text(snap.career)
     subjects: Dict[str, Subject] = {}
-    for code, g in plan.new_subjects.items():
-        subjects[code] = Subject(
-            catalog_code=code, name=g.name, career=career,
-            **_detail_values(plan.parsed.details.get(code), None),
+    for norm, (g, codes) in plan.new_subjects.items():
+        details: Dict[str, object] = {}
+        for code in codes:
+            for attr, val in _detail_values(plan.parsed.details.get(code), None).items():
+                if attr not in details or details[attr] is None:
+                    details[attr] = val
+        s = Subject(
+            catalog_code=codes[0], name=normalize_subject_name(g.name), career=career,
+            **details,
         )
-        db.add(subjects[code])
+        for code in codes:
+            s.catalog_code_aliases.append(SubjectCatalogCode(catalog_code=code))
+        subjects[norm] = s
+        db.add(s)
+
+    aliases_created: List[SubjectCatalogCode] = []
+    for s, code in plan.new_aliases:
+        alias = SubjectCatalogCode(subject=s, catalog_code=code)
+        db.add(alias)
+        aliases_created.append(alias)
+
     subject_prev = []
     for s, update in plan.subject_updates:
         subject_prev.append({"id": s.id, **{attr: getattr(s, attr) for attr in SUBJECT_FIELDS}})
@@ -346,7 +387,7 @@ def apply_plan(db: Session, plan: Plan, snapshot_sha256: str) -> CatalogPublicat
         return teachers[folded]
 
     def subject_of(g: Group) -> Subject:
-        return r.subject(g.catalog_code) or subjects[g.catalog_code]
+        return r.subject(g.catalog_code, g.name) or subjects[subject_name_key(g.name)]
 
     created: List[Course] = []
     for g in plan.new:
@@ -385,6 +426,7 @@ def apply_plan(db: Session, plan: Plan, snapshot_sha256: str) -> CatalogPublicat
             "term_created": term_created,
             "courses_created": [c.id for c in created],
             "subjects_created": [s.id for s in subjects.values()],
+            "aliases_created": [a.id for a in aliases_created],
             "teachers_created": [t.id for t in teachers.values()],
             "subjects": subject_prev,
             "courses": course_prev,
@@ -456,6 +498,11 @@ def revert_publication(db: Session, publication: CatalogPublication) -> Dict[str
             summary["deleted"] += 1
     db.flush()
 
+    for aid in prev.get("aliases_created", ()):
+        alias = db.get(SubjectCatalogCode, aid)
+        if alias is not None:
+            db.delete(alias)
+    db.flush()
     for record in prev["subjects"]:
         s = db.get(Subject, record["id"])
         if s is not None:

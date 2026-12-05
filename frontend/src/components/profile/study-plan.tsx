@@ -224,7 +224,7 @@ export function StudyPlan() {
             )}
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {plan.semesters.map((s) => {
               const semDone = s.items.filter((i) => passed.has(i.key)).reduce((n, i) => n + i.credits, 0)
               return (

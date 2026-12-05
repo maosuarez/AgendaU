@@ -193,7 +193,7 @@ def test_subject_with_different_name_takes_siga_text(tmp_path, snap):
     with TestingSessionLocal() as db:
         publish(db, path, "publish")
         course = db.get(Course, manual_id)
-        assert course.subject == "FISICA MECANICA"
+        assert course.subject == "Fisica mecanica"
         assert course.subject_id != old_subject  # names differ: not reconciled
         assert course.teacher_id is None
 
@@ -382,3 +382,21 @@ def test_details_only_change_is_published_and_reverted(tmp_path, snap):
         assert cp.revert(db, snap["term"], confirm=answers("revert")) == 0
         db.refresh(calc)
         assert calc.credits == 3 and calc.attributes == ["Basic sciences"]
+
+
+def test_snapshot_merges_same_name_across_catalog_codes_and_normalizes_casing(tmp_path, snap):
+    from app.models.subject import SubjectCatalogCode
+    n = snap["_n"]
+    snap["areas"].append({"code": f"ADM{n}", "name": "Admin", "status": "done", "reported_count": 1, "parsed_count": 1, "error": None})
+    snap["groups"].append({"class_number": 1004, "area": f"ADM{n}", "catalog_number": "9901", "name": "  calcULO   diferencial ", "section": "1-LEC", "component": "LEC", "status": "Abierta"})
+    snap["blocks"].append({"class_number": 1004, "position": 1, "day": "Tuesday", "start_time": "10:00", "end_time": "12:00", "start_date": "2027-01-25", "end_date": "2027-05-29", "location": "AULA 200", "instructors": []})
+    snap["areas"][0]["reported_count"] = 3
+    with TestingSessionLocal() as db:
+        publish(db, write(tmp_path, snap, "merged.json"), "publish")
+        term = db.query(Term).filter(Term.code == snap["term"]).one()
+        c1001 = db.query(Course).filter(Course.term_id == term.id, Course.code == 1001).one()
+        c1004 = db.query(Course).filter(Course.term_id == term.id, Course.code == 1004).one()
+        assert c1001.subject_id == c1004.subject_id
+        assert c1001.subject_ref.name == "Calculo diferencial"
+        aliases = {a.catalog_code for a in db.query(SubjectCatalogCode).filter(SubjectCatalogCode.subject_id == c1001.subject_id)}
+        assert aliases == {f"MATFIS{n}EI21302", f"ADM{n}9901"}

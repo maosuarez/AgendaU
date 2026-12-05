@@ -10,8 +10,8 @@ from typing import Dict, Iterable, List, Sequence
 
 from sqlalchemy.orm import Session
 
-from app.models.subject import SOURCE_MANUAL, SOURCE_SUGGESTED, Subject, SubjectKeyword
-from app.text_search import fold
+from app.models.subject import SOURCE_MANUAL, SOURCE_SUGGESTED, Subject, SubjectCatalogCode, SubjectKeyword
+from app.text_search import fold, subject_name_key
 
 # "REQUIRES: A, B and C" -> drop the "REQUIRES:" label, split on separators.
 _LABEL = re.compile(r"^[^:]{0,40}:\s*")
@@ -24,30 +24,54 @@ def prerequisite_parts(text: str) -> List[str]:
     return [p.strip(" .()") for p in _SEPARATORS.split(text) if p.strip(" .()")]
 
 
+def _subjects_by_codes(db: Session, codes: Sequence[str]) -> Dict[str, Subject]:
+    if not codes:
+        return {}
+    found: Dict[str, Subject] = {}
+    for alias in (
+        db.query(SubjectCatalogCode)
+        .filter(SubjectCatalogCode.catalog_code.in_(codes))
+        .all()
+    ):
+        if alias.subject is not None:
+            found[alias.catalog_code] = alias.subject
+    missing = [c for c in codes if c not in found]
+    if missing:
+        for s in db.query(Subject).filter(Subject.catalog_code.in_(missing)):
+            found[s.catalog_code] = s
+    return found
+
+
 def prerequisite_links(db: Session, subject: Subject) -> List[Subject]:
     """Subjects the prerequisite names unambiguously.
 
-    Codes given by the snapshot link directly. Otherwise each part of the text
-    links only when it equals exactly one subject name ignoring case and
-    accents (several subjects may share a name: then it stays text only).
+    Codes given by the snapshot link directly via catalog code aliases. Otherwise
+    each part of the text links when it matches a canonical subject by normalized name.
     """
-    codes = [c for c in (subject.prerequisite_codes or []) if c != subject.catalog_code]
+    own_codes = set(subject.all_catalog_codes)
+    codes = [c for c in (subject.prerequisite_codes or []) if c not in own_codes]
     if codes:
-        found = {s.catalog_code: s for s in db.query(Subject).filter(Subject.catalog_code.in_(codes))}
-        return [found[c] for c in codes if c in found]
+        found = _subjects_by_codes(db, codes)
+        links: List[Subject] = []
+        for c in codes:
+            target = found.get(c)
+            if target is not None and target.id != subject.id and target not in links:
+                links.append(target)
+        return links
     if not subject.prerequisites:
         return []
-    parts = [fold(p) for p in prerequisite_parts(subject.prerequisites)]
+    parts = [subject_name_key(p) for p in prerequisite_parts(subject.prerequisites)]
     if not parts:
         return []
-    by_name: Dict[str, List[Subject]] = {}
-    for s in db.query(Subject).filter(Subject.id != subject.id):
-        by_name.setdefault(fold(s.name), []).append(s)
-    links: List[Subject] = []
+    by_name: Dict[str, Subject] = {
+        (s.normalized_name or subject_name_key(s.name)): s
+        for s in db.query(Subject).filter(Subject.id != subject.id)
+    }
+    links = []
     for part in parts:
-        matches = by_name.get(part, [])
-        if len(matches) == 1 and matches[0] not in links:
-            links.append(matches[0])
+        match = by_name.get(part)
+        if match is not None and match not in links:
+            links.append(match)
     return links
 
 
@@ -89,7 +113,7 @@ def apply_suggestions(db: Session, suggestions) -> dict:
     suggested description is set only when the subject has none.
     """
     codes = [s.catalog_code for s in suggestions]
-    by_code = {s.catalog_code: s for s in db.query(Subject).filter(Subject.catalog_code.in_(codes))} if codes else {}
+    by_code = _subjects_by_codes(db, codes)
     report = {"subjects_updated": 0, "keywords_added": 0, "descriptions_set": 0,
               "keywords_over_limit": 0, "unknown_codes": []}
     for item in suggestions:

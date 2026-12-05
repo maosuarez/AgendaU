@@ -111,48 +111,56 @@ def test_block_instructors_are_returned():
     assert labs[0]["schedules"][0]["instructors"] == ["Nora", "Iván"]
 
 
-def _make_ambiguous():
+def _make_merged():
+    from app.models.subject import SubjectCatalogCode
     with TestingSessionLocal() as db:
-        a = Subject(name="Biología", catalog_code="BIO1001")
-        b = Subject(name="Biología", catalog_code="BIO2002")
-        db.add_all([a, b])
-        db.flush()
-        db.query(Course).filter(Course.code.in_([7001, 7101])).update({Course.subject_id: a.id}, synchronize_session=False)
-        db.query(Course).filter(Course.code.in_([7002, 7102])).update({Course.subject_id: b.id}, synchronize_session=False)
+        bio = db.query(Subject).filter(Subject.normalized_name == "biologia").first()
+        if bio is None:
+            bio = Subject(name="Biología", catalog_code="BIO1001")
+            db.add(bio)
+            db.flush()
+        else:
+            bio.catalog_code = "BIO1001"
+            db.flush()
+        existing = {a.catalog_code for a in bio.catalog_code_aliases}
+        for code in ("BIO1001", "BIO2002"):
+            if code not in existing:
+                bio.catalog_code_aliases.append(SubjectCatalogCode(catalog_code=code))
+        db.query(Course).filter(Course.code.in_([7001, 7101, 7002, 7102])).update(
+            {Course.subject_id: bio.id}, synchronize_session=False
+        )
         db.commit()
 
 
-def test_ambiguous_name_lists_catalog_codes():
-    _make_ambiguous()
+def test_merged_subject_combines_all_catalog_groups():
+    _make_merged()
     r = gen({"Biología": {}})
-    assert r.status_code == 400
-    assert "BIO1001" in r.json()["detail"] and "BIO2002" in r.json()["detail"]
-
-
-def test_catalog_code_disambiguates():
-    _make_ambiguous()
-    r = gen({"Biología": {"catalog_code": "BIO2002"}})
     assert r.status_code == 200, r.text
-    assert combos(r) == [(7002, 7102)]
-    assert {c["catalog_code"] for c in r.json()[0]["courses"]} == {"BIO2002"}
+    found = combos(r)
+    assert (7001, 7101) in found or (7002, 7102) in found
+    # Case- and accent-insensitive name also resolves the canonical subject.
+    r2 = gen({"BIOLOGIA": {"catalog_code": "BIO2002"}})
+    assert r2.status_code == 200, r2.text
+    assert len(combos(r2)) >= 2
 
 
-# ---- search endpoints with same-name subjects (fix-generator-same-name-subjects) ----
+# ---- search endpoints with merged subjects ----
 
-def test_subject_search_lists_each_catalog_subject():
-    _make_ambiguous()
+def test_subject_search_lists_one_canonical_subject():
+    _make_merged()
     hits = [h for h in client.get("/courses/search/subjects?query=biolog").json() if h["subject"] == "Biología"]
-    assert sorted(h["catalog_code"] for h in hits) == ["BIO1001", "BIO2002"]
-    assert all(h["count"] == 2 for h in hits)
+    assert len(hits) == 1
+    assert hits[0]["catalog_code"] == "BIO1001"
+    assert hits[0]["count"] == 4
 
 
-def test_codes_and_teachers_narrowed_by_catalog_code():
-    _make_ambiguous()
-    codes = client.get("/courses/search/codes", params={"subject": "Biología", "catalog_code": "BIO2002"})
-    assert sorted(c["code"] for c in codes.json()) == [7002, 7102]
+def test_codes_and_teachers_resolve_canonical_subject_and_aliases():
+    _make_merged()
     every = client.get("/courses/search/codes", params={"subject": "Biología"})
-    assert len(every.json()) == 4
-    teachers = client.get("/courses/search/teachers", params={"subject": "Biología", "catalog_code": "BIO2002"})
+    assert sorted(c["code"] for c in every.json()) == [7001, 7002, 7101, 7102]
+    alias = client.get("/courses/search/codes", params={"subject": "Biología", "catalog_code": "BIO2002"})
+    assert sorted(c["code"] for c in alias.json()) == [7001, 7002, 7101, 7102]
+    teachers = client.get("/courses/search/teachers", params={"subject": "biologia", "catalog_code": "BIO2002"})
     assert teachers.status_code == 200
 
 

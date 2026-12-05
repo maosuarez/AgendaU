@@ -36,6 +36,7 @@ class SubjectDetail(BaseModel):
     id: int
     name: str
     catalog_code: Optional[str] = None
+    catalog_codes: List[str] = Field(default_factory=list)
     career: Optional[str] = None
     area: Optional[AreaOut] = None
     credits: Optional[int] = None
@@ -75,6 +76,7 @@ class SearchItem(BaseModel):
     subject_id: int
     name: str
     catalog_code: Optional[str] = None
+    catalog_codes: List[str] = Field(default_factory=list)
     area: Optional[AreaOut] = None
     credits: Optional[int] = None
     attributes: List[str] = Field(default_factory=list)

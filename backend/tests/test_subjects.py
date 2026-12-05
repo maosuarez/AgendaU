@@ -206,11 +206,11 @@ def test_get_codes_subject_not_found(sample_data):
     assert response.status_code == 404
     assert "No courses found for this subject" in response.json()["detail"]
 
-def test_get_codes_case_sensitive(sample_data):
-    """Test 15: Búsqueda de códigos es case-sensitive para materia"""
-    response = client.get("/courses/search/codes?subject=matemáticas")
-    # Debe fallar porque "matemáticas" != "Matemáticas"
-    assert response.status_code == 404
+def test_get_codes_case_and_accent_insensitive(sample_data):
+    """Test 15: Búsqueda de códigos ignora mayúsculas y tildes"""
+    response = client.get("/courses/search/codes?subject=matematicas")
+    assert response.status_code == 200
+    assert sorted(c["code"] for c in response.json()) == [1234, 2345]
 
 def test_get_codes_missing_subject_param(sample_data):
     """Test 16: Petición sin parámetro subject"""

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.catalog_publication import CatalogPublication
 from app.models.course import Course
 from app.models.subject import Subject, SubjectKeyword
-from app.text_search import fold
+from app.text_search import fold, subject_name_key
 
 INDEX_TTL = 60  # seconds
 PREFIX_MIN = 4
@@ -77,6 +77,9 @@ class SubjectDoc:
     description: Optional[str]
     group_count: int
     prerequisites: Optional[str] = None
+    prerequisite_codes: Tuple[str, ...] = ()
+    catalog_codes: Tuple[str, ...] = ()
+    normalized_name: str = ""
     vocab: Dict[str, FrozenSet[str]] = field(hash=False, compare=False, default_factory=dict)
     folded_attributes: FrozenSet[str] = frozenset()
 
@@ -152,19 +155,29 @@ def _build(db: Session, term_id: int) -> TermIndex:
         .all()
     )
     subjects = (
-        db.query(Subject).options(selectinload(Subject.keywords)).filter(Subject.id.in_(counts)).all()
+        db.query(Subject)
+        .options(selectinload(Subject.keywords), selectinload(Subject.catalog_code_aliases))
+        .filter(Subject.id.in_(counts))
+        .all()
         if counts else []
     )
     docs = []
     for s in subjects:
         attributes = tuple(s.attributes or ())
+        all_codes = tuple(s.all_catalog_codes)
+        name_vocab = words(s.name)
+        for code in all_codes:
+            name_vocab = name_vocab | words(code)
         docs.append(SubjectDoc(
             subject_id=s.id, name=s.name, catalog_code=s.catalog_code, career=s.career,
             area_code=s.area_code, area_name=s.area_name, credits=s.credits,
             attributes=attributes, description=s.description, group_count=counts[s.id],
             prerequisites=s.prerequisites,
+            prerequisite_codes=tuple(s.prerequisite_codes or ()),
+            catalog_codes=all_codes,
+            normalized_name=s.normalized_name or subject_name_key(s.name),
             vocab={
-                "name": words(s.name) | words(s.catalog_code),
+                "name": name_vocab,
                 "keyword": frozenset().union(*(words(k.keyword) for k in s.keywords)),
                 "area": words(s.area_name) | words(s.area_code),
                 "attribute": frozenset().union(*(words(a) for a in attributes)),

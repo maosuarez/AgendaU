@@ -40,7 +40,7 @@ def subject_detail(db: Session, s: Subject) -> SubjectDetail:
                    for p in prerequisite_links(db, s)],
         )
     return SubjectDetail(
-        id=s.id, name=s.name, catalog_code=s.catalog_code, career=s.career,
+        id=s.id, name=s.name, catalog_code=s.catalog_code, catalog_codes=s.all_catalog_codes, career=s.career,
         area=AreaOut(code=s.area_code, name=s.area_name) if s.area_code else None,
         credits=s.credits, description=s.description,
         description_source=s.description_source if s.description else None,
@@ -66,7 +66,7 @@ def _snippet(text: Optional[str]) -> Optional[str]:
 def search_item(hit: subject_search.Hit) -> SearchItem:
     d = hit.doc
     return SearchItem(
-        subject_id=d.subject_id, name=d.name, catalog_code=d.catalog_code,
+        subject_id=d.subject_id, name=d.name, catalog_code=d.catalog_code, catalog_codes=list(d.catalog_codes),
         area=AreaOut(code=d.area_code, name=d.area_name) if d.area_code else None,
         credits=d.credits, attributes=list(d.attributes), description=_snippet(d.description),
         group_count=d.group_count, score=hit.score, reasons=list(hit.reasons),

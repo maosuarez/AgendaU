@@ -15,7 +15,7 @@ from app.main import app
 from app.auth import get_current_user
 from app.models.curriculum import Curriculum, CurriculumItem, CurriculumSemester
 from app.models.profile import Profile
-from app.models.subject import Subject
+from app.models.subject import Subject, SubjectCatalogCode
 from app.schemas.curriculum import CurriculumIn
 
 SAMPLE = Path(__file__).resolve().parent / "fixtures" / "sample_curriculum.json"
@@ -32,8 +32,14 @@ def catalog(isolated_catalog):  # noqa: F811  (after its marks, so its cleanup r
             Subject(name="DIFFERENTIAL CALCULUS", catalog_code="MAT101"),
             Subject(name="Intro to Programming", catalog_code="PRG100"),
             Subject(name="Integral calculus", catalog_code="MAT200"),
-            Subject(name="Probability I", catalog_code="EST100"),
-            Subject(name="Probability I", catalog_code="EST900"),
+            Subject(
+                name="Probability I",
+                catalog_code="EST100",
+                catalog_code_aliases=[
+                    SubjectCatalogCode(catalog_code="EST100"),
+                    SubjectCatalogCode(catalog_code="EST900"),
+                ],
+            ),
         ])
         db.commit()
     app.dependency_overrides[get_current_user] = lambda: CREATOR
@@ -173,10 +179,10 @@ def test_catalog_matching_by_code_unique_name_and_reports():
     assert codes["Intro to Programming"] == "PRG100"        # by code
     assert codes["Integral Calculus"] == "MAT200"           # by unique folded name
     assert codes["Differential Calculus"] == "MAT101"
-    assert codes["Probability I"] is None                   # two subjects share the name
+    assert codes["Probability I"] == "EST100"
     assert codes["Electiva"] is None and codes["Emphasis 1"] is None  # slots are not matched
-    assert body["matched"] == 3
-    assert [(u["semester"], u["name"]) for u in body["ambiguous"]] == [(2, "Probability I")]
+    assert body["matched"] == 4
+    assert body["ambiguous"] == []
     assert {u["name"] for u in body["unmatched"]} == {"Basic Language Skills", "Object Oriented Programming", "Degree Seminar"}
 
 
