@@ -61,7 +61,7 @@ function useDebounced<T>(value: T, ms: number): T {
 
 export default function ExplorePage() {
   return (
-    <AppShell>
+    <AppShell fit>
       <Suspense fallback={<PageLoader />}>
         <Explore />
       </Suspense>
@@ -174,9 +174,9 @@ function Explore() {
         actions={user?.role === "creator" ? <SuggestionImport /> : undefined}
       />
 
-      <div className="grid gap-5 lg:grid-cols-[18rem_1fr]">
-        <div className="flex flex-col gap-5">
-          <Panel title="Filters">
+      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <div className="flex flex-col gap-5 lg:min-h-0">
+          <Panel title="Filters" className="shrink-0">
             <div className="flex flex-col gap-4 p-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="explore-q">Theme or name</Label>
@@ -256,7 +256,7 @@ function Explore() {
           </Panel>
 
           {areas.length > 0 && (
-            <Panel title="Browse areas" meta={areas.length} className="hidden lg:flex" bodyClassName="max-h-80 overflow-y-auto">
+            <Panel title="Browse areas" meta={areas.length} className="hidden lg:flex lg:flex-1" bodyClassName="overflow-y-auto">
               <ul className="flex flex-col py-1">
                 {areas.map((a) => (
                   <li key={a.code}>
@@ -281,6 +281,7 @@ function Explore() {
 
         <Panel
           title="Subjects"
+          bodyClassName="lg:overflow-y-auto"
           meta={results ? `${results.total} found` : undefined}
           footer={
             results && pages > 1 ? (

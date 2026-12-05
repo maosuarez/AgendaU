@@ -106,7 +106,7 @@ export default function ElectivesPage() {
   }
 
   return (
-    <AppShell>
+    <AppShell fit>
       <PageHeader
         eyebrow={term ? `Term ${term}` : "Electives"}
         title="Find"
@@ -114,10 +114,11 @@ export default function ElectivesPage() {
         description="Electives that fit your week, ranked by what you like. What you enter here stays on this device."
       />
 
-      <div className="grid gap-5 lg:grid-cols-[20rem_1fr]">
+      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <Panel
           title="Your situation"
           description="Saved only in this browser."
+          bodyClassName="lg:overflow-y-auto"
           footer={
             <Button variant="ghost" size="sm" onClick={clear} className="text-destructive hover:text-destructive">
               <Trash2 className="size-4" aria-hidden="true" /> Clear my data
@@ -211,10 +212,12 @@ export default function ElectivesPage() {
           </div>
         </Panel>
 
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-5 lg:min-h-0">
           {results?.notice && <Notice tone="info">{results.notice}</Notice>}
 
           <Panel
+            className="lg:min-h-[12rem] lg:flex-1"
+            bodyClassName="lg:overflow-y-auto"
             title="Recommended"
             meta={results ? `${results.total} fit your week` : undefined}
             footer={
@@ -254,6 +257,8 @@ export default function ElectivesPage() {
           </Panel>
 
           <Panel
+            className="shrink-0 lg:max-h-[45%]"
+            bodyClassName="lg:overflow-y-auto"
             title="Reach your missing credits"
             description="Sets of electives that fit together and with your week, at most 2 credits over."
             actions={
