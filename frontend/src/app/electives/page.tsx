@@ -131,18 +131,28 @@ export default function ElectivesPage() {
                 id="el-program"
                 className={SELECT_CLS}
                 value={profile.program}
+                disabled={programs !== null && programs.length === 0 && !profile.program}
+                aria-describedby="el-program-hint"
                 onChange={(e) => set((p) => ({ ...p, program: e.target.value, category: "" }))}
               >
-                <option value="">Any program (open search)</option>
+                <option value="">{programs === null ? "Loading programs…" : programs.length === 0 ? "No program lists loaded yet" : "Any program (open search)"}</option>
                 {(programs ?? []).map((p) => (
                   <option key={p.code} value={p.code}>
                     {p.name}
                   </option>
                 ))}
               </select>
-              {program && (
-                <span className="text-xs text-muted-foreground">
+              {program ? (
+                <span id="el-program-hint" className="text-xs text-muted-foreground">
                   {program.version ? `${program.version} · ` : ""}list updated {new Date(program.imported_at).toLocaleDateString()}
+                </span>
+              ) : programs !== null && programs.length === 0 ? (
+                <span id="el-program-hint" className="text-xs text-muted-foreground">
+                  No program has an elective list yet, so the search covers every offered subject. A course administrator can load one.
+                </span>
+              ) : (
+                <span id="el-program-hint" className="text-xs text-muted-foreground">
+                  Choosing your program limits results to its elective list and unlocks its categories.
                 </span>
               )}
             </div>
