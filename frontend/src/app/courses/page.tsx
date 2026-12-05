@@ -162,6 +162,7 @@ export default function CoursesPage() {
   } | null>(null)
   const [bulkParseError, setBulkParseError] = useState("")
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
+  const [collapsedSole, setCollapsedSole] = useState<string | null>(null)
   const detailRef = useRef<HTMLDivElement>(null)
 
   // Below lg the detail panel is not beside the list: bring it into view
@@ -360,13 +361,19 @@ export default function CoursesPage() {
   }, [filteredCourses])
 
   const searching = searchTerm.trim() !== ""
-  const toggleGroup = (key: string) =>
+  // A search or the fit filter that leaves a single subject shows its sections right away.
+  const soleGroup = (searching || onlyFitting) && groups.length === 1 ? groups[0].key : null
+  const isExpanded = (key: string) => openGroups.has(key) || (key === soleGroup && collapsedSole !== key)
+  const toggleGroup = (key: string) => {
+    const collapse = isExpanded(key)
     setOpenGroups((prev) => {
       const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
+      if (collapse) next.delete(key)
       else next.add(key)
       return next
     })
+    setCollapsedSole(collapse && key === soleGroup ? key : null)
+  }
 
   const selectCourse = (course: Course) => {
     setSelectedCourse(course)
@@ -544,7 +551,7 @@ export default function CoursesPage() {
           ) : (
             <ul className="divide-y divide-border">
               {groups.map((group) => {
-                const expanded = searching || onlyFitting || openGroups.has(group.key)
+                const expanded = isExpanded(group.key)
                 const subjectId = group.courses[0]?.subject_id
                 const subjectFit = typeof subjectId === "number" ? fit?.subjects.get(subjectId) : undefined
                 const panelId = `group-${group.key.replace(/[^A-Z0-9]+/gi, "-")}`
@@ -555,7 +562,6 @@ export default function CoursesPage() {
                       onClick={() => toggleGroup(group.key)}
                       aria-expanded={expanded}
                       aria-controls={panelId}
-                      disabled={searching || onlyFitting}
                       className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default sm:px-4"
                     >
                       <ChevronRight
