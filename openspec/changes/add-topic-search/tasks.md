@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Build the folded per-term index and scoring on `app/text_search.py`; verify ranking, accent and multi-word tests, and existing search tests unchanged
 - [ ] 1.2 Add `GET /subjects/search` and `GET /areas` with bounds; verify contract, public access and 422 tests
-- [ ] 1.3 Measure latency with the real term size; verify under 300 ms warm
+- [ ] 1.3 Measure latency with a term of 1,500 subjects with full metadata; verify under 300 ms warm
 
 ## 2. Interface
 

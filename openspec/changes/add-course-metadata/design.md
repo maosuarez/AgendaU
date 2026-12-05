@@ -2,39 +2,40 @@
 
 ## Context
 
-A subject detail page exposes `DERIVED_CRSECAT_UNITS_RANGE$0` (credits), `DERIVED_CRSECAT_DESCR254A$0` (enrollment condition, for example "REQUIERE: FISICA MECANICA"), `DERIVED_CRSECAT_SSR_CRSE_ATTR_LONG$0` (attributes) and `SSR_CRSE_OFF_VW_DESCRLONG$0` (description). The description can merely repeat the name. These ids were seen through the planner; the catalog browser (A-Z index, areas) is the entry point to verify. About 1,236 subjects at roughly 15 s each is about 5 hours.
+The catalog is loaded from a university-agnostic snapshot JSON (`app/catalog_snapshot.py`) and published with review, one transaction and revert (`app/catalog_publish.py`). Subjects are keyed by catalog code (area + catalog number). How an installation obtains descriptive data (an export, a spreadsheet, a script of its own) is outside the project.
 
 ## Goals / Non-Goals
 
-**Goals:** complete data over several supervised sessions; clear provenance.
+**Goals:** carry descriptive data through the same reviewed, revertible publication; clear provenance; curated values survive re-publication.
 
-**Non-Goals:** enforcing prerequisites; reading student records; generating text with a model inside the application.
+**Non-Goals:** reading any registrar; enforcing prerequisites; reading student records; generating text with a model inside the application.
 
 ## Decisions
 
-### 1. Try bulk classification first
-Class search offers an "attribute" criterion. Spike: if one search per attribute value returns its subjects, use it and visit detail pages only for text fields.
+### 1. Optional snapshot section, same schema version
+`subjects: [{area, catalog_number, credits?, description?, attributes?, prerequisites?, prerequisite_codes?}]` and `areas[].name?`. Every field is optional and old snapshots stay valid, so `schema_version` remains 1. A field left out keeps the stored value; a field given replaces the catalog value. Entries whose code has no group in the snapshot are reported as warnings and ignored.
 
-### 2. Batches by area
-`siga details --area PROCIND` resumes and skips subjects read within the current term unless `--refresh`.
+### 2. Storage on `subjects` plus a keyword table
+Columns: `area_code`, `area_name`, `credits` (integer 0–60), `description`, `description_source`, `attributes` (JSON list as received), `prerequisites` (text), `prerequisite_codes` (JSON list). Table `subject_keywords(subject_id, keyword, source)`.
+- *Alternative:* normalized attribute and area tables. More joins for a list read in Python anyway; revisit if attributes need their own metadata.
 
 ### 3. Provenance
-Each value has a source (`siga`, `manual`, `suggested`). Import writes only `siga` values. Display prefers `manual`.
+Sources are `catalog` (from a snapshot), `manual` (a creator) and `suggested` (an offline suggestion file, see `add-topic-search`). Publication writes a description only when its source is not `manual`. Keywords come only from creators and suggestions.
 
 ### 4. Prerequisites
-Store the original text. Link a name to a subject only on a unique accent-insensitive match; otherwise show text only.
+Store the original text. Links are computed when the subject is read: codes listed in `prerequisite_codes` link directly; otherwise the text is split on common separators (`,`, `;`, ` y `, ` and `, ` o `, ` or `, after an optional `LABEL:` prefix) and a part links only when it equals exactly one subject name ignoring case and accents. Anything else is shown as text only.
 
-### 5. Area
-Derived from the subject area code and label of the catalog; attributes are stored as received.
+### 5. Revert
+The publication record stores the previous detail values of every subject it changed, so `revert` restores them with the rest.
 
 ## Risks / Trade-offs
 
-- [Five hours of supervision] → prioritize areas students use; partial data is valid.
-- [Poor descriptions] → manual and suggested keywords with review.
+- [Installations without descriptive data] → everything shows as unknown and nothing fails.
+- [Poor descriptions] → manual descriptions and keywords, visible source.
 
 ## Migration Plan
 
-Additive tables. Rollback leaves them unused.
+One additive Alembic revision (nullable columns, new table). Rollback by downgrade; data in the new columns is lost.
 
 ## Open Questions
 

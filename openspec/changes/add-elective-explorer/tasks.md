@@ -2,7 +2,7 @@
 
 ## 1. Lists
 
-- [ ] 1.1 Verify in a supervised session what the requirements report and "Posibles Electivas" provide; verify findings in design.md with no personal data
+- [ ] 1.1 Define the program list file format and a sample file; verify it carries no personal data
 - [ ] 1.2 Alembic revision for programs and lists, and creator import with report; verify role, unknown-code and replace tests
 
 ## 2. Recommendations
@@ -15,7 +15,6 @@
 - [ ] 3.1 Electives page: program, passed subjects, interests stored on device, with a clear-data action; verify reload and clearing
 - [ ] 3.2 Add a proposal to the current selection; verify it then generates without conflicts
 
-## 4. Data and documentation
+## 4. Documentation
 
-- [ ] 4.1 Import the first program list; verify against SIGA
-- [ ] 4.2 Document the file format and privacy behavior; verify tests, lint and build
+- [ ] 4.1 Document the program file format, the import and the privacy behavior; verify tests, lint and build

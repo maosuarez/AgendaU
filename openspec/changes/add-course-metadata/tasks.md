@@ -1,22 +1,21 @@
 # Tasks
 
-## 1. Investigation
+## 1. Snapshot format
 
-- [ ] 1.1 In a supervised session, verify the detail page ids from the catalog browser and the attribute search; verify findings are written in design.md
-- [ ] 1.2 Save sanitized fixtures of a detail page with and without prerequisite; verify no personal data
+- [ ] 1.1 Add the optional `subjects` section and area `name` to the snapshot schema and validator; verify old snapshots still validate and bound errors are reported
+- [ ] 1.2 Extend the sample snapshot fixture with details, with and without prerequisites; verify it validates
 
-## 2. Extraction and storage
+## 2. Storage and publication
 
-- [ ] 2.1 Extend the snapshot schema and add `siga details`; verify resume and parser tests
-- [ ] 2.2 Alembic revision for credits, description, attributes, keywords and prerequisite text with source; verify upgrade, downgrade and `docs/DATABASE.md`
-- [ ] 2.3 Publish details preserving manual values; verify the overwrite test
-- [ ] 2.4 Unambiguous prerequisite linking; verify match and ambiguity tests
+- [ ] 2.1 Alembic revision for area, credits, description with source, attributes, prerequisites and `subject_keywords`; verify upgrade, downgrade, models match and `docs/DATABASE.md`
+- [ ] 2.2 Publish details preserving manual values, keeping omitted values and reverting; verify the overwrite, omission, idempotence and revert tests
+- [ ] 2.3 Unambiguous prerequisite linking; verify code, match and ambiguity tests
 
 ## 3. API and interface
 
-- [ ] 3.1 Subject detail endpoint and creator editing with bounds; verify auth and 422 tests
+- [ ] 3.1 Subject detail endpoint and creator curation with bounds; verify auth, 403 and 422 tests
 - [ ] 3.2 Subject detail view with prerequisites and sources; verify unknown data, mobile width, lint and build
 
-## 4. Data
+## 4. Documentation
 
-- [ ] 4.1 Run and publish the first areas; verify a sample of 20 subjects against SIGA
+- [ ] 4.1 Document the `subjects` section in the catalog import runbook; verify the sample publishes with `--dry-run`
