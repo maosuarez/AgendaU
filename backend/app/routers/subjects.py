@@ -16,8 +16,9 @@ from app.models.subject import SOURCE_MANUAL, Subject
 from app.schemas.subject import (
     SEARCH_PAGE_SIZE_MAX, SEARCH_QUERY_MAX, AreaCount, AreaList, AreaOut, AttributeFacet, KeywordOut,
     PrerequisitesOut, SearchFacets, SearchItem, SearchResponse, SubjectCuration, SubjectDetail, SubjectLink,
+    SuggestionFile, SuggestionReport,
 )
-from app.subject_details import prerequisite_links, replace_keywords
+from app.subject_details import apply_suggestions, prerequisite_links, replace_keywords
 
 logger = logging.getLogger("app")
 
@@ -112,6 +113,28 @@ def list_areas(term: TermQuery = None, db: Session = Depends(get_db)):
         term=selected.code,
         areas=[AreaCount(code=c, name=n, count=k) for c, n, k in subject_search.areas(index)],
     )
+
+
+@router.post("/suggestions", response_model=SuggestionReport)
+def import_suggestions(
+    body: SuggestionFile,
+    db: Session = Depends(get_db),
+    current_user: Profile = Depends(get_current_creator),
+):
+    """
+    Imports a reviewed suggestion file (creator only). Keywords are added with
+    source ``suggested``; a description is set only where none exists; manual
+    values never change. Unknown catalog codes are reported, not fatal.
+    """
+    report = apply_suggestions(db, body.suggestions)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not import keyword suggestions")
+        raise HTTPException(status_code=500, detail="Internal server error")
+    subject_search.invalidate()
+    return SuggestionReport(**report)
 
 
 # Detail routes stay last: "/subjects/{subject_id}" would otherwise capture fixed paths.

@@ -10,7 +10,7 @@ from typing import Dict, Iterable, List, Sequence
 
 from sqlalchemy.orm import Session
 
-from app.models.subject import SOURCE_MANUAL, Subject, SubjectKeyword
+from app.models.subject import SOURCE_MANUAL, SOURCE_SUGGESTED, Subject, SubjectKeyword
 from app.text_search import fold
 
 # "REQUIRES: A, B and C" -> drop the "REQUIRES:" label, split on separators.
@@ -76,3 +76,44 @@ def replace_keywords(subject: Subject, keywords: Sequence[str]) -> None:
             row.keyword = k
         kept.append(row)
     subject.keywords[:] = kept
+
+
+KEYWORDS_MAX = 30
+
+
+def apply_suggestions(db: Session, suggestions) -> dict:
+    """Import suggested keywords and descriptions; never touches manual values.
+
+    Keywords already present (ignoring case and accents) are left as they are;
+    new ones are added with source ``suggested`` up to 30 per subject. A
+    suggested description is set only when the subject has none.
+    """
+    codes = [s.catalog_code for s in suggestions]
+    by_code = {s.catalog_code: s for s in db.query(Subject).filter(Subject.catalog_code.in_(codes))} if codes else {}
+    report = {"subjects_updated": 0, "keywords_added": 0, "descriptions_set": 0,
+              "keywords_over_limit": 0, "unknown_codes": []}
+    for item in suggestions:
+        subject = by_code.get(item.catalog_code)
+        if subject is None:
+            if item.catalog_code not in report["unknown_codes"]:
+                report["unknown_codes"].append(item.catalog_code)
+            continue
+        changed = False
+        present = {fold(k.keyword) for k in subject.keywords}
+        for k in normalize_keywords(item.keywords):
+            if fold(k) in present:
+                continue
+            if len(subject.keywords) >= KEYWORDS_MAX:
+                report["keywords_over_limit"] += 1
+                continue
+            subject.keywords.append(SubjectKeyword(keyword=k, source=SOURCE_SUGGESTED))
+            present.add(fold(k))
+            report["keywords_added"] += 1
+            changed = True
+        text = (item.description or "").strip()
+        if text and not subject.description:
+            subject.description, subject.description_source = text, SOURCE_SUGGESTED
+            report["descriptions_set"] += 1
+            changed = True
+        report["subjects_updated"] += changed
+    return report

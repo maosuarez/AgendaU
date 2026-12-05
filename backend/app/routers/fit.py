@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
+from app import subject_search
 from app.auth import get_current_user
 from app.catalog import resolve_term
 from app.database import get_db
@@ -220,8 +221,16 @@ def catalog_fit(
                 verdict=v.verdict, clashes=[_clash_out(c) for c in v.clashes],
             ))
 
+        reasons = {}
         if body.subject_ids is not None:
             subject_ids = [sid for sid in dict.fromkeys(body.subject_ids) if sid in catalog.by_subject]
+        elif body.search is not None:
+            f = body.search
+            hits = subject_search.term_index(db, term.id).search(
+                q=f.q, area=f.area, attribute=f.attribute, credits=f.credits, career=f.career,
+            )
+            subject_ids = [h.doc.subject_id for h in hits if h.doc.subject_id in catalog.by_subject]
+            reasons = {h.doc.subject_id: list(h.reasons) for h in hits}
         else:
             subject_ids = catalog.subject_order
             if body.q and body.q.strip():
@@ -240,6 +249,7 @@ def catalog_fit(
                 subject_id=sid, subject=first.subject, catalog_code=first.catalog_code,
                 selected=sid in selected_subjects, verdict=sv.verdict,
                 groups=[_group_out(v, selected_codes) for v in group_verdicts],
+                reasons=reasons.get(sid) if body.search is not None else None,
             ))
 
         total = len(results)

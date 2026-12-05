@@ -187,3 +187,40 @@ def test_warm_search_of_a_large_term_is_under_300ms(term):
         timings.append(clock.perf_counter() - start)
     print(f"warm search timings (ms): {[round(t * 1000, 1) for t in timings]}")
     assert max(timings) < 0.3, timings
+
+
+# --- Combined with "only what fits" (2.2) -----------------------------------
+
+def test_fit_with_search_ranks_then_filters_then_paginates(term):
+    from datetime import time
+    from app.main import app
+    from app.auth import get_current_user
+    from app.models.course_schedule import CourseSchedule
+    from app.models.profile import Profile
+    from app.routers import fit as fit_router
+
+    # 6 "datos" subjects: the even ones meet Monday 7-9 (blocked), the odd ones Tuesday.
+    with TestingSessionLocal() as db:
+        t = Term(code=term)
+        for i in range(6):
+            s = Subject(name=f"Datos {i}", catalog_code=f"F{i}{term}")
+            c = Course(code=700000 + i, subject=s.name, subject_ref=s, term=t, is_active=True, component="LEC")
+            c.schedules.append(CourseSchedule(day="Monday" if i % 2 == 0 else "Tuesday",
+                                              start_time=time(7), end_time=time(9)))
+            db.add(c)
+        db.add(Course(code=700099, subject="Historia", subject_ref=Subject(name="Historia"), term=t, is_active=True))
+        db.commit()
+    fit_router.clear_cache()
+    app.dependency_overrides[get_current_user] = lambda: Profile(id=1, email="v@x.com", role="viewer")
+    try:
+        body = {"term": term, "freetime": {"monday": [7, 8]}, "search": {"q": "datos"},
+                "only_fitting": True, "page_size": 2}
+        first = client.post("/catalog/fit", json=body).json()
+        second = client.post("/catalog/fit", json={**body, "page": 2}).json()
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert first["total"] == 3
+    # Pages are full: filtering happens before paginating.
+    assert [s["subject"] for s in first["subjects"]] == ["Datos 1", "Datos 3"]
+    assert [s["subject"] for s in second["subjects"]] == ["Datos 5"]
+    assert first["subjects"][0]["reasons"] == ["name"] and first["subjects"][0]["verdict"] == "fits"

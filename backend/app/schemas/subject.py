@@ -1,7 +1,7 @@
 """Subject detail and curation (openspec change add-course-metadata)."""
 from typing import Annotated, List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 DESCRIPTION_MAX = 4000
 KEYWORDS_MAX = 30
@@ -113,3 +113,31 @@ class AreaCount(BaseModel):
 class AreaList(BaseModel):
     term: str
     areas: List[AreaCount]
+
+
+# --- Keyword suggestions (openspec add-topic-search, decision 3) ------------
+
+SUGGESTIONS_MAX = 5000
+
+
+class Suggestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    catalog_code: Annotated[str, Field(min_length=1, max_length=40)]
+    keywords: Annotated[List[Keyword], Field(max_length=KEYWORDS_MAX)] = Field(default_factory=list)
+    description: Optional[Annotated[str, Field(max_length=DESCRIPTION_MAX)]] = None
+
+
+class SuggestionFile(BaseModel):
+    """Reviewable file written by any offline process; imported by a creator."""
+    model_config = ConfigDict(extra="forbid")
+    schema_version: Literal[1]
+    suggestions: Annotated[List[Suggestion], Field(max_length=SUGGESTIONS_MAX)]
+
+
+class SuggestionReport(BaseModel):
+    subjects_updated: int
+    keywords_added: int
+    descriptions_set: int
+    # Keywords not added because the subject already has 30.
+    keywords_over_limit: int
+    unknown_codes: List[str]

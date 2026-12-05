@@ -124,3 +124,50 @@ def test_creator_curates_description_and_keywords_with_sources():
     # Blank description removes the manual one.
     r = client.put(f"/subjects/{sid}/curation", json={"description": ""})
     assert r.json()["description"] is None and r.json()["description_source"] is None
+
+
+# --- Suggestion import (openspec add-topic-search, task 3.1) ----------------
+
+def suggest(body):
+    return client.post("/subjects/suggestions", json=body)
+
+
+def test_viewer_cannot_import_suggestions():
+    as_user(VIEWER)
+    assert suggest({"schema_version": 1, "suggestions": []}).status_code == 403
+
+
+@pytest.mark.parametrize("body", [
+    {"schema_version": 2, "suggestions": []},
+    {"schema_version": 1, "suggestions": [{"catalog_code": "X", "keywords": ["k"] * 31}]},
+    {"schema_version": 1, "suggestions": [{"catalog_code": "X", "extra": 1}]},
+])
+def test_malformed_suggestion_file_is_422(body):
+    as_user(CREATOR)
+    assert suggest(body).status_code == 422
+
+
+def test_suggestions_are_marked_and_never_override_manual_values():
+    manual = add(name="Finanzas SG", catalog_code="SG1", description="Mine", description_source="manual")
+    empty = add(name="Mercados SG", catalog_code="SG2")
+    with TestingSessionLocal() as db:
+        db.add(SubjectKeyword(subject_id=manual, keyword="Inversión", source="manual"))
+        db.commit()
+    as_user(CREATOR)
+    r = suggest({"schema_version": 1, "suggestions": [
+        {"catalog_code": "SG1", "keywords": ["inversion", "riesgo"], "description": "Suggested"},
+        {"catalog_code": "SG2", "keywords": ["bolsa"], "description": "Mercados de capitales."},
+        {"catalog_code": "NOPE", "keywords": ["x"]},
+    ]})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"subjects_updated": 2, "keywords_added": 2, "descriptions_set": 1,
+                        "keywords_over_limit": 0, "unknown_codes": ["NOPE"]}
+    a = client.get(f"/subjects/{manual}").json()
+    assert a["description"] == "Mine" and a["description_source"] == "manual"
+    assert a["keywords"] == [{"keyword": "Inversión", "source": "manual"}, {"keyword": "riesgo", "source": "suggested"}]
+    b = client.get(f"/subjects/{empty}").json()
+    assert b["description_source"] == "suggested" and b["keywords"] == [{"keyword": "bolsa", "source": "suggested"}]
+    # Importing the same file again adds nothing.
+    again = suggest({"schema_version": 1, "suggestions": [
+        {"catalog_code": "SG1", "keywords": ["riesgo"]}, {"catalog_code": "SG2", "description": "Other"}]}).json()
+    assert again["subjects_updated"] == 0 and again["descriptions_set"] == 0
