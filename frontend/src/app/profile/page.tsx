@@ -14,11 +14,12 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { AlertCircle, Check, Loader, Trash2, ChevronLeft, ChevronRight } from "lucide-react"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
+import { StudyPlan } from "@/components/profile/study-plan"
 
 export default function ProfilePage() {
   const { user, updateProfile, changePassword, deleteAccount, authDisabled } = useAuth()
   const router = useRouter()
-  const [tab, setTab] = useState<"profile" | "security" | "delete">("profile")
+  const [tab, setTab] = useState<"profile" | "plan" | "security" | "delete">("profile")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
@@ -220,17 +221,18 @@ export default function ProfilePage() {
         eyebrow="Account"
         title={user?.name ? <>Hi, {user.name.split(" ")[0]}.</> : "Your profile."}
         accent="This is you."
-        description="Your details, password and the comments you have left on courses."
+        description="Your details, study plan, password and the comments you have left on courses."
       />
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Panel
             title="Account"
+            // The study plan needs room: the panel takes the full width while it is shown
+            className={cn(tab === "plan" && "lg:col-span-2")}
             actions={
-              /* No-auth mode has no password or account to manage: only the profile tab applies */
-              !authDisabled && (
-                <div role="tablist" aria-label="Account sections" className="inline-flex gap-1 rounded-lg bg-muted p-1">
-                  {(["profile", "security", "delete"] as const).map((t) => (
+              <div role="tablist" aria-label="Account sections" className="inline-flex gap-1 rounded-lg bg-muted p-1">
+                  {/* No-auth mode has no password or account to manage */}
+                  {(authDisabled ? (["profile", "plan"] as const) : (["profile", "plan", "security", "delete"] as const)).map((t) => (
                     <button
                       key={t}
                       role="tab"
@@ -242,11 +244,10 @@ export default function ProfilePage() {
                         t === "delete" && tab === t && "text-destructive",
                       )}
                     >
-                      {t === "profile" ? "Details" : t === "security" ? "Password" : "Delete"}
+                      {t === "profile" ? "Details" : t === "plan" ? "Study plan" : t === "security" ? "Password" : "Delete"}
                     </button>
                   ))}
-                </div>
-              )
+              </div>
             }
           >
               <div className="flex flex-col gap-4 p-4 sm:p-5">
@@ -321,6 +322,9 @@ export default function ProfilePage() {
                     </Button>
                   </form>
                 )}
+
+                {/* Study plan Tab */}
+                {tab === "plan" && <StudyPlan />}
 
                 {/* Security Tab */}
                 {tab === "security" && (

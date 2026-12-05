@@ -14,3 +14,4 @@ from app.models.catalog_publication import CatalogPublication  # noqa: F401
 import app.catalog  # noqa: E402,F401  (registers the before_flush listener)
 from app.models.program import Program, ProgramElective  # noqa: F401
 from app.models.curriculum import Curriculum, CurriculumItem, CurriculumSemester  # noqa: F401
+from app.models.profile_curriculum import ProfileCurriculum  # noqa: F401

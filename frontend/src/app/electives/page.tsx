@@ -27,6 +27,7 @@ import {
   type RecommendationResponse,
 } from "@/lib/electives"
 import { cn } from "@/lib/utils"
+import { usePlanPassedCodes } from "@/lib/curricula"
 
 const SELECT_CLS = "h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
 
@@ -48,8 +49,15 @@ export default function ElectivesPage() {
   const [combosLoading, setCombosLoading] = useState(false)
   const [interestsDraft, setInterestsDraft] = useState<string | null>(null)
 
+  // Subjects passed in the study plan saved to the profile also count as passed
+  const planPassed = usePlanPassedCodes()
+  const extraPassed = planPassed.filter((code) => !profile.passed.some((p) => p.catalog_code === code))
+  const requestProfile = extraPassed.length
+    ? { ...profile, passed: [...profile.passed, ...extraPassed.map((code) => ({ catalog_code: code, name: code }))].slice(0, PASSED_MAX) }
+    : profile
+
   const weekKey = JSON.stringify(myWeek.week)
-  const profileKey = JSON.stringify(profile)
+  const profileKey = JSON.stringify(requestProfile)
   const program = programs?.find((p) => p.code === profile.program) ?? null
 
   useEffect(() => {
@@ -63,7 +71,7 @@ export default function ElectivesPage() {
   useEffect(() => {
     if (!myWeek.ready) return
     const controller = new AbortController()
-    fetchRecommendations(profile, myWeek.week, term, page, controller.signal)
+    fetchRecommendations(requestProfile, myWeek.week, term, page, controller.signal)
       .then((r) => {
         setResults(r)
         setError(null)
@@ -87,7 +95,7 @@ export default function ElectivesPage() {
     setCombosLoading(true)
     setCombosError(null)
     try {
-      setCombos(await fetchCombinations(profile, myWeek.week, term, Math.min(profile.missing_credits, 30)))
+      setCombos(await fetchCombinations(requestProfile, myWeek.week, term, Math.min(profile.missing_credits, 30)))
     } catch (e) {
       setCombosError(getErrorMessage(e, "Couldn't build combinations."))
     } finally {
@@ -204,6 +212,12 @@ export default function ElectivesPage() {
                 }}
               />
             </div>
+            {extraPassed.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {extraPassed.length} passed {extraPassed.length === 1 ? "subject" : "subjects"} from{" "}
+                <Link href="/profile" className="text-primary underline-offset-4 hover:underline">your study plan</Link> also excluded.
+              </p>
+            )}
             <PassedPicker
               passed={profile.passed}
               onAdd={(s) => set((p) => (p.passed.some((x) => x.catalog_code === s.catalog_code) || p.passed.length >= PASSED_MAX ? p : { ...p, passed: [...p.passed, s] }))}

@@ -83,6 +83,7 @@ class ItemRef(BaseModel):
 
 class CurriculumItemOut(BaseModel):
     id: int
+    key: str  # stable across re-imports; used to store passed items
     name: str
     kind: str
     credits: int

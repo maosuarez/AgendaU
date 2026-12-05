@@ -194,8 +194,28 @@ def curriculum_summary(c: Curriculum) -> CurriculumSummary:
     )
 
 
+def item_keys(c: Curriculum) -> Dict[int, str]:
+    """Stable key per item id: its catalog code, else semester + folded name + occurrence.
+
+    Keys survive a re-import of the plan and match across versions of a program
+    where subjects coincide (openspec add-profile-curriculum).
+    """
+    keys: Dict[int, str] = {}
+    for s in c.semesters:
+        seen: Dict[str, int] = {}
+        for i in s.items:
+            if i.catalog_code:
+                keys[i.id] = i.catalog_code
+                continue
+            name = name_key(i.name)
+            seen[name] = seen.get(name, 0) + 1
+            keys[i.id] = f"s{s.number}:{name}#{seen[name]}"
+    return keys
+
+
 def curriculum_out(c: Curriculum) -> CurriculumOut:
     names = {i.id: i.name for s in c.semesters for i in s.items}
+    keys = item_keys(c)
 
     def refs(ids: List[int]) -> List[ItemRef]:
         return [ItemRef(id=i, name=names[i]) for i in ids if i in names]
@@ -208,7 +228,7 @@ def curriculum_out(c: Curriculum) -> CurriculumOut:
                 number=s.number, credit_limit=s.credit_limit, credits=sum(i.credits for i in s.items),
                 items=[
                     CurriculumItemOut(
-                        id=i.id, name=i.name, kind=i.kind, credits=i.credits, category=i.category,
+                        id=i.id, key=keys[i.id], name=i.name, kind=i.kind, credits=i.credits, category=i.category,
                         catalog_code=i.catalog_code, requirement=i.requirement_text,
                         prerequisites=refs(i.prerequisite_ids or []), corequisites=refs(i.corequisite_ids or []),
                     )

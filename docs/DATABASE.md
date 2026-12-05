@@ -282,6 +282,18 @@ Tables `curricula`, `curriculum_semesters` and `curriculum_items` (Alembic revis
 | prerequisite_ids | JSON | — | No | `[]` | Ids of items of the same plan in earlier semesters |
 | corequisite_ids | JSON | — | No | `[]` | Ids of items of the same plan in the same or earlier semesters |
 
+### profile_curricula
+
+Table `profile_curricula` (Alembic revision `b7d2e9f41c06`, openspec change `add-profile-curriculum`). The study plan a user chose and the plan items they marked as passed; at most one row per profile, deleted with the profile. Grades are never stored.
+
+| Column | Type | Constraint | Nullable | Default | Description |
+|---|---|---|---|---|---|
+| profile_id | Integer | PRIMARY KEY, FOREIGN KEY `profiles.id` (`ON DELETE CASCADE`) | No | — | Owner |
+| program_code | String(40) | — | No | — | Chosen plan's program code (not a FK: re-imports recreate `curricula` rows) |
+| version | String(40) | — | No | — | Chosen plan's version |
+| passed_keys | JSON | — | No | `[]` | Item keys marked passed (at most 400): the catalog code, or `s{semester}:{folded name}#{n}` for items without one |
+| updated_at | DateTime(tz) | — | No | now() | Last save |
+
 ---
 
 ## Conventions

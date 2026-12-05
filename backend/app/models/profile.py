@@ -89,6 +89,14 @@ class Profile(Base):
         cascade="all, delete-orphan"
     )
 
+    # Chosen study plan and passed items (at most one row)
+    curriculum = relationship(
+        "ProfileCurriculum",
+        back_populates="profile",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
     # Transient, NOT a column: set per request from the JWT's pwd_change_required
     # claim (see app/auth.py) so GET /auth/profile can report it.
     must_change_password = False
