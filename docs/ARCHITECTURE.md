@@ -264,6 +264,8 @@ creacion-horarios/
 
 **Study plan on the profile**: a user's chosen plan and passed items are stored on the server (`profile_curricula`, `GET/PUT/DELETE /me/curriculum`) so they follow the account across devices, and are shown in the Profile page's Study plan tab. The plan is referenced by program code + version and passed items by item key (catalog code, else semester + folded name + occurrence, computed by `app/curricula.py::item_keys`), so marks survive re-imports and carry over between versions of a program. The elective explorer adds the plan's passed catalog codes to the ones kept on the device. Openspec change `add-profile-curriculum`.
 
+**Plan editor and passed subjects outside the plan**: creators edit plans at `/admin/study-plans`; the page builds the same file the import takes and saves with `PUT /curricula/{program_code}/{version}`, so there is a single validation path (references are local ids in the editor and become names on save). A student can record passed subjects that the plan does not list (`profile_curricula.extra_subjects`), optionally filling an elective/emphasis slot. `POST /electives/*` reads the user's saved plan on the server and treats its passed catalog codes and extra subjects as passed; Explore strikes them through in the subject list. `ElectiveRequest.only_fitting=false` also lists clashing/unscheduled electives after the fitting ones (with `verdict`); credit bundles stay fit-only. Openspec change `study-plan-admin-and-passed-subjects`.
+
 ### 6. Roles in Profile (creator|viewer)
 **Why**: Simple permission control; creators write the catalog, viewers consume it.
 

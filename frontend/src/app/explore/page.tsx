@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import Link from "next/link"
 import { SubjectDialog } from "@/components/subject-detail"
+import { CatalogSubjectSearch } from "@/components/catalog-subject-search"
 import { AppDialog } from "@/components/app/app-dialog"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -43,7 +44,6 @@ import {
   searchSubjects,
   type AreaCount,
   type MatchField,
-  type SearchItem,
   type SearchResponse,
   type SuggestionReport,
 } from "@/lib/subjects"
@@ -159,6 +159,8 @@ function ExploreWorkspace() {
   const [combosError, setCombosError] = useState<string | null>(null)
   const [combosLoading, setCombosLoading] = useState(false)
   const [interestsDraft, setInterestsDraft] = useState<string | null>(null)
+  // Electives: off lists clashing/unscheduled electives too, after the fitting ones
+  const [electiveOnlyFits, setElectiveOnlyFits] = useState(false)
 
   const planPassed = usePlanPassedCodes()
   const extraPassed = planPassed.filter((code) => !profile.passed.some((p) => p.catalog_code === code))
@@ -171,6 +173,12 @@ function ExploreWorkspace() {
         ),
       }
     : profile
+
+  // Passed on the device, in the profile's study plan or as extra passed subjects: struck through in the list
+  const passedCodes = useMemo(
+    () => new Set([...profile.passed.map((p) => p.catalog_code), ...planPassed]),
+    [profile.passed, planPassed],
+  )
 
   const q = useDebounced(query.trim(), 300)
   const weekKey = JSON.stringify(myWeek.week)
@@ -254,7 +262,7 @@ function ExploreWorkspace() {
     const controller = new AbortController()
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag for the request started here
     setElectiveLoading(true)
-    fetchRecommendations(requestProfile, myWeek.week, term, electivePage, controller.signal)
+    fetchRecommendations(requestProfile, myWeek.week, term, electivePage, controller.signal, electiveOnlyFits)
       .then((r) => {
         setElectiveResults(r)
         setElectiveError(null)
@@ -267,7 +275,7 @@ function ExploreWorkspace() {
       })
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, profileKey, weekKey, term, electivePage, myWeek.ready])
+  }, [mode, profileKey, weekKey, term, electivePage, myWeek.ready, electiveOnlyFits])
 
   const resetPage =
     <T,>(set: (v: T) => void) =>
@@ -322,7 +330,7 @@ function ExploreWorkspace() {
         accent={mode === "electives" ? "electives." : "subjects."}
         description={
           mode === "electives"
-            ? "Prerequisite-free subjects outside your study plan that fit your current schedule."
+            ? "Prerequisite-free subjects outside your study plan, checked against your current week."
             : "Find subjects by theme, area, or attribute and add them directly to your generator week."
         }
         actions={
@@ -539,6 +547,19 @@ function ExploreWorkspace() {
                 />
               </div>
 
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2">
+                <Label htmlFor="el-only-fits" className="cursor-pointer text-sm">
+                  Only what fits my week
+                </Label>
+                <Switch
+                  id="el-only-fits"
+                  checked={electiveOnlyFits}
+                  onCheckedChange={(v) => {
+                    setElectiveOnlyFits(v)
+                    setElectivePage(1)
+                  }}
+                />
+              </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="el-credits">Credits you still need</Label>
                 <Input
@@ -674,6 +695,7 @@ function ExploreWorkspace() {
                 <ul aria-busy={loading} className={cn("divide-y divide-border", loading && "opacity-60")}>
                   {results.rows.map((r) => {
                     const inWeek = myWeek.hasSubject(r.name)
+                    const isPassed = !!r.catalog_code && passedCodes.has(r.catalog_code)
                     return (
                       <li
                         key={r.subject_id}
@@ -687,9 +709,21 @@ function ExploreWorkspace() {
                         >
                           {/* Phone: one line of name, one line of mono meta */}
                           <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-semibold text-foreground underline-offset-4 hover:underline sm:whitespace-normal" title={r.name}>
+                            <span
+                              className={cn(
+                                "truncate font-semibold text-foreground underline-offset-4 hover:underline sm:whitespace-normal",
+                                isPassed && "text-muted-foreground line-through decoration-2",
+                              )}
+                              title={isPassed ? `${r.name} (passed)` : r.name}
+                            >
                               {r.name}
                             </span>
+                            {isPassed && (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-muted px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                                <Check className="size-3" aria-hidden="true" />
+                                Passed
+                              </span>
+                            )}
                             {r.verdict && (
                               <span className="shrink-0 rounded-full border border-chart-3/40 bg-chart-3/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide">
                                 {VERDICT_LABEL[r.verdict]}
@@ -785,7 +819,9 @@ function ExploreWorkspace() {
                 title={electiveTab === "recommended" ? "Recommended electives" : "Build credit combinations"}
                 meta={
                   electiveTab === "recommended" && electiveResults
-                    ? `${electiveResults.total} fit your week`
+                    ? electiveOnlyFits
+                      ? `${electiveResults.total} fit your week`
+                      : `${electiveResults.total} eligible`
                     : combos
                       ? `${combos.proposals.length} options`
                       : undefined
@@ -859,7 +895,7 @@ function ExploreWorkspace() {
                     <PageLoader label="Finding electives…" />
                   ) : electiveResults.items.length === 0 ? (
                     <EmptyState
-                      title="No eligible elective fits your week"
+                      title={electiveOnlyFits ? "No eligible elective fits your week" : "No eligible electives"}
                       description={`${electiveResults.excluded.conflicts} clash with your week${electiveResults.excluded.pending ? `, ${electiveResults.excluded.pending} have no time yet` : ""}${electiveResults.excluded.passed ? `, ${electiveResults.excluded.passed} already passed` : ""}. Free up some hours in Generate or adjust your preferences.`}
                     />
                   ) : (
@@ -1139,8 +1175,22 @@ function RecommendationRow({
         >
           {r.name}
         </button>
-        <span className="truncate font-mono text-xs text-muted-foreground">
-          {[r.catalog_code, r.credits !== null ? `${r.credits} cr` : null].filter(Boolean).join(" · ")}
+        <span className="flex min-w-0 items-center gap-2">
+          {r.verdict && r.verdict !== "fits" && (
+            <span
+              className={cn(
+                "shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide",
+                r.verdict === "conflicts"
+                  ? "border-destructive/40 bg-destructive/10 text-destructive"
+                  : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+              )}
+            >
+              {VERDICT_LABEL[r.verdict]}
+            </span>
+          )}
+          <span className="truncate font-mono text-xs text-muted-foreground">
+            {[r.catalog_code, r.credits !== null ? `${r.credits} cr` : null].filter(Boolean).join(" · ")}
+          </span>
         </span>
         <ul className="hidden flex-wrap gap-1.5 sm:flex">
           {r.reasons.map((reason) => (
@@ -1180,52 +1230,15 @@ function PassedPicker({
   onAdd: (s: { catalog_code: string; name: string }) => void
   onRemove: (code: string) => void
 }) {
-  const [query, setQuery] = useState("")
-  const [hits, setHits] = useState<SearchItem[]>([])
-
-  useEffect(() => {
-    const q = query.trim()
-    if (q.length < 2) return
-    const controller = new AbortController()
-    const id = setTimeout(() => {
-      searchSubjects({ q, page_size: 6 }, controller.signal)
-        .then((r) => setHits(r.items.filter((i) => i.catalog_code)))
-        .catch(() => setHits([]))
-    }, 250)
-    return () => {
-      clearTimeout(id)
-      controller.abort()
-    }
-  }, [query])
-
-  const shown = query.trim().length < 2 ? [] : hits
-
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="el-passed">Extra passed subjects</Label>
-      <div className="relative">
-        <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input id="el-passed" className="pl-8" placeholder="Search to exclude…" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </div>
-      {shown.length > 0 && (
-        <ul className="rounded-md border border-border bg-card">
-          {shown.map((h) => (
-            <li key={h.subject_id}>
-              <button
-                type="button"
-                className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-sm hover:bg-muted/50"
-                onClick={() => {
-                  onAdd({ catalog_code: h.catalog_code as string, name: h.name })
-                  setQuery("")
-                }}
-              >
-                <span className="truncate">{h.name}</span>
-                <span className="font-mono text-xs text-muted-foreground">{h.catalog_code}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <CatalogSubjectSearch
+        id="el-passed"
+        placeholder="Search to exclude…"
+        exclude={passed.map((p) => p.catalog_code)}
+        onPick={onAdd}
+      />
       {passed.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {passed.map((p) => (
@@ -1238,7 +1251,13 @@ function PassedPicker({
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted-foreground">Only which subjects, never grades.</p>
+      <p className="text-xs text-muted-foreground">
+        Kept on this device. To keep them on your account, add them to{" "}
+        <Link href="/profile" className="text-primary underline-offset-4 hover:underline">
+          your study plan
+        </Link>
+        . Only which subjects, never grades.
+      </p>
     </div>
   )
 }

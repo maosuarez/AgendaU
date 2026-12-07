@@ -118,3 +118,50 @@ def test_deleting_the_profile_removes_the_plan(setup):
 def test_requires_authentication():
     app.dependency_overrides.pop(get_current_user, None)
     assert client.get("/me/curriculum").status_code == 401
+
+
+# ── openspec study-plan-admin-and-passed-subjects ───────────────────────────
+
+@pytest.fixture
+def catalog_extra():
+    with TestingSessionLocal() as db:
+        art = Subject(name="Art History", catalog_code="ART7101")
+        db.add(art)
+        db.flush()
+        db.add(SubjectCatalogCode(subject_id=art.id, catalog_code="ART7101-OLD"))
+        db.add(Subject(name="Music", catalog_code="MUS7102"))
+        db.commit()
+    yield
+    with TestingSessionLocal() as db:
+        db.query(SubjectCatalogCode).filter(
+            SubjectCatalogCode.catalog_code.in_(["ART7101-OLD", "ART7101", "MUS7102"])
+        ).delete(synchronize_session=False)
+        db.query(Subject).filter(Subject.catalog_code.in_(["ART7101", "MUS7102"])).delete(synchronize_session=False)
+        db.commit()
+
+
+def test_extra_subjects_fill_slots_and_are_cleaned(catalog_extra):
+    r = client.put("/me/curriculum", json={**PLAN, "passed_keys": [], "extra_subjects": [
+        {"catalog_code": "ART7101-OLD", "slot_key": "s3:electiva#1"},   # alias -> canonical
+        {"catalog_code": "MUS7102", "slot_key": "s3:electiva#1"},       # slot already used -> cleared
+        {"catalog_code": "ART7101"},                                     # duplicate -> dropped
+        {"catalog_code": "NOPE0000"},                                    # unknown -> dropped
+        {"catalog_code": "PRG9100"},                                     # a plan item -> dropped
+    ]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["extra_subjects"] == [
+        {"catalog_code": "ART7101", "name": "Art History", "slot_key": "s3:electiva#1"},
+        {"catalog_code": "MUS7102", "name": "Music", "slot_key": None},
+    ]
+    assert body["passed_keys"] == ["s3:electiva#1"]
+    assert client.get("/me/curriculum").json()["extra_subjects"] == body["extra_subjects"]
+
+
+def test_slot_must_be_an_elective_or_emphasis_item(catalog_extra):
+    r = client.put("/me/curriculum", json={**PLAN, "extra_subjects": [
+        {"catalog_code": "MUS7102", "slot_key": "PRG9100"},  # a required subject, not a slot
+    ]})
+    assert r.status_code == 200, r.text
+    assert r.json()["extra_subjects"][0]["slot_key"] is None
+    assert r.json()["passed_keys"] == []

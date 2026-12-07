@@ -5,8 +5,11 @@ request and is used only to build the response. Nothing here logs request data.
 
 Candidates: when no curated program list is chosen, offered subjects outside
 the user's saved study plan with no published prerequisites, not passed and not
-already in the Generator selection. Only subjects that fit at least one valid
-combination of the current selection and blocked time are recommended.
+already in the Generator selection. By default only subjects that fit at least
+one valid combination of the current selection and blocked time are
+recommended; with ``only_fitting=False`` the others follow, with their verdict
+(openspec study-plan-admin-and-passed-subjects). Subjects passed in the user's
+saved plan or recorded as extra passed subjects count as passed.
 """
 from __future__ import annotations
 
@@ -18,13 +21,13 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session, selectinload
 
 from app import subject_search
-from app.curricula import name_key
+from app.curricula import item_keys, name_key
 from app.models.curriculum import KIND_SUBJECT, Curriculum, CurriculumSemester
 from app.models.profile_curriculum import ProfileCurriculum
 from app.models.program import Program
 from app.routers.fit import GroupInfo, TermCatalog, build_fit_context, term_catalog
 from app.scheduling import WEEKDAYS, Meeting, Option, build_options
-from app.scheduling.fit import CONFLICTS, FITS, MAX_BASE_STATES
+from app.scheduling.fit import CONFLICTS, FITS, MAX_BASE_STATES, PENDING
 from app.schemas.electives import ElectiveRequest, ProgramInfo, Recommendation, SuggestedGroup
 
 OPEN_NOTICE = (
@@ -57,8 +60,9 @@ class Candidate:
     categories: List[str]
     theme_score: int
     theme_reasons: Tuple[str, ...]
-    options: List[Option]          # fitting options, fewest new days first
+    options: List[Option]          # fitting options, fewest new days first (empty when not fitting)
     new_days: List[int]            # of the best option
+    verdict: str = FITS
 
 
 @dataclass
@@ -91,12 +95,21 @@ def _has_prerequisites(doc: subject_search.SubjectDoc) -> bool:
     return bool((doc.prerequisites and doc.prerequisites.strip()) or doc.prerequisite_codes)
 
 
-def _user_study_plan_exclusions(db: Session, user_id: Optional[int]) -> Tuple[Optional[str], Set[str], Set[str]]:
+@dataclass
+class ProfilePlan:
+    label: Optional[str] = None
+    codes: Set[str] = field(default_factory=set)   # catalog codes of the plan's subjects
+    names: Set[str] = field(default_factory=set)   # folded names of the plan's subjects
+    passed: Set[str] = field(default_factory=set)  # passed plan codes and extra passed subjects
+
+
+def _profile_plan(db: Session, user_id: Optional[int]) -> ProfilePlan:
     if user_id is None:
-        return None, set(), set()
+        return ProfilePlan()
     pc = db.query(ProfileCurriculum).filter(ProfileCurriculum.profile_id == user_id).first()
     if pc is None:
-        return None, set(), set()
+        return ProfilePlan()
+    out = ProfilePlan(passed={e["catalog_code"] for e in (pc.extra_subjects or []) if e.get("catalog_code")})
     curriculum = (
         db.query(Curriculum)
         .options(selectinload(Curriculum.semesters).selectinload(CurriculumSemester.items))
@@ -104,17 +117,32 @@ def _user_study_plan_exclusions(db: Session, user_id: Optional[int]) -> Tuple[Op
         .first()
     )
     if curriculum is None:
-        return None, set(), set()
-    codes: Set[str] = set()
-    names: Set[str] = set()
+        return out
+    keys = item_keys(curriculum)
+    passed_keys = set(pc.passed_keys or [])
     for sem in curriculum.semesters:
         for item in sem.items:
+            if item.catalog_code and keys[item.id] in passed_keys:
+                out.passed.add(item.catalog_code)
             if item.kind == KIND_SUBJECT:
                 if item.catalog_code:
-                    codes.add(item.catalog_code)
-                names.add(name_key(item.name))
-    label = f"{curriculum.program_name} · {curriculum.version}"
-    return label, codes, names
+                    out.codes.add(item.catalog_code)
+                out.names.add(name_key(item.name))
+    out.label = f"{curriculum.program_name} · {curriculum.version}"
+    return out
+
+
+_VERDICT_ORDER = {FITS: 0, PENDING: 1, CONFLICTS: 2}
+
+
+def _categories(doc: subject_search.SubjectDoc, allowed: Optional[Dict[str, List[str]]]) -> List[str]:
+    cats: List[str] = []
+    if allowed is not None:
+        for c in (doc.catalog_codes or ((doc.catalog_code,) if doc.catalog_code else ())):
+            for cat in allowed.get(c, ()):
+                if cat not in cats:
+                    cats.append(cat)
+    return cats
 
 
 def build_context(
@@ -141,16 +169,18 @@ def build_context(
                 allowed.setdefault(e.catalog_code, []).append(e.category)
     open_mode = allowed is None
 
-    study_plan_label, plan_codes, plan_names = (
-        _user_study_plan_exclusions(db, user_id) if open_mode and req.program is None else (None, set(), set())
-    )
+    profile_plan = _profile_plan(db, user_id)
+    use_plan = open_mode and req.program is None
+    study_plan_label = profile_plan.label if use_plan else None
+    plan_codes = profile_plan.codes if use_plan else set()
+    plan_names = profile_plan.names if use_plan else set()
 
     catalog: TermCatalog = term_catalog(db, term_id)
     index = subject_search.term_index(db, term_id)
     ctx, selected_subjects = build_fit_context(catalog, req.courses, req.selected_codes, req.freetime)
     base_ok, base_states = ctx.base_states()
     selected_days = {m.weekday for m in base_states[0][1]} if base_states else set()
-    passed = {c.strip() for c in req.passed_codes if c.strip()}
+    passed = {c.strip() for c in req.passed_codes if c.strip()} | profile_plan.passed
 
     pool = []
     excluded = {"conflicts": 0, "pending": 0, "passed": 0}
@@ -177,14 +207,23 @@ def build_context(
 
     candidates: List[Candidate] = []
     for doc in pool:
+        hit = theme.get(doc.subject_id)
         verdict = ctx.evaluate_subject(catalog.by_subject[doc.subject_id])
-        if verdict.verdict != FITS:
-            excluded["conflicts" if verdict.verdict == CONFLICTS else "pending"] += 1
-            continue
-        usable = [v.group for v in verdict.groups if v.verdict == FITS]
-        options = [o for o in build_options(str(doc.subject_id), usable) if ctx.option_fits(o)]
-        if not options:
-            excluded["conflicts"] += 1
+        options: List[Option] = []
+        outcome = verdict.verdict
+        if outcome == FITS:
+            usable = [v.group for v in verdict.groups if v.verdict == FITS]
+            options = [o for o in build_options(str(doc.subject_id), usable) if ctx.option_fits(o)]
+            if not options:
+                outcome = CONFLICTS
+        if outcome != FITS:
+            if req.only_fitting:
+                excluded["conflicts" if outcome == CONFLICTS else "pending"] += 1
+                continue
+            candidates.append(Candidate(
+                doc=doc, categories=_categories(doc, allowed), theme_score=hit.score if hit else 0,
+                theme_reasons=hit.reasons if hit else (), options=[], new_days=[], verdict=outcome,
+            ))
             continue
 
         def _min_new_days(opt: Option) -> Set[int]:
@@ -198,23 +237,16 @@ def build_context(
             return best if best is not None else (opt_days - selected_days)
 
         options.sort(key=lambda o: (len(_min_new_days(o)), [g.code for g in o.groups]))
-        hit = theme.get(doc.subject_id)
-        cats: List[str] = []
-        if allowed is not None:
-            for c in (doc.catalog_codes or ((doc.catalog_code,) if doc.catalog_code else ())):
-                for cat in allowed.get(c, ()):
-                    if cat not in cats:
-                        cats.append(cat)
         candidates.append(Candidate(
             doc=doc,
-            categories=cats,
+            categories=_categories(doc, allowed),
             theme_score=hit.score if hit else 0,
             theme_reasons=hit.reasons if hit else (),
             options=options,
             new_days=sorted(_min_new_days(options[0])),
         ))
     candidates.sort(key=lambda c: (
-        -c.theme_score, len(c.new_days), _credit_key(c.doc.credits, req.missing_credits), c.doc.name.casefold(),
+        _VERDICT_ORDER.get(c.verdict, 3), -c.theme_score, len(c.new_days), _credit_key(c.doc.credits, req.missing_credits), c.doc.name.casefold(),
     ))
     return Context(
         term_code, program, open_mode, candidates, excluded, req.missing_credits,
@@ -236,18 +268,24 @@ def _group_out(g) -> SuggestedGroup:
     )
 
 
-def recommendation(c: Candidate, option: Option, base_days: Set[int], missing: Optional[int]) -> Recommendation:
-    new_days = sorted(_days(option) - base_days)
-    reasons = ["Fits your week"]
+def recommendation(c: Candidate, option: Optional[Option], base_days: Set[int], missing: Optional[int]) -> Recommendation:
+    new_days = sorted(_days(option) - base_days) if option is not None else []
+    if c.verdict == FITS:
+        reasons = ["Fits your week"]
+    elif c.verdict == PENDING:
+        reasons = ["No scheduled time yet"]
+    else:
+        reasons = ["Clashes with your week"]
     if c.theme_score:
         reasons.append("Matches your interests in its " + ", ".join(FIELD_TEXT[f] for f in c.theme_reasons))
     if c.categories:
         reasons.append("Counts in " + ", ".join(c.categories))
-    if new_days:
-        names = ", ".join(WEEKDAYS[d] for d in new_days)
-        reasons.append(f"Adds {len(new_days)} day{'s' if len(new_days) > 1 else ''} on campus ({names})")
-    else:
-        reasons.append("No extra days on campus")
+    if option is not None:
+        if new_days:
+            names = ", ".join(WEEKDAYS[d] for d in new_days)
+            reasons.append(f"Adds {len(new_days)} day{'s' if len(new_days) > 1 else ''} on campus ({names})")
+        else:
+            reasons.append("No extra days on campus")
     credits = c.doc.credits
     if credits is None:
         reasons.append("Credits unknown")
@@ -258,8 +296,8 @@ def recommendation(c: Candidate, option: Option, base_days: Set[int], missing: O
     return Recommendation(
         subject_id=c.doc.subject_id, name=c.doc.name, catalog_code=c.doc.catalog_code, credits=credits,
         categories=c.categories, prerequisites=c.doc.prerequisites, theme_score=c.theme_score,
-        new_days=[WEEKDAYS[d] for d in new_days], reasons=reasons,
-        groups=[_group_out(g) for g in option.groups],
+        new_days=[WEEKDAYS[d] for d in new_days], reasons=reasons, verdict=c.verdict,
+        groups=[_group_out(g) for g in option.groups] if option is not None else [],
     )
 
 
@@ -267,7 +305,10 @@ def combinations(ctx: Context, target: int) -> Tuple[List[List[Tuple[Candidate, 
     """Conflict-free sets of fitting candidates totalling target..target+2 credits."""
     if not ctx.base_ok:
         return [], False
-    pool = [c for c in ctx.candidates if c.doc.credits is not None and c.doc.credits <= target + CREDIT_SLACK]
+    pool = [
+        c for c in ctx.candidates
+        if c.verdict == FITS and c.doc.credits is not None and c.doc.credits <= target + CREDIT_SLACK
+    ]
     truncated = len(pool) > MAX_CANDIDATES
     pool = pool[:MAX_CANDIDATES]
     deadline = clock.monotonic() + TIME_BUDGET

@@ -1,14 +1,16 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { AlertCircle, Check, Loader, Trash2 } from "lucide-react"
+import { AlertCircle, Check, Loader, Plus, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Notice } from "@/components/app/panel"
+import { CatalogSubjectSearch, type PickedSubject } from "@/components/catalog-subject-search"
 import { getErrorMessage } from "@/lib/api-client"
 import { cn } from "@/lib/utils"
 import {
   clearMyCurriculum,
+  EXTRA_MAX,
   fetchCurricula,
   fetchCurriculum,
   fetchMyCurriculum,
@@ -16,21 +18,27 @@ import {
   type Curriculum,
   type CurriculumItem,
   type CurriculumSummary,
+  type ExtraSubject,
 } from "@/lib/curricula"
 
 const SELECT_CLS = "h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
 const KIND_LABEL: Record<CurriculumItem["kind"], string | null> = { subject: null, elective: "Elective", emphasis: "Emphasis" }
 
 const planId = (p: { program_code: string; version: string }) => `${p.program_code}\u0000${p.version}`
+const extrasKey = (list: ExtraSubject[]) => JSON.stringify(list.map((e) => [e.catalog_code, e.slot_key]))
 
 /**
  * The user's study plan, saved to their profile (openspec add-profile-curriculum):
- * choose a plan, mark passed items and see credit progress.
+ * choose a plan, mark passed items and see credit progress. Elective and emphasis
+ * slots can name the subject taken, and passed subjects outside the plan can be
+ * added (openspec study-plan-admin-and-passed-subjects).
  */
 export function StudyPlan() {
   const [plans, setPlans] = useState<CurriculumSummary[] | null>(null)
   const [selected, setSelected] = useState("") // planId of the chosen plan
-  const [saved, setSaved] = useState<{ id: string; passed: string[] } | null>(null)
+  const [saved, setSaved] = useState<{ id: string; passed: string[]; extras: string } | null>(null)
+  const [extras, setExtras] = useState<ExtraSubject[]>([])
+  const [pickingSlot, setPickingSlot] = useState<string | null>(null) // slot key whose subject is being chosen
   const [unavailable, setUnavailable] = useState<string | null>(null) // chosen plan no longer stored
   const [plan, setPlan] = useState<Curriculum | null>(null)
   const [passed, setPassed] = useState<Set<string>>(new Set())
@@ -50,7 +58,8 @@ export function StudyPlan() {
           if (mine.available) {
             setSelected(id)
             setPassed(new Set(mine.passed_keys))
-            setSaved({ id, passed: mine.passed_keys })
+            setExtras(mine.extra_subjects ?? [])
+            setSaved({ id, passed: mine.passed_keys, extras: extrasKey(mine.extra_subjects ?? []) })
           } else {
             setUnavailable(`${mine.program_code} ${mine.version}`)
             setLoading(false)
@@ -91,9 +100,15 @@ export function StudyPlan() {
   const passedInPlan = [...passed].filter((k) => validKeys.has(k))
   const total = items.reduce((n, i) => n + i.credits, 0)
   const done = items.filter((i) => passed.has(i.key)).reduce((n, i) => n + i.credits, 0)
+  const planCodes = useMemo(() => items.flatMap((i) => (i.catalog_code ? [i.catalog_code] : [])), [items])
+  const slots = useMemo(() => items.filter((i) => i.kind !== "subject"), [items])
+  const bySlot = new Map(extras.filter((e) => e.slot_key).map((e) => [e.slot_key as string, e]))
   const dirty =
     !!plan &&
-    (saved?.id !== selected || passedInPlan.length !== saved.passed.length || passedInPlan.some((k) => !saved.passed.includes(k)))
+    (saved?.id !== selected ||
+      passedInPlan.length !== saved.passed.length ||
+      passedInPlan.some((k) => !saved.passed.includes(k)) ||
+      extrasKey(extras) !== saved.extras)
 
   const choose = (id: string) => {
     setSuccess("")
@@ -112,14 +127,43 @@ export function StudyPlan() {
     })
   }
 
+  /** Records a passed subject outside the plan, optionally filling a slot (which then counts as passed). */
+  const addExtra = (subject: PickedSubject, slotKey: string | null) => {
+    setSuccess("")
+    setExtras((prev) => {
+      const rest = prev
+        .filter((e) => e.catalog_code !== subject.catalog_code)
+        .map((e) => (slotKey && e.slot_key === slotKey ? { ...e, slot_key: null } : e))
+      return rest.length >= EXTRA_MAX ? prev : [...rest, { ...subject, slot_key: slotKey }]
+    })
+    if (slotKey) setPassed((prev) => new Set(prev).add(slotKey))
+    setPickingSlot(null)
+  }
+
+  const setExtraSlot = (code: string, slotKey: string | null) => {
+    setSuccess("")
+    setExtras((prev) =>
+      prev.map((e) =>
+        e.catalog_code === code ? { ...e, slot_key: slotKey } : slotKey && e.slot_key === slotKey ? { ...e, slot_key: null } : e,
+      ),
+    )
+    if (slotKey) setPassed((prev) => new Set(prev).add(slotKey))
+  }
+
+  const removeExtra = (code: string) => {
+    setSuccess("")
+    setExtras((prev) => prev.filter((e) => e.catalog_code !== code))
+  }
+
   const save = async () => {
     if (!plan) return
     setSaving(true)
     setError("")
     try {
-      const result = await saveMyCurriculum(plan.program_code, plan.version, passedInPlan)
-      setSaved({ id: planId(result), passed: result.passed_keys })
+      const result = await saveMyCurriculum(plan.program_code, plan.version, passedInPlan, extras)
+      setSaved({ id: planId(result), passed: result.passed_keys, extras: extrasKey(result.extra_subjects) })
       setPassed(new Set(result.passed_keys))
+      setExtras(result.extra_subjects)
       setUnavailable(null)
       setSuccess("Study plan saved to your profile.")
     } catch (e) {
@@ -139,6 +183,7 @@ export function StudyPlan() {
       setSelected("")
       setPlan(null)
       setPassed(new Set())
+      setExtras([])
       setUnavailable(null)
       setSuccess("Study plan removed from your profile.")
     } catch (e) {
@@ -243,8 +288,8 @@ export function StudyPlan() {
                         return item ? !passed.has(item.key) : false
                       })
                       return (
-                        <li key={i.id}>
-                          <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-muted/50">
+                        <li key={i.id} className="hover:bg-muted/50">
+                          <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2">
                             <input
                               type="checkbox"
                               className="mt-0.5 size-4 shrink-0 accent-primary"
@@ -275,6 +320,18 @@ export function StudyPlan() {
                             </span>
                             <span className="shrink-0 font-mono text-xs text-muted-foreground">{i.credits} cr</span>
                           </label>
+                          {i.kind !== "subject" && (
+                            <SlotSubject
+                              slotKey={i.key}
+                              taken={bySlot.get(i.key) ?? null}
+                              picking={pickingSlot === i.key}
+                              exclude={[...planCodes, ...extras.map((e) => e.catalog_code)]}
+                              onStart={() => setPickingSlot(i.key)}
+                              onCancel={() => setPickingSlot(null)}
+                              onPick={(sub) => addExtra(sub, i.key)}
+                              onClear={() => setExtraSlot(bySlot.get(i.key)!.catalog_code, null)}
+                            />
+                          )}
                         </li>
                       )
                     })}
@@ -283,6 +340,57 @@ export function StudyPlan() {
               )
             })}
           </div>
+
+          <section className="rounded-xl border border-border bg-background/60 p-3" aria-labelledby="sp-extra-title">
+            <h3 id="sp-extra-title" className="text-sm font-semibold">
+              Other passed subjects
+            </h3>
+            <p className="mb-2 text-xs text-muted-foreground">
+              Subjects you passed that this plan does not list (for example from another plan version). Assign one to an
+              elective or emphasis slot to count its credits. They are never recommended to you again.
+            </p>
+            <CatalogSubjectSearch
+              id="sp-extra"
+              placeholder="Search a subject you passed…"
+              exclude={[...planCodes, ...extras.map((e) => e.catalog_code)]}
+              disabled={extras.length >= EXTRA_MAX}
+              onPick={(sub) => addExtra(sub, null)}
+            />
+            {extras.length > 0 && (
+              <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+                {extras.map((e) => (
+                  <li key={e.catalog_code} className="flex flex-wrap items-center gap-2 px-2.5 py-1.5 text-sm">
+                    <span className="min-w-0 flex-1 truncate">
+                      {e.name} <span className="font-mono text-xs text-muted-foreground">{e.catalog_code}</span>
+                    </span>
+                    {slots.length > 0 && (
+                      <select
+                        aria-label={`Slot filled by ${e.name}`}
+                        className="h-8 max-w-[14rem] rounded-md border border-border bg-background px-1.5 text-xs"
+                        value={e.slot_key && slots.some((sl) => sl.key === e.slot_key) ? e.slot_key : ""}
+                        onChange={(ev) => setExtraSlot(e.catalog_code, ev.target.value || null)}
+                      >
+                        <option value="">No slot</option>
+                        {slots.map((sl) => (
+                          <option key={sl.key} value={sl.key}>
+                            {sl.name} · sem. {plan.semesters.find((sem) => sem.items.some((it) => it.key === sl.key))?.number}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${e.name}`}
+                      onClick={() => removeExtra(e.catalog_code)}
+                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
 
@@ -304,6 +412,60 @@ export function StudyPlan() {
           </Button>
         )}
       </div>
+    </div>
+  )
+}
+
+/** The subject taken for an elective or emphasis slot, or a control to choose it. */
+function SlotSubject({
+  slotKey,
+  taken,
+  picking,
+  exclude,
+  onStart,
+  onCancel,
+  onPick,
+  onClear,
+}: {
+  slotKey: string
+  taken: ExtraSubject | null
+  picking: boolean
+  exclude: string[]
+  onStart: () => void
+  onCancel: () => void
+  onPick: (s: PickedSubject) => void
+  onClear: () => void
+}) {
+  if (taken) {
+    return (
+      <div className="flex items-center gap-1.5 px-3 pb-2 pl-9 text-xs">
+        <span className="min-w-0 truncate rounded bg-primary/10 px-1.5 py-0.5 text-primary">Taken: {taken.name}</span>
+        <button
+          type="button"
+          aria-label={`Clear the subject of this slot (${taken.name})`}
+          onClick={onClear}
+          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3" aria-hidden="true" />
+        </button>
+      </div>
+    )
+  }
+  if (picking) {
+    return (
+      <div className="flex flex-col gap-1 px-3 pb-2 pl-9">
+        <CatalogSubjectSearch id={`slot-${slotKey}`} placeholder="Which subject did you take?" exclude={exclude} onPick={onPick} />
+        <button type="button" onClick={onCancel} className="self-start text-xs text-muted-foreground hover:underline">
+          Cancel
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="px-3 pb-2 pl-9">
+      <button type="button" onClick={onStart} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+        <Plus className="size-3" aria-hidden="true" /> Choose the subject you took (optional)
+      </button>
     </div>
   )
 }

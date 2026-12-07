@@ -22,7 +22,7 @@ import app.models  # noqa: F401
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRE_TERM_REVISION = "3c1e9a7d2b4f"
-HEAD = "c8f1a3b94d12"
+HEAD = "d9e2f7a13c58"
 
 
 @pytest.fixture

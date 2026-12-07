@@ -5,7 +5,7 @@ selection) travels only in the request body; the server neither stores nor
 logs it. Grades are never requested.
 """
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -28,6 +28,8 @@ class ElectiveRequest(BaseModel):
     courses: List[GeneratorCourseFilter] = Field(default_factory=list, max_length=MAX_COURSES)
     selected_codes: List[int] = Field(default_factory=list, max_length=MAX_SELECTED_GROUPS)
     freetime: Optional[Dict[str, List[int]]] = Field(default_factory=dict)
+    # False: also list eligible subjects that clash or have no time, after the fitting ones.
+    only_fitting: bool = True
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=ELECTIVES_PAGE_SIZE_MAX)
 
@@ -67,7 +69,8 @@ class Recommendation(BaseModel):
     theme_score: int
     new_days: List[str]
     reasons: List[str]
-    # One fitting group per component; adding them keeps the week conflict-free.
+    verdict: Literal["fits", "conflicts", "pending"] = "fits"
+    # One fitting group per component (empty when it does not fit); adding them keeps the week conflict-free.
     groups: List[SuggestedGroup]
 
 

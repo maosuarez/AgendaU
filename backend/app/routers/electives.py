@@ -42,7 +42,10 @@ def recommend(body: ElectiveRequest, db: Session = Depends(get_db), current_user
             term=term.code, program=el.program_info(ctx.program), study_plan=ctx.study_plan,
             open_mode=ctx.open_mode, notice=_notice(ctx),
             total=len(ctx.candidates), page=body.page, page_size=body.page_size, excluded=Excluded(**ctx.excluded),
-            items=[el.recommendation(c, c.options[0], ctx.selected_days, ctx.missing_credits) for c in page],
+            items=[
+                el.recommendation(c, c.options[0] if c.options else None, ctx.selected_days, ctx.missing_credits)
+                for c in page
+            ],
         )
     except HTTPException:
         raise
@@ -56,7 +59,8 @@ def combinations(body: CombinationRequest, db: Session = Depends(get_db), curren
     """Conflict-free sets of fitting electives reaching ``target_credits`` (at most 2 over)."""
     try:
         term = resolve_term(db, body.term)
-        ctx = el.build_context(db, term.id, term.code, body, user_id=current_user.id)
+        # Bundles must be conflict-free: always only fitting subjects.
+        ctx = el.build_context(db, term.id, term.code, body.model_copy(update={"only_fitting": True}), user_id=current_user.id)
         sets, truncated = el.combinations(ctx, body.target_credits)
         proposals = []
         for chosen in sets:

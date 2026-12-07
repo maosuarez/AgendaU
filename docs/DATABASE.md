@@ -292,6 +292,7 @@ Table `profile_curricula` (Alembic revision `b7d2e9f41c06`, openspec change `add
 | program_code | String(40) | — | No | — | Chosen plan's program code (not a FK: re-imports recreate `curricula` rows) |
 | version | String(40) | — | No | — | Chosen plan's version |
 | passed_keys | JSON | — | No | `[]` | Item keys marked passed (at most 400): the catalog code, or `s{semester}:{folded name}#{n}` for items without one |
+| extra_subjects | JSON | — | No | `[]` | Passed catalog subjects that are not plan items (at most 60): `[{catalog_code, name, slot_key}]`, canonical code; `slot_key` is the elective/emphasis item it fills (unique, also added to `passed_keys`) or null. Revision `d9e2f7a13c58`, openspec change `study-plan-admin-and-passed-subjects` |
 | updated_at | DateTime(tz) | — | No | now() | Last save |
 
 ---

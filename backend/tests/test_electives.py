@@ -249,3 +249,67 @@ def test_study_plan_and_prerequisite_exclusions_and_generator_courses(term):
             db.query(CurriculumSemester).delete()
             db.query(Curriculum).delete()
             db.commit()
+
+
+# ── openspec study-plan-admin-and-passed-subjects ───────────────────────────
+
+def test_only_fitting_off_lists_non_fitting_after_fitting(term):
+    taken = offer(term, "Core Monday", meetings=[("Monday", 7, 9)])
+    offer(term, "Clash Monday", meetings=[("Monday", 8, 10)])
+    offer(term, "Fits Friday", meetings=[("Friday", 7, 9)])
+    offer(term, "Time TBD", meetings=[(None, 0, 0)])
+    body = recommend(term, selected_codes=[taken["code"]], only_fitting=False)
+    assert names(body) == ["Fits Friday", "Time TBD", "Clash Monday"]
+    assert [i["verdict"] for i in body["items"]] == ["fits", "pending", "conflicts"]
+    clash = body["items"][2]
+    assert clash["groups"] == [] and clash["reasons"][0] == "Clashes with your week"
+    assert body["excluded"] == {"conflicts": 0, "pending": 0, "passed": 0}
+    # Default stays fit-only
+    assert names(recommend(term, selected_codes=[taken["code"]])) == ["Fits Friday"]
+
+
+def test_combinations_ignore_only_fitting(term):
+    taken = offer(term, "Core Monday", meetings=[("Monday", 7, 9)])
+    offer(term, "Clash Three", credits=3, meetings=[("Monday", 8, 10)])
+    offer(term, "Fit Three", credits=3, meetings=[("Friday", 7, 9)])
+    r = client.post("/electives/combinations", json={
+        "term": term, "selected_codes": [taken["code"]], "target_credits": 3, "only_fitting": False})
+    assert r.status_code == 200, r.text
+    assert [[s["name"] for s in p["subjects"]] for p in r.json()["proposals"]] == [["Fit Three"]]
+
+
+def test_profile_passed_subjects_are_not_recommended(term):
+    from app.models.curriculum import Curriculum, CurriculumItem, CurriculumSemester
+    from app.models.profile_curriculum import ProfileCurriculum
+
+    in_plan = offer(term, "Plan Elective Taken", credits=2, meetings=[("Monday", 7, 9)])
+    extra = offer(term, "Extra Taken", credits=2, meetings=[("Tuesday", 7, 9)])
+    offer(term, "Still Open", credits=2, meetings=[("Wednesday", 7, 9)])
+    with TestingSessionLocal() as db:
+        if db.get(Profile, 1) is None:
+            p = Profile(id=1, name="V", email="v@x.com", role="viewer")
+            p.set_password("Secret123!")
+            db.add(p)
+        cur = Curriculum(program_code="ING-X", program_name="Ing X", version="2025-1")
+        # an elective-kind item with a code: not a plan subject, but passed
+        cur.semesters.append(CurriculumSemester(number=1, credit_limit=4, items=[
+            CurriculumItem(position=0, name="Plan Elective Taken", kind="elective", credits=2,
+                           catalog_code=in_plan["catalog_code"]),
+        ]))
+        db.add(cur)
+        db.add(ProfileCurriculum(
+            profile_id=1, program_code="ING-X", version="2025-1", passed_keys=[in_plan["catalog_code"]],
+            extra_subjects=[{"catalog_code": extra["catalog_code"], "name": "Extra Taken", "slot_key": None}],
+        ))
+        db.commit()
+    try:
+        body = recommend(term)
+        assert names(body) == ["Still Open"]
+        assert body["excluded"]["passed"] == 2
+    finally:
+        with TestingSessionLocal() as db:
+            db.query(ProfileCurriculum).filter(ProfileCurriculum.profile_id == 1).delete()
+            db.query(CurriculumItem).delete()
+            db.query(CurriculumSemester).delete()
+            db.query(Curriculum).delete()
+            db.commit()

@@ -53,6 +53,8 @@ export interface Recommendation {
   theme_score: number
   new_days: string[]
   reasons: string[]
+  /** "fits" unless non-fitting electives were requested (only_fitting: false). */
+  verdict?: "fits" | "conflicts" | "pending"
   groups: SuggestedGroup[]
 }
 
@@ -178,8 +180,14 @@ export function fetchRecommendations(
   term: string | null,
   page: number,
   signal?: AbortSignal,
+  onlyFitting = true,
 ): Promise<RecommendationResponse> {
-  return post("/electives/recommend", { ...requestBody(profile, week, term), page, page_size: 20 }, "Couldn't get recommendations.", signal)
+  return post(
+    "/electives/recommend",
+    { ...requestBody(profile, week, term), only_fitting: onlyFitting, page, page_size: 20 },
+    "Couldn't get recommendations.",
+    signal,
+  )
 }
 
 export function fetchCombinations(
