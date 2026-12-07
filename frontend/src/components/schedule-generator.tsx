@@ -249,6 +249,8 @@ export function ScheduleGenerator() {
       const data = await response.json()
       setGeneratedSchedules(Array.isArray(data) ? data : [data])
       setShowingScheduleDisplay(true)
+      // The results replace this view: start them from the top, not where the course list was scrolled
+      window.scrollTo({ top: 0 })
     } catch (err) {
       setError(getErrorMessage(err, "Couldn't generate schedules."))
     } finally {
@@ -318,12 +320,17 @@ export function ScheduleGenerator() {
 
   const generateBar = (
     <div className="flex items-center gap-3">
-      <p className="min-w-0 flex-1 font-mono text-xs text-muted-foreground">
+      {/* One line on every screen: short labels on phones */}
+      <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
         {chosenCourses.length === 0 ? (
-          "Add at least one course"
+          <>
+            <span className="sm:hidden">No courses yet</span>
+            <span className="hidden sm:inline">Add at least one course</span>
+          </>
         ) : (
           <>
-            {chosenCourses.length} {chosenCourses.length === 1 ? "course" : "courses"}
+            {chosenCourses.length}
+            <span className="hidden sm:inline"> {chosenCourses.length === 1 ? "course" : "courses"}</span>
             {chosenCredits && (
               <>
                 <span aria-hidden="true"> · </span>
@@ -331,19 +338,20 @@ export function ScheduleGenerator() {
               </>
             )}
             <span aria-hidden="true"> · </span>
-            {blockedHours} h free
+            {blockedHours} h<span className="hidden sm:inline"> free</span>
           </>
         )}
       </p>
-      <Button onClick={handleGenerateSchedule} disabled={!canGenerate} size="lg" className="h-11 gap-2 px-5 font-semibold">
+      <Button onClick={handleGenerateSchedule} disabled={!canGenerate} size="lg" className="h-11 shrink-0 gap-2 px-5 font-semibold">
         {loading ? (
           <>
             <Loader size={16} className="animate-spin" aria-hidden="true" />
-            Generating…
+            <span className="sm:hidden">Generating</span>
+            <span className="hidden sm:inline">Generating…</span>
           </>
         ) : (
           <>
-            Generate schedules
+            <span>Generate<span className="hidden sm:inline"> schedules</span></span>
             <ArrowRight size={16} aria-hidden="true" />
           </>
         )}
@@ -361,13 +369,14 @@ export function ScheduleGenerator() {
           savedSchedulesBanner && (
             <div className="flex items-center gap-2 rounded-full border border-border bg-card py-1 pl-3 pr-1 text-sm">
               <History size={14} aria-hidden="true" className="text-primary" />
-              <span className="text-muted-foreground">Last results saved</span>
+              <span className="text-muted-foreground">Last results<span className="hidden sm:inline"> saved</span></span>
               <Button
                 size="sm"
                 className="h-7 rounded-full px-3"
                 onClick={() => {
                   setGeneratedSchedules(savedSchedulesBanner)
                   setShowingScheduleDisplay(true)
+                  window.scrollTo({ top: 0 })
                   setSavedSchedulesBanner(null)
                 }}
               >
@@ -398,7 +407,7 @@ export function ScheduleGenerator() {
         </Notice>
       )}
 
-      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(340px,5fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(340px,5fr)_minmax(0,7fr)]">
         {/* ── Courses ── */}
         <Panel
           title="Your courses"
@@ -411,7 +420,7 @@ export function ScheduleGenerator() {
           }
           description="Your active week across Generate and Explore. Leave sections or professors empty to accept any."
           actions={
-            <Button variant="outline" size="sm" onClick={addCourse} disabled={!myWeek.ready || courses.length >= MAX_WEEK_COURSES} className="gap-1.5">
+            <Button variant="outline" size="sm" onClick={addCourse} disabled={!myWeek.ready || courses.length >= MAX_WEEK_COURSES} className="hidden gap-1.5 sm:inline-flex">
               <Plus size={14} aria-hidden="true" />
               Add course
             </Button>
@@ -427,23 +436,25 @@ export function ScheduleGenerator() {
             return (
               <article
                 key={course.id}
-                className="flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-3"
+                className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-background/60 p-3"
                 style={{ borderLeft: `3px solid ${color}` }}
               >
-                <div className="flex items-center gap-2">
-                  <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-                    {course.subject || <span className="text-muted-foreground">New course</span>}
-                    {course.catalogCode && (
-                      <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{course.catalogCode}</span>
+                <div className="flex min-w-0 items-center gap-2">
+                  {/* One line of name, one line of mono meta: never wraps on a phone */}
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-sm font-semibold text-foreground" title={course.subject || undefined}>
+                      {course.subject || <span className="text-muted-foreground">New course</span>}
+                    </h3>
+                    {(course.catalogCode || course.credits != null) && (
+                      <p className="truncate font-mono text-xs text-muted-foreground">
+                        {[course.catalogCode, course.credits != null ? `${course.credits} cr` : null].filter(Boolean).join(" · ")}
+                      </p>
                     )}
-                    {course.credits != null && (
-                      <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{course.credits} cr</span>
-                    )}
-                  </h3>
+                  </div>
                   {course.subject && (
                     <button
                       onClick={() => setEditingCourseId(editingCourseId === course.id ? null : course.id)}
-                      className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label={editingCourseId === course.id ? `Keep ${course.subject}` : `Change ${course.subject}`}
                       title={editingCourseId === course.id ? "Keep this course" : "Change course"}
                     >
@@ -452,7 +463,7 @@ export function ScheduleGenerator() {
                   )}
                   <button
                     onClick={() => removeCourse(course.id)}
-                    className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label={`Remove ${course.subject || "course"}`}
                     title="Remove"
                   >
@@ -469,7 +480,7 @@ export function ScheduleGenerator() {
                 )}
 
                 {!editing && (course.availableCodes?.length || course.availableTeachers?.length) ? (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                     {course.availableCodes && course.availableCodes.length > 0 && (
                       <MultiSelect
                         label="Sections"

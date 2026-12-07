@@ -64,7 +64,7 @@ export function MultiSelect({ label, options, selected, onChange, placeholder = 
   }
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative min-w-0">
       <label
         htmlFor={triggerId}
         className="mb-1 block text-xs font-medium text-muted-foreground"
@@ -92,7 +92,7 @@ export function MultiSelect({ label, options, selected, onChange, placeholder = 
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
         `}
       >
-        <span className={selected.length === 0 ? "text-muted-foreground" : "text-foreground"}>
+        <span className={`truncate ${selected.length === 0 ? "text-muted-foreground" : "text-foreground"}`}>
           {selected.length === 0
             ? placeholder
             : `${selected.length} selected`
@@ -154,7 +154,7 @@ export function MultiSelect({ label, options, selected, onChange, placeholder = 
             />
           </div>
 
-          <div className="max-h-48 overflow-y-auto">
+          <div className="max-h-56 overflow-y-auto overscroll-contain">
             {filteredOptions.length === 0 ? (
               <p className="px-3 py-3 text-sm text-muted-foreground text-center">
                 No results
@@ -192,7 +192,7 @@ export function MultiSelect({ label, options, selected, onChange, placeholder = 
                         </svg>
                       )}
                     </span>
-                    {option}
+                    <span className="min-w-0 break-words">{option}</span>
                   </button>
                 )
               })

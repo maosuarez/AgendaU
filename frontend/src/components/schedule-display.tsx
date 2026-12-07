@@ -7,15 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from "@/components/ui/dialog"
 import { Eyebrow } from "@/components/app/page-header"
+import { AppDialog } from "@/components/app/app-dialog"
 import { Notice, Panel } from "@/components/app/panel"
 import { MiniWeek } from "@/components/app/mini-week"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
@@ -451,22 +444,31 @@ export function ScheduleDisplay({
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       {/* ── Toolbar ── */}
+      {/* Phone: [back | title | prev/next] · chips · actions, each on one line */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2 gap-1.5 text-muted-foreground hover:text-foreground">
-          <ArrowLeft size={15} aria-hidden="true" />
-          {backLabel}
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:gap-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="-ml-2 shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground sm:px-3"
+          aria-label={backLabel}
+          title={backLabel}
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span className="hidden sm:inline">{backLabel}</span>
         </Button>
 
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0">
-            <Eyebrow className="max-w-[60vw] truncate sm:max-w-md">{context ?? "Generated schedules"}</Eyebrow>
-            <h1 className="flex items-baseline gap-2 text-2xl font-extrabold tracking-tight text-foreground">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <Eyebrow className="sm:max-w-md">{context ?? "Generated schedules"}</Eyebrow>
+            <h1 className="flex items-baseline gap-2 whitespace-nowrap text-2xl font-extrabold tracking-tight text-foreground">
               Option {optionNumber}
               {total > 1 && <span className="font-mono text-sm font-medium text-muted-foreground">of {total}</span>}
             </h1>
           </div>
           {total > 1 && (
-            <div className="flex items-center gap-1" role="group" aria-label="Browse options">
+            <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Browse options">
               <Button variant="outline" size="icon" onClick={() => goTo(currentScheduleIndex - 1)} aria-label="Previous option" title="Previous (←)">
                 <ChevronLeft size={16} aria-hidden="true" />
               </Button>
@@ -477,7 +479,9 @@ export function ScheduleDisplay({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+        </div>
+
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1">
             <CalendarDays size={12} aria-hidden="true" />
             {uniqueDays} {uniqueDays === 1 ? "day" : "days"}
@@ -499,7 +503,7 @@ export function ScheduleDisplay({
           )}
         </div>
 
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {onGenerateMore && (
             <Button variant="ghost" size="sm" onClick={onGenerateMore} disabled={generatingMore} className="gap-1.5" title="Generate more options">
               {generatingMore ? <Loader size={15} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}
@@ -556,7 +560,7 @@ export function ScheduleDisplay({
         </Notice>
       )}
 
-      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
         {/* ── Week ── */}
         <Panel bodyClassName="flex flex-col p-2 sm:p-4 lg:overflow-auto">
           <div
@@ -691,19 +695,25 @@ export function ScheduleDisplay({
                 <button
                   key={`${course.subject}-${course.code}`}
                   type="button"
-                  onClick={() => toggleSubject(course.subject)}
-                  aria-pressed={selected}
+                  onClick={() => {
+                    if (!belowLg) return toggleSubject(course.subject)
+                    // Phone: the week is above, so a highlight would be off-screen; show the details instead
+                    const item = items.find((it) => (courseOfItem(it)?.subject ?? it.subject) === course.subject)
+                    if (item) setDetail({ subject: course.subject, course, color, day: layout.days[item.col], item })
+                  }}
+                  aria-pressed={belowLg ? undefined : selected}
+                  aria-haspopup={belowLg ? "dialog" : undefined}
                   className={cn(
-                    "flex flex-col gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex min-w-0 flex-col gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected ? "border-primary/60" : "border-transparent hover:border-border",
                   )}
                   style={{ background: tint(color, selected ? 18 : 9), borderLeft: `3px solid ${color}` }}
                 >
-                  <span className="flex items-baseline gap-2 text-sm font-semibold leading-snug text-foreground">
-                    <span aria-hidden="true" className="font-mono text-[0.6875rem] font-bold sm:hidden" style={{ color }}>
+                  <span className="flex min-w-0 items-baseline gap-2 text-sm font-semibold leading-snug text-foreground" title={course.subject}>
+                    <span aria-hidden="true" className="shrink-0 font-mono text-[0.6875rem] font-bold sm:hidden" style={{ color }}>
                       {abbreviate(course.subject)}
                     </span>
-                    {course.subject}
+                    <span className="truncate">{course.subject}</span>
                   </span>
                   <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                     <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold" style={{ background: tint(color, 30), color: "var(--foreground)" }}>
@@ -782,168 +792,153 @@ export function ScheduleDisplay({
       </div>
 
       {/* ── Dialog: class details (below lg) ── */}
-      <Dialog open={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null) }}>
-        <DialogContent className="max-w-sm">
-          {detail && (
-            <>
-              <DialogHeader className="text-left">
-                <div aria-hidden="true" className="h-1 w-10 rounded-full" style={{ background: detail.color }} />
-                <DialogTitle className="text-lg leading-snug">{detail.subject}</DialogTitle>
-                <DialogDescription>
-                  {DAY_DISPLAY_MAP[detail.day] ?? detail.day} · {itemTimes(detail.item)}
-                  {itemDates(detail.item) && ` · ${itemDates(detail.item)}`}
-                </DialogDescription>
-              </DialogHeader>
-              {detail.course && (
-                <div className="flex flex-col gap-3 text-sm">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-xs font-semibold" style={{ background: tint(detail.color, 30) }}>
-                      {detail.course.code}
-                    </span>
-                    {detail.course.credits != null && (
-                      <span className="shrink-0 font-mono text-xs text-muted-foreground">{detail.course.credits} cr</span>
-                    )}
-                    <span className="min-w-0 text-foreground">{detail.course.teacher_name ?? "Instructor to be announced"}</span>
-                  </div>
-                  <ul className="flex flex-col gap-1.5" aria-label="Sessions">
-                    {detail.course.schedules.map((s, i) => {
-                      const current =
-                        (s.day ?? "").toLowerCase() === detail.day.toLowerCase() && minutesOf(s.start_time) === detail.item.start
-                      return (
-                        <li
-                          key={i}
-                          aria-current={current ? "true" : undefined}
-                          className={cn(
-                            "flex flex-col gap-0.5 rounded-lg border px-3 py-2",
-                            current ? "border-primary/60 bg-primary/5" : "border-border",
-                          )}
-                        >
-                          <span className="font-mono text-xs text-foreground">
-                            {slotLabel(s)}
-                            {dateRange(s.start_date, s.end_date) && ` · ${dateRange(s.start_date, s.end_date)}`}
-                          </span>
-                          {s.instructors && s.instructors.length > 0 && (
-                            <span className="text-xs text-muted-foreground">{s.instructors.join(", ")}</span>
-                          )}
-                          {s.location && (
-                            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                              <MapPin size={12} aria-hidden="true" className="shrink-0" />
-                              <span className="min-w-0 [overflow-wrap:anywhere]">{s.location}</span>
-                            </span>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
+      <AppDialog
+        open={detail !== null}
+        onOpenChange={(open) => { if (!open) setDetail(null) }}
+        size="sm"
+        title={detail?.subject ?? "Class"}
+        description={
+          detail
+            ? `${DAY_DISPLAY_MAP[detail.day] ?? detail.day} · ${itemTimes(detail.item)}${itemDates(detail.item) ? ` · ${itemDates(detail.item)}` : ""}`
+            : undefined
+        }
+        headerStart={detail ? <span aria-hidden="true" className="mt-1 h-8 w-1 shrink-0 rounded-full" style={{ background: detail.color }} /> : undefined}
+      >
+        {detail?.course && (
+          <div className="flex flex-col gap-3 text-sm">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-xs font-semibold" style={{ background: tint(detail.color, 30) }}>
+                {detail.course.code}
+              </span>
+              {detail.course.credits != null && (
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">{detail.course.credits} cr</span>
               )}
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+              <span className="min-w-0 truncate text-foreground">{detail.course.teacher_name ?? "Instructor to be announced"}</span>
+            </div>
+            <ul className="flex flex-col gap-1.5" aria-label="Sessions">
+              {detail.course.schedules.map((s, i) => {
+                const current =
+                  (s.day ?? "").toLowerCase() === detail.day.toLowerCase() && minutesOf(s.start_time) === detail.item.start
+                return (
+                  <li
+                    key={i}
+                    aria-current={current ? "true" : undefined}
+                    className={cn(
+                      "flex flex-col gap-0.5 rounded-lg border px-3 py-2",
+                      current ? "border-primary/60 bg-primary/5" : "border-border",
+                    )}
+                  >
+                    <span className="font-mono text-xs text-foreground">
+                      {slotLabel(s)}
+                      {dateRange(s.start_date, s.end_date) && ` · ${dateRange(s.start_date, s.end_date)}`}
+                    </span>
+                    {s.instructors && s.instructors.length > 0 && (
+                      <span className="truncate text-xs text-muted-foreground">{s.instructors.join(", ")}</span>
+                    )}
+                    {s.location && (
+                      <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                        <MapPin size={12} aria-hidden="true" className="shrink-0" />
+                        <span className="truncate">{s.location}</span>
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+      </AppDialog>
 
       {/* ── Dialog: Save schedule ── */}
-      <Dialog open={saveDialogOpen} onOpenChange={(open) => { setSaveDialogOpen(open); if (!open) { setSaveError(""); setSaveSuccess(false) } }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Save schedule</DialogTitle>
-            <DialogDescription>
-              Enter a name to identify this schedule in your profile.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-1">
-            <div className="space-y-1.5">
-              <Label htmlFor="save-name">Name</Label>
-              <Input
-                id="save-name"
-                placeholder="e.g. Semester 1 Schedule"
-                value={saveName}
-                onChange={(e) => setSaveName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") handleSaveSchedule() }}
-                disabled={saveLoading || saveSuccess}
-              />
-            </div>
-            {saveError && (
-              <p className="text-sm text-destructive">{saveError}</p>
-            )}
-            {saveSuccess && (
-              <p className="text-sm text-primary">Schedule saved successfully!</p>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSaveDialogOpen(false)} disabled={saveLoading} className="hover:bg-primary/10 hover:text-primary">
+      <AppDialog
+        open={saveDialogOpen}
+        onOpenChange={(open) => { setSaveDialogOpen(open); if (!open) { setSaveError(""); setSaveSuccess(false) } }}
+        size="sm"
+        title="Save schedule"
+        description="Find it later in Saved."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSaveDialogOpen(false)} disabled={saveLoading}>
               Cancel
             </Button>
-            <Button onClick={handleSaveSchedule} disabled={saveLoading || saveSuccess} className="bg-primary hover:bg-primary/90 text-primary-foreground">
+            <Button onClick={handleSaveSchedule} disabled={saveLoading || saveSuccess}>
               {saveLoading ? "Saving…" : "Save"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="save-name">Name</Label>
+            <Input
+              id="save-name"
+              placeholder="e.g. Semester 1"
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") handleSaveSchedule() }}
+              disabled={saveLoading || saveSuccess}
+            />
+          </div>
+          {saveError && <p className="text-sm text-destructive">{saveError}</p>}
+          {saveSuccess && <p className="text-sm text-primary">Schedule saved.</p>}
+        </div>
+      </AppDialog>
 
       {/* ── Dialog: Share schedule ── */}
-      <Dialog open={shareDialogOpen} onOpenChange={(open) => { setShareDialogOpen(open); if (!open) { setShareError(""); setShareSuccess(false) } }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Share schedule</DialogTitle>
-            <DialogDescription>
-              Enter the email of the user you want to share this schedule with.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-1">
-            <div className="space-y-1.5">
-              <Label htmlFor="share-email">Recipient email</Label>
-              <Input
-                id="share-email"
-                type="email"
-                placeholder="user@example.com"
-                value={shareEmail}
-                onChange={(e) => setShareEmail(e.target.value)}
-                disabled={shareLoading || shareSuccess}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="share-message">Message (optional)</Label>
-              <Textarea
-                id="share-message"
-                placeholder="Write an optional message…"
-                value={shareMessage}
-                onChange={(e) => setShareMessage(e.target.value)}
-                disabled={shareLoading || shareSuccess}
-                rows={3}
-              />
-            </div>
-            {shareError && (
-              <p className="text-sm text-destructive">{shareError}</p>
-            )}
-            {shareSuccess && (
-              <p className="text-sm text-primary">Schedule shared successfully!</p>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShareDialogOpen(false)} disabled={shareLoading} className="hover:bg-primary/10 hover:text-primary">
+      <AppDialog
+        open={shareDialogOpen}
+        onOpenChange={(open) => { setShareDialogOpen(open); if (!open) { setShareError(""); setShareSuccess(false) } }}
+        size="sm"
+        title="Share schedule"
+        description="Send it to another user by email."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setShareDialogOpen(false)} disabled={shareLoading}>
               Cancel
             </Button>
-            <Button onClick={handleShareSchedule} disabled={shareLoading || shareSuccess} className="bg-primary hover:bg-primary/90 text-primary-foreground">
+            <Button onClick={handleShareSchedule} disabled={shareLoading || shareSuccess}>
               {shareLoading ? "Sending…" : "Share"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="share-email">Recipient email</Label>
+            <Input
+              id="share-email"
+              type="email"
+              placeholder="user@example.com"
+              value={shareEmail}
+              onChange={(e) => setShareEmail(e.target.value)}
+              disabled={shareLoading || shareSuccess}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="share-message">Message (optional)</Label>
+            <Textarea
+              id="share-message"
+              placeholder="Write an optional message…"
+              value={shareMessage}
+              onChange={(e) => setShareMessage(e.target.value)}
+              disabled={shareLoading || shareSuccess}
+              rows={3}
+            />
+          </div>
+          {shareError && <p className="text-sm text-destructive">{shareError}</p>}
+          {shareSuccess && <p className="text-sm text-primary">Schedule shared.</p>}
+        </div>
+      </AppDialog>
 
       {/* ── Dialog: Load courses into generator ── */}
-      <Dialog open={loadDialogOpen} onOpenChange={setLoadDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Load courses into generator</DialogTitle>
-            <DialogDescription>
-              You already have {existingGeneratorCourses.length}{" "}
-              {existingGeneratorCourses.length === 1 ? "course" : "courses"} in your generator. Do you want to replace{" "}
-              {existingGeneratorCourses.length === 1 ? "it" : "them"} with only the {uniqueSeeds.length}{" "}
-              {uniqueSeeds.length === 1 ? "subject" : "subjects"} from this schedule, or add the missing ones?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
+      <AppDialog
+        open={loadDialogOpen}
+        onOpenChange={setLoadDialogOpen}
+        size="sm"
+        title="Load into generator"
+        description={`${existingGeneratorCourses.length} ${existingGeneratorCourses.length === 1 ? "course" : "courses"} already there`}
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="ghost" onClick={() => setLoadDialogOpen(false)} className="sm:mr-auto">
               Cancel
             </Button>
@@ -953,9 +948,14 @@ export function ScheduleDisplay({
             <Button onClick={() => applyGeneratorLoad("replace")}>
               Replace courses
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          Replace {existingGeneratorCourses.length === 1 ? "it" : "them"} with the {uniqueSeeds.length}{" "}
+          {uniqueSeeds.length === 1 ? "subject" : "subjects"} of this schedule, or add the missing ones?
+        </p>
+      </AppDialog>
 
     </div>
   )

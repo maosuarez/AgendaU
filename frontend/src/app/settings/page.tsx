@@ -80,7 +80,7 @@ export default function SettingsPage() {
             <Palette size={18} className="text-muted-foreground" aria-hidden="true" />
             <h3 id="color-heading" className="text-sm font-semibold">Accent color</h3>
           </div>
-          <p className="text-sm text-muted-foreground -mt-2">
+          <p className="-mt-2 hidden text-sm text-muted-foreground sm:block">
             Change the color of buttons, links, and interactive elements.
           </p>
 
@@ -113,7 +113,7 @@ export default function SettingsPage() {
                   </div>
 
                   <p className="text-sm font-medium text-foreground">{scheme.name}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{scheme.description}</p>
+                  <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">{scheme.description}</p>
 
                   {isSelected && (
                     <div className="absolute top-3 right-3 text-primary" aria-label="Selected">
@@ -237,7 +237,7 @@ export default function SettingsPage() {
                   <Label htmlFor={`toggle-${item.key}`} className="text-sm font-medium cursor-pointer">
                     {item.label}
                   </Label>
-                  <p className="text-xs text-muted-foreground mt-0.5">{item.desc}</p>
+                  <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">{item.desc}</p>
                 </div>
                 <Switch
                   id={`toggle-${item.key}`}

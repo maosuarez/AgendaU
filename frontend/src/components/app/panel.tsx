@@ -32,23 +32,25 @@ export function Panel({
   return (
     <section
       aria-labelledby={title ? headingId : undefined}
-      className={cn("flex min-h-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm", className)}
+      className={cn("flex min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm", className)}
     >
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 sm:px-5">
-          <div className="min-w-0">
+          {/* basis-48: when title + actions don't fit, the actions wrap below instead of squeezing the title */}
+          <div className="min-w-0 flex-1 basis-48">
             {title && (
-              <h2 id={headingId} className="flex items-baseline gap-2 text-sm font-semibold text-foreground">
-                {title}
-                {meta && <span className="font-mono text-xs font-normal text-muted-foreground">{meta}</span>}
+              <h2 id={headingId} className="flex min-w-0 items-baseline gap-2 text-sm font-semibold text-foreground">
+                <span className="truncate">{title}</span>
+                {meta && <span className="shrink-0 font-mono text-xs font-normal text-muted-foreground">{meta}</span>}
               </h2>
             )}
-            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+            {/* Helper text is desktop-only: on a phone it wraps to several lines and pushes the content down */}
+            {description && <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">{description}</p>}
           </div>
-          {actions && <div className="flex items-center gap-1.5">{actions}</div>}
+          {actions && <div className="flex min-w-0 max-w-full items-center gap-1.5">{actions}</div>}
         </div>
       )}
-      <div className={cn("min-h-0 flex-1", bodyClassName)}>{children}</div>
+      <div className={cn("min-h-0 min-w-0 flex-1", bodyClassName)}>{children}</div>
       {footer && <div className={cn("border-t border-border px-4 py-3 sm:px-5", footerClassName)}>{footer}</div>}
     </section>
   )

@@ -1,7 +1,9 @@
 "use client"
 
 import { useState, useEffect, useMemo, useRef } from "react"
-import Link from "next/link"
+import { AppDialog } from "@/components/app/app-dialog"
+import { SubjectDialog } from "@/components/subject-detail"
+import { useMediaQuery } from "@/lib/use-media-query"
 import { AppShell } from "@/components/app/app-shell"
 import { PageHeader } from "@/components/app/page-header"
 import { Notice, Panel } from "@/components/app/panel"
@@ -17,14 +19,6 @@ import { Switch } from "@/components/ui/switch"
 import { CommentSection } from "@/components/comment-section"
 import { AutocompleteInput } from "@/components/autocomplete-input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog"
 import { apiErrorMessage, getApiUrl, getErrorMessage } from "@/lib/api-client"
 import { useActiveTerm } from "@/lib/terms"
 import { MAX_WEEK_COURSES, useMyWeek, weekIsSet } from "@/lib/my-week"
@@ -161,13 +155,9 @@ export default function CoursesPage() {
   const [bulkParseError, setBulkParseError] = useState("")
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const [collapsedSole, setCollapsedSole] = useState<string | null>(null)
-  const detailRef = useRef<HTMLDivElement>(null)
-
-  // Below lg the detail panel is not beside the list: bring it into view
-  const revealDetail = () => {
-    if (window.matchMedia("(min-width: 1024px)").matches) return
-    requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
-  }
+  // lg+: detail and form in the right panel. Below: in a dialog, so the list keeps its place
+  const isDesktop = useMediaQuery("(min-width: 1024px)")
+  const [openSubject, setOpenSubject] = useState<{ id: number; name: string } | null>(null)
 
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
@@ -369,19 +359,30 @@ export default function CoursesPage() {
     // Keep its group open once the search is cleared
     setOpenGroups((prev) => new Set(prev).add(groupKeyOf(course.subject)))
     setShowForm(false)
-    revealDetail()
   }
 
   const openForm = (course: Course | null) => {
     setEditingCourse(course)
     setShowForm(true)
-    revealDetail()
   }
 
   const closeForm = () => {
     setShowForm(false)
     setEditingCourse(null)
   }
+
+  const courseForm = (
+    <CourseFormComponent
+      key={editingCourse?.id ?? "new"}
+      course={editingCourse}
+      onSave={() => {
+        closeForm()
+        fetchCourses()
+      }}
+      onCancel={closeForm}
+      onError={setError}
+    />
+  )
 
   return (
     <AppShell fit>
@@ -419,7 +420,7 @@ export default function CoursesPage() {
         </Notice>
       )}
 
-      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.8fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.8fr)]">
         {/* ── List ── */}
         <Panel
           title="Sections"
@@ -451,7 +452,7 @@ export default function CoursesPage() {
                   }}
                   disabled={!activeTerm}
                 />
-                <Label htmlFor="only-fitting" className="text-sm font-medium">Only what fits my week</Label>
+                <Label htmlFor="only-fitting" className="text-sm font-medium">Fits my week</Label>
               </div>
               {onlyFitting && (
                 <div className="flex items-center gap-2">
@@ -466,7 +467,7 @@ export default function CoursesPage() {
                   <Label htmlFor="include-pending" className="text-sm text-muted-foreground">Include time TBD</Label>
                 </div>
               )}
-              <span className="ml-auto font-mono text-xs text-muted-foreground">
+              <span className="ml-auto hidden font-mono text-xs text-muted-foreground sm:inline">
                 My week: {activeWeekCourses.length} {activeWeekCourses.length === 1 ? "course" : "courses"} · {blockedHours} h kept free
               </span>
             </div>
@@ -477,7 +478,7 @@ export default function CoursesPage() {
                     key={c.id}
                     className="flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs text-foreground"
                   >
-                    <span className="max-w-44 truncate font-medium">{c.subject}</span>
+                    <span className="max-w-36 truncate font-medium sm:max-w-44">{c.subject}</span>
                     {c.codes.length > 0 && (
                       <span className="font-mono text-[0.625rem] text-muted-foreground">
                         {c.codes.length === 1 ? c.codes[0] : `${c.codes.length} sec`}
@@ -549,7 +550,7 @@ export default function CoursesPage() {
                         aria-hidden="true"
                         className={cn("shrink-0 text-muted-foreground transition-transform", expanded && "rotate-90")}
                       />
-                      <span className="truncate text-sm font-semibold text-foreground">{group.subject}</span>
+                      <span className="min-w-0 truncate text-sm font-semibold text-foreground" title={group.subject}>{group.subject}</span>
                       {subjectFit && (
                         <VerdictBadge
                           verdict={subjectFit.verdict}
@@ -557,7 +558,7 @@ export default function CoursesPage() {
                         />
                       )}
                       <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted-foreground">
-                        {group.courses.length} {group.courses.length === 1 ? "section" : "sections"}
+                        {group.courses.length}<span className="hidden sm:inline"> {group.courses.length === 1 ? "section" : "sections"}</span>
                       </span>
                     </button>
                     {expanded && (
@@ -676,176 +677,212 @@ export default function CoursesPage() {
           )}
         </Panel>
 
-        {/* ── Detail / form ── */}
-        <div ref={detailRef} className={cn("flex scroll-mt-20 flex-col lg:min-h-0", showForm && "order-first lg:order-none")}>
-          {showForm ? (
-            <Panel
-              title={editingCourse ? "Edit course" : "New course"}
-              meta={editingCourse ? editingCourse.code : undefined}
-              actions={
-                <Button variant="ghost" size="icon" onClick={closeForm} aria-label="Close form" title="Close">
-                  <X size={16} aria-hidden="true" />
-                </Button>
-              }
-              className="lg:flex-1"
-              bodyClassName="p-4 sm:p-5 lg:overflow-y-auto"
-            >
-              <CourseFormComponent
-                key={editingCourse?.id ?? "new"}
-                course={editingCourse}
-                onSave={() => {
-                  closeForm()
-                  fetchCourses()
-                }}
-                onCancel={closeForm}
-                onError={setError}
-              />
-            </Panel>
-          ) : selectedCourse ? (
-            <Panel
-              title={selectedCourse.subject}
-              meta={selectedCourse.code}
-              actions={
-                <Button variant="outline" size="sm" onClick={() => openForm(selectedCourse)} className="gap-1.5">
-                  <Pencil size={14} aria-hidden="true" />
-                  Edit
-                </Button>
-              }
-              className="lg:flex-1"
-              bodyClassName="flex flex-col gap-5 p-4 sm:p-5 lg:overflow-y-auto"
-            >
-              <p className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-                {selectedCourse.teacher_full_name ?? NO_INSTRUCTOR}
-                {typeof selectedCourse.subject_id === "number" && (
-                  <Link href={`/subjects/${selectedCourse.subject_id}`} className="text-primary underline-offset-4 hover:underline">
-                    About this subject
-                  </Link>
-                )}
-              </p>
-
-              <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
-                <div>
-                  <p className="mb-1.5 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">Week</p>
-                  <MiniWeek
-                    matrix={courseMatrix(selectedCourse)}
-                    colorOf={() => "var(--primary)"}
-                    cellClassName="h-2.5"
-                    className="border border-border"
-                  />
-                </div>
-                <div>
-                  <p className="mb-1.5 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">Schedule</p>
-                  <ul className="flex flex-col gap-1.5">
-                    {selectedCourse.schedules.map((schedule, idx) => (
-                      <li
-                        key={idx}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-2.5 py-1.5 text-sm"
-                        style={blockStyle("var(--primary)", 10)}
-                      >
-                        <span className="font-medium text-foreground">{schedule.day ?? "To be determined"}</span>
-                        {schedule.start_time && schedule.end_time && (
-                          <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                            <Clock size={12} aria-hidden="true" />
-                            {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
-                          </span>
-                        )}
-                        {dateRange(schedule.start_date, schedule.end_date) && (
-                          <span className="font-mono text-xs text-muted-foreground">{dateRange(schedule.start_date, schedule.end_date)}</span>
-                        )}
-                        {schedule.location && (
-                          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                            <MapPin size={12} aria-hidden="true" />
-                            {schedule.location}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              <div className="border-t border-border pt-4">
-                <CommentSection courseId={selectedCourse.id.toString()} />
-              </div>
-            </Panel>
-          ) : (
-            <Panel className="lg:flex-1" bodyClassName="flex items-center justify-center">
-              <EmptyState
-                title="Pick a section"
-                description="Its weekly slots and the students' comments show up here."
-              />
-            </Panel>
-          )}
-        </div>
+        {/* ── Detail / form (lg+: right panel) ── */}
+        {isDesktop && (
+          <div className="flex flex-col lg:min-h-0">
+            {showForm ? (
+              <Panel
+                title={editingCourse ? "Edit course" : "New course"}
+                meta={editingCourse ? editingCourse.code : undefined}
+                actions={
+                  <Button variant="ghost" size="icon" onClick={closeForm} aria-label="Close form" title="Close">
+                    <X size={16} aria-hidden="true" />
+                  </Button>
+                }
+                className="lg:flex-1"
+                bodyClassName="p-4 sm:p-5 lg:overflow-y-auto"
+              >
+                {courseForm}
+              </Panel>
+            ) : selectedCourse ? (
+              <Panel
+                title={selectedCourse.subject}
+                meta={selectedCourse.code}
+                actions={
+                  <Button variant="outline" size="sm" onClick={() => openForm(selectedCourse)} className="gap-1.5">
+                    <Pencil size={14} aria-hidden="true" />
+                    Edit
+                  </Button>
+                }
+                className="lg:flex-1"
+                bodyClassName="flex flex-col gap-5 p-4 sm:p-5 lg:overflow-y-auto"
+              >
+                <CourseDetail course={selectedCourse} onOpenSubject={setOpenSubject} />
+              </Panel>
+            ) : (
+              <Panel className="lg:flex-1" bodyClassName="flex items-center justify-center">
+                <EmptyState
+                  title="Pick a section"
+                  description="Its weekly slots and the students' comments show up here."
+                />
+              </Panel>
+            )}
+          </div>
+        )}
       </div>
 
+      {/* ── Detail / form below lg: a dialog over the list ── */}
+      {!isDesktop && (
+        <AppDialog
+          open={showForm || selectedCourse !== null}
+          onOpenChange={(open) => {
+            if (open) return
+            if (showForm) closeForm()
+            else setSelectedCourse(null)
+          }}
+          title={showForm ? (editingCourse ? "Edit course" : "New course") : selectedCourse?.subject ?? ""}
+          description={showForm ? (editingCourse ? `Code ${editingCourse.code}` : undefined) : selectedCourse ? `Code ${selectedCourse.code}` : undefined}
+          headerActions={
+            !showForm && selectedCourse ? (
+              <Button variant="outline" size="sm" onClick={() => openForm(selectedCourse)} className="gap-1.5">
+                <Pencil size={14} aria-hidden="true" />
+                Edit
+              </Button>
+            ) : undefined
+          }
+          bodyClassName="flex flex-col gap-5 p-4 sm:p-5"
+        >
+          {showForm ? courseForm : selectedCourse ? <CourseDetail course={selectedCourse} onOpenSubject={setOpenSubject} /> : null}
+        </AppDialog>
+      )}
+
+      <SubjectDialog subject={openSubject} onClose={() => setOpenSubject(null)} />
+
       {/* ── Modal: Bulk import ── */}
-        <Dialog open={showBulk} onOpenChange={setShowBulk}>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>Bulk import courses</DialogTitle>
-              <DialogDescription>
-                Paste one line per course using the format:
-                <code className="block mt-2 p-2 bg-muted rounded text-xs text-foreground">
-                  COURSE | CODE | PROFESSOR | DAY HH:MM-HH:MM, DAY HH:MM-HH:MM | ROOM, ROOM
-                </code>
-                Day accepts name (Monday/Monday) or abbreviation (MON/MON...). Rooms are optional.
-              </DialogDescription>
-            </DialogHeader>
+      <AppDialog
+        open={showBulk}
+        onOpenChange={setShowBulk}
+        size="lg"
+        title="Bulk import courses"
+        description="One line per course"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setShowBulk(false)} disabled={bulkLoading}>
+              Close
+            </Button>
+            <Button onClick={handleBulkImport} disabled={bulkLoading || !bulkText.trim()}>
+              {bulkLoading ? "Importing…" : "Import"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <code className="block overflow-x-auto whitespace-nowrap rounded bg-muted p-2 text-xs text-foreground">
+            COURSE | CODE | PROFESSOR | DAY HH:MM-HH:MM, DAY HH:MM-HH:MM | ROOM, ROOM
+          </code>
+          <p className="text-xs text-muted-foreground">Days: full name or 3-letter abbreviation. Rooms optional.</p>
+          <Textarea
+            value={bulkText}
+            onChange={(e) => setBulkText(e.target.value)}
+            rows={8}
+            placeholder={"CALCULUS I | 1001 | John Doe | Monday 07:00-09:00, Wednesday 07:00-09:00 | Room 101, Room 101\nPHYSICS I | 2002 | Jane Smith | TUE 10:00-12:00 | Lab 3"}
+            className="bg-background font-mono text-xs"
+            disabled={bulkLoading}
+          />
 
-            <div className="space-y-3 py-1">
-              <Textarea
-                value={bulkText}
-                onChange={(e) => setBulkText(e.target.value)}
-                rows={8}
-                placeholder={"CALCULUS I | 1001 | John Doe | Monday 07:00-09:00, Wednesday 07:00-09:00 | Room 101, Room 101\nPHYSICS I | 2002 | Jane Smith | TUE 10:00-12:00 | Lab 3"}
-                className="font-mono text-xs bg-background"
-                disabled={bulkLoading}
-              />
+          {bulkParseError && (
+            <div role="alert" className="rounded border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {bulkParseError}
+            </div>
+          )}
 
-              {bulkParseError && (
-                <div role="alert" className="px-3 py-2 bg-destructive/10 border border-destructive/30 rounded text-destructive text-sm">
-                  {bulkParseError}
-                </div>
-              )}
-
-              {bulkResult && (
-                <div className="px-3 py-2 bg-muted rounded text-sm space-y-1">
-                  <p className="font-medium text-foreground">
-                    {bulkResult.created_count} created, {bulkResult.error_count} with error
-                  </p>
-                  {bulkResult.errors.length > 0 && (
-                    <ul className="text-xs text-destructive space-y-0.5 max-h-32 overflow-y-auto">
-                      {bulkResult.errors.map((e, i) => (
-                        <li key={i}>
-                          Row {e.index + 1}{e.code ? ` (code ${e.code})` : ""}: {e.detail}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+          {bulkResult && (
+            <div className="space-y-1 rounded bg-muted px-3 py-2 text-sm">
+              <p className="font-medium text-foreground">
+                {bulkResult.created_count} created, {bulkResult.error_count} with error
+              </p>
+              {bulkResult.errors.length > 0 && (
+                <ul className="max-h-32 space-y-0.5 overflow-y-auto text-xs text-destructive">
+                  {bulkResult.errors.map((e, i) => (
+                    <li key={i}>
+                      Row {e.index + 1}{e.code ? ` (code ${e.code})` : ""}: {e.detail}
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setShowBulk(false)} disabled={bulkLoading}>
-                Close
-              </Button>
-              <Button
-                onClick={handleBulkImport}
-                disabled={bulkLoading || !bulkText.trim()}
-                className="bg-primary hover:bg-primary/90 text-primary-foreground"
-              >
-                {bulkLoading ? "Importing…" : "Import"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          )}
+        </div>
+      </AppDialog>
     </AppShell>
   )
 }
 
 // Autocomplete functions for the form
+/** A section's professor, week thumbnail, slots and comments (right panel on lg+, dialog below). */
+function CourseDetail({
+  course,
+  onOpenSubject,
+}: {
+  course: Course
+  onOpenSubject: (s: { id: number; name: string }) => void
+}) {
+  return (
+    <>
+      <p className="flex min-w-0 items-center justify-between gap-2 text-sm text-muted-foreground">
+        <span className="min-w-0 truncate" title={course.teacher_full_name ?? NO_INSTRUCTOR}>
+          {course.teacher_full_name ?? NO_INSTRUCTOR}
+        </span>
+        {typeof course.subject_id === "number" && (
+          <button
+            type="button"
+            onClick={() => onOpenSubject({ id: course.subject_id as number, name: course.subject })}
+            aria-haspopup="dialog"
+            className="shrink-0 text-primary underline-offset-4 hover:underline"
+          >
+            About this subject
+          </button>
+        )}
+      </p>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <div>
+          <p className="mb-1.5 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">Week</p>
+          <MiniWeek
+            matrix={courseMatrix(course)}
+            colorOf={() => "var(--primary)"}
+            cellClassName="h-2.5"
+            className="max-w-[12rem] border border-border"
+          />
+        </div>
+        <div className="min-w-0">
+          <p className="mb-1.5 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">Schedule</p>
+          <ul className="flex flex-col gap-1.5">
+            {course.schedules.map((schedule, idx) => (
+              <li
+                key={idx}
+                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-2.5 py-1.5 text-sm"
+                style={blockStyle("var(--primary)", 10)}
+              >
+                <span className="font-medium text-foreground">{schedule.day ?? "To be determined"}</span>
+                {schedule.start_time && schedule.end_time && (
+                  <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                    <Clock size={12} aria-hidden="true" />
+                    {fmtTime(schedule.start_time)}–{fmtTime(schedule.end_time)}
+                  </span>
+                )}
+                {dateRange(schedule.start_date, schedule.end_date) && (
+                  <span className="font-mono text-xs text-muted-foreground">{dateRange(schedule.start_date, schedule.end_date)}</span>
+                )}
+                {schedule.location && (
+                  <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                    <MapPin size={12} aria-hidden="true" className="shrink-0" />
+                    <span className="truncate">{schedule.location}</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <div className="border-t border-border pt-4">
+        <CommentSection courseId={course.id.toString()} />
+      </div>
+    </>
+  )
+}
+
 async function fetchSubjectSuggestions(query: string): Promise<string[]> {
   try {
     const res = await fetch(getApiUrl(`/courses/search/subjects?query=${encodeURIComponent(query)}`))
@@ -1080,7 +1117,7 @@ function CourseFormComponent({
   return (
     <div className="flex flex-col gap-5">
 
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
           <Label htmlFor="subject">Course *</Label>
           <AutocompleteInput
@@ -1141,9 +1178,23 @@ function CourseFormComponent({
         <div className="space-y-3">
           {schedules.map((schedule, index) => (
             <div key={index} className="space-y-2 rounded-lg p-3" style={blockStyle("var(--primary)", 8)}>
-              {/* Main row: day, start time, end time, delete */}
-              <div className="flex gap-2">
-                <div className="flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">Slot {index + 1}</span>
+                <Button
+                  onClick={() => removeSchedule(index)}
+                  disabled={schedules.length === 1}
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 text-destructive hover:bg-destructive/10"
+                  aria-label={`Remove slot ${index + 1}`}
+                  title="Remove slot"
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </Button>
+              </div>
+              {/* Day, start, end: day takes a full row on phones */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="col-span-2 min-w-0 sm:col-span-1">
                   <Label className="text-xs">Day</Label>
                   <select
                     value={schedule.day ?? ""}
@@ -1157,8 +1208,8 @@ function CourseFormComponent({
                   </select>
                 </div>
 
-                <div className="flex-1">
-                  <Label className="text-xs">Start time</Label>
+                <div className="min-w-0">
+                  <Label className="text-xs">Start</Label>
                   <Input
                     type="time"
                     value={schedule.start_time ?? ""}
@@ -1167,8 +1218,8 @@ function CourseFormComponent({
                   />
                 </div>
 
-                <div className="flex-1">
-                  <Label className="text-xs">End time</Label>
+                <div className="min-w-0">
+                  <Label className="text-xs">End</Label>
                   <Input
                     type="time"
                     value={schedule.end_time ?? ""}
@@ -1176,26 +1227,12 @@ function CourseFormComponent({
                     className="bg-background mt-1"
                   />
                 </div>
-
-                <div className="flex items-end">
-                  <Button
-                    onClick={() => removeSchedule(index)}
-                    disabled={schedules.length === 1}
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:bg-destructive/10"
-                    aria-label={`Remove slot ${index + 1}`}
-                    title="Remove slot"
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                  </Button>
-                </div>
               </div>
 
               {/* Dates (optional): a block that meets only part of the term */}
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <Label className="text-xs">From (optional)</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="min-w-0">
+                  <Label className="text-xs">From</Label>
                   <Input
                     type="date"
                     value={schedule.start_date ?? ""}
@@ -1203,8 +1240,8 @@ function CourseFormComponent({
                     className="bg-background mt-1 h-8 text-sm"
                   />
                 </div>
-                <div className="flex-1">
-                  <Label className="text-xs">Until (optional)</Label>
+                <div className="min-w-0">
+                  <Label className="text-xs">Until</Label>
                   <Input
                     type="date"
                     value={schedule.end_date ?? ""}

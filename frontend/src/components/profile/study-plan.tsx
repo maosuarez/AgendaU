@@ -187,7 +187,7 @@ export function StudyPlan() {
             </option>
           ))}
         </select>
-        <p className="text-xs text-muted-foreground">
+        <p className="hidden text-xs text-muted-foreground sm:block">
           Saved to your account, so it follows you on any device. Only the subjects you mark as passed are stored, never grades.
         </p>
       </div>

@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import Link from "next/link"
+import { SubjectDialog } from "@/components/subject-detail"
+import { AppDialog } from "@/components/app/app-dialog"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   BookOpen,
@@ -14,6 +16,7 @@ import {
   FolderOpen,
   Layers,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -27,13 +30,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { useAuth } from "@/app/auth-context"
 import { getErrorMessage } from "@/lib/api-client"
 import { useActiveTerm } from "@/lib/terms"
@@ -140,6 +136,10 @@ function ExploreWorkspace() {
   const [onlyFits, setOnlyFits] = useState(false)
   const [page, setPage] = useState(1)
   const [areaModalOpen, setAreaModalOpen] = useState(false)
+  // Phones: filters beyond the search box collapse so results start on the first screen
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  // Subject details open in a dialog: the list, its filters and scroll position stay put
+  const [openSubject, setOpenSubject] = useState<{ id: number; name: string } | null>(null)
 
   const [areas, setAreas] = useState<AreaCount[]>([])
   const [facets, setFacets] = useState<SearchResponse["facets"]>({ attributes: [], credits: [] })
@@ -301,6 +301,7 @@ function ExploreWorkspace() {
   const selectedProgram = programs?.find((p) => p.code === profile.program) ?? null
 
   const filtersActive = Boolean(query || area || attribute || credits || onlyFits)
+  const activeExtraFilters = [area, attribute, credits, onlyFits].filter(Boolean).length
   const pages = results ? Math.max(1, Math.ceil(results.total / PAGE_SIZE)) : 1
 
   const addRecommendationToWeek = (subjects: Recommendation[]) => {
@@ -359,7 +360,7 @@ function ExploreWorkspace() {
         }
       />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
         {/* ── Single Filter / Context Panel ── */}
         <Panel
           title={mode === "browse" ? "Filters" : "Elective preferences"}
@@ -369,6 +370,24 @@ function ExploreWorkspace() {
               : "Stored only on this device."
           }
           className="lg:sticky lg:top-20"
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              aria-controls="explore-more-filters"
+              className="gap-1.5 lg:hidden"
+            >
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              {filtersOpen ? "Less" : "More"}
+              {mode === "browse" && activeExtraFilters > 0 && (
+                <span className="rounded-full bg-primary px-1.5 font-mono text-[0.625rem] text-primary-foreground">{activeExtraFilters}</span>
+              )}
+            </Button>
+          }
+          footerClassName={filtersOpen ? undefined : "hidden lg:block"}
           footer={
             mode === "browse" ? (
               filtersActive ? (
@@ -414,6 +433,7 @@ function ExploreWorkspace() {
                 </div>
               </div>
 
+              <div id="explore-more-filters" className={cn("flex-col gap-4", filtersOpen ? "flex" : "hidden lg:flex")}>
               <div className="flex flex-col gap-1.5">
                 <Label>Area</Label>
                 <div className="flex items-center gap-1.5">
@@ -487,15 +507,16 @@ function ExploreWorkspace() {
               </div>
 
               <div className="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <Label htmlFor="explore-fits">Only what fits my week</Label>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="hidden text-xs text-muted-foreground sm:block">
                     {weekIsSet(myWeek.week)
                       ? "Checks compatibility with your Generator courses and free hours."
                       : "Your week is empty: every scheduled subject fits."}
                   </span>
                 </div>
                 <Switch id="explore-fits" checked={onlyFits} onCheckedChange={resetPage(setOnlyFits)} />
+              </div>
               </div>
             </div>
           ) : (
@@ -538,6 +559,7 @@ function ExploreWorkspace() {
                 />
               </div>
 
+              <div id="explore-more-filters" className={cn("flex-col gap-4", filtersOpen ? "flex" : "hidden lg:flex")}>
               {programs && programs.length > 0 && (
                 <>
                   <div className="flex flex-col gap-1.5">
@@ -601,6 +623,7 @@ function ExploreWorkspace() {
                   setElective((p) => ({ ...p, passed: p.passed.filter((x) => x.catalog_code !== code) }))
                 }
               />
+              </div>
             </div>
           )}
         </Panel>
@@ -654,35 +677,35 @@ function ExploreWorkspace() {
                     return (
                       <li
                         key={r.subject_id}
-                        className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/35 sm:flex-row sm:items-start sm:justify-between sm:px-5"
+                        className="flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-muted/35 sm:gap-3 sm:px-5 sm:py-3.5"
                       >
-                        <Link
-                          href={`/subjects/${r.subject_id}`}
-                          className="flex min-w-0 flex-1 flex-col gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        <button
+                          type="button"
+                          onClick={() => setOpenSubject({ id: r.subject_id, name: r.name })}
+                          aria-haspopup="dialog"
+                          className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1"
                         >
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-foreground hover:underline underline-offset-4">
+                          {/* Phone: one line of name, one line of mono meta */}
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-semibold text-foreground underline-offset-4 hover:underline sm:whitespace-normal" title={r.name}>
                               {r.name}
                             </span>
-                            {r.catalog_code && (
-                              <span className="font-mono text-xs text-muted-foreground">{r.catalog_code}</span>
-                            )}
                             {r.verdict && (
-                              <span className="rounded-full border border-chart-3/40 bg-chart-3/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide">
+                              <span className="shrink-0 rounded-full border border-chart-3/40 bg-chart-3/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide">
                                 {VERDICT_LABEL[r.verdict]}
                               </span>
                             )}
                           </span>
-                          {(r.area || r.credits !== null) && (
-                            <span className="text-xs text-muted-foreground">
-                              {[r.area, r.credits !== null ? `${r.credits} credits` : null].filter(Boolean).join(" · ")}
+                          {(r.catalog_code || r.area || r.credits !== null) && (
+                            <span className="truncate font-mono text-xs text-muted-foreground">
+                              {[r.catalog_code, r.credits !== null ? `${r.credits} cr` : null, r.area].filter(Boolean).join(" · ")}
                             </span>
                           )}
                           {r.description && (
-                            <span className="line-clamp-2 text-sm text-muted-foreground">{r.description}</span>
+                            <span className="hidden text-sm text-muted-foreground sm:line-clamp-2">{r.description}</span>
                           )}
                           {r.reasons.length > 0 && (
-                            <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <span className="hidden flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:flex">
                               Matched in
                               {r.reasons.map((reason) => (
                                 <span
@@ -694,26 +717,30 @@ function ExploreWorkspace() {
                               ))}
                             </span>
                           )}
-                        </Link>
+                        </button>
                         <Button
                           type="button"
                           size="sm"
                           variant={inWeek ? "outline" : "secondary"}
+                          aria-label={inWeek ? `Remove ${r.name} from my week` : `Add ${r.name} to my week`}
+                          title={inWeek ? "In my week (tap to remove)" : "Add to week"}
                           disabled={!myWeek.ready || (!inWeek && weekFull)}
                           onClick={() =>
                             inWeek
                               ? myWeek.removeSubject(r.name)
                               : myWeek.addSubject(r.name, { catalogCode: r.catalog_code, credits: r.credits })
                           }
-                          className={cn("shrink-0 self-start", inWeek && "border-primary/40 text-primary")}
+                          className={cn("size-9 shrink-0 self-center p-0 sm:size-auto sm:self-start sm:px-3", inWeek && "border-primary/40 text-primary")}
                         >
                           {inWeek ? (
                             <>
-                              <CalendarCheck className="size-4" aria-hidden="true" /> In my week
+                              <CalendarCheck className="size-4" aria-hidden="true" />
+                              <span className="hidden sm:inline">In my week</span>
                             </>
                           ) : (
                             <>
-                              <CalendarPlus className="size-4" aria-hidden="true" /> Add to week
+                              <CalendarPlus className="size-4" aria-hidden="true" />
+                              <span className="hidden sm:inline">Add to week</span>
                             </>
                           )}
                         </Button>
@@ -728,15 +755,18 @@ function ExploreWorkspace() {
               {/* Active Study Plan & Eligibility Notice */}
               {electiveResults && (
                 <Notice tone="info" className="items-center justify-between">
-                  <div className="flex items-start gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
                     <BookOpen className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                    <div className="flex flex-col gap-0.5">
-                      {electiveResults.study_plan && (
-                        <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      {electiveResults.study_plan ? (
+                        <span className="truncate text-xs font-semibold uppercase tracking-wide text-primary">
                           Study plan active: {electiveResults.study_plan}
                         </span>
+                      ) : (
+                        <span className="truncate sm:hidden">No study plan set</span>
                       )}
-                      <span>{electiveResults.notice}</span>
+                      {/* The server's explanation is a paragraph: desktop only */}
+                      <span className="hidden sm:inline">{electiveResults.notice}</span>
                     </div>
                   </div>
                   {!electiveResults.study_plan && !electiveResults.program && (
@@ -744,7 +774,7 @@ function ExploreWorkspace() {
                       href="/profile"
                       className="shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground hover:border-primary/50"
                     >
-                      Set plan in Profile
+                      Set plan<span className="hidden sm:inline"> in Profile</span>
                     </Link>
                   )}
                 </Notice>
@@ -840,6 +870,7 @@ function ExploreWorkspace() {
                           <RecommendationRow
                             key={r.subject_id}
                             r={r}
+                            onOpen={() => setOpenSubject({ id: r.subject_id, name: r.name })}
                             added={inWeek}
                             disabled={!myWeek.ready || (!inWeek && weekFull)}
                             onToggle={() =>
@@ -855,7 +886,7 @@ function ExploreWorkspace() {
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-foreground">Reach your missing credits</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="hidden text-xs text-muted-foreground sm:block">
                           Finds conflict-free sets of electives totaling your target credits (up to +2 credits over), using subjects with known credits.
                         </p>
                       </div>
@@ -883,7 +914,7 @@ function ExploreWorkspace() {
                       />
                     )}
                     {combos && combos.proposals.length > 0 && (
-                      <div className="grid gap-3 md:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                         {combos.proposals.map((p, i) => {
                           const allAdded = p.subjects.every((s) => myWeek.hasSubject(s.name))
                           const neededSlots = p.subjects.filter((s) => !myWeek.hasSubject(s.name)).length
@@ -903,17 +934,20 @@ function ExploreWorkspace() {
                                 {p.subjects.map((s) => (
                                   <li key={s.subject_id} className="rounded-lg border border-border/70 bg-card px-3 py-2">
                                     <div className="flex items-baseline justify-between gap-2">
-                                      <Link
-                                        href={`/subjects/${s.subject_id}`}
-                                        className="font-medium text-primary underline-offset-4 hover:underline"
+                                      <button
+                                        type="button"
+                                        onClick={() => setOpenSubject({ id: s.subject_id, name: s.name })}
+                                        aria-haspopup="dialog"
+                                        className="min-w-0 truncate text-left font-medium text-primary underline-offset-4 hover:underline"
+                                        title={s.name}
                                       >
                                         {s.name}
-                                      </Link>
+                                      </button>
                                       <span className="shrink-0 font-mono text-xs text-muted-foreground">
                                         {s.credits} cr
                                       </span>
                                     </div>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                    <p className="mt-0.5 truncate text-xs text-muted-foreground sm:whitespace-normal">
                                       {s.groups.map((g) => `${g.code} (${g.schedules.map(slot).join(", ")})`).join(" · ")}
                                     </p>
                                   </li>
@@ -953,6 +987,8 @@ function ExploreWorkspace() {
           )}
         </div>
       </div>
+
+      <SubjectDialog subject={openSubject} onClose={() => setOpenSubject(null)} />
 
       {/* ── Rich Area Selection Modal ── */}
       <AreaBrowserDialog
@@ -998,17 +1034,15 @@ function AreaBrowserDialog({
   const totalSubjects = useMemo(() => areas.reduce((n, a) => n + a.count, 0), [areas])
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Browse subject areas</DialogTitle>
-          <DialogDescription>
-            Choose an academic area to filter subjects, or show all {areas.length} areas ({totalSubjects} subjects total).
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-3">
-          <div className="relative">
+    <AppDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="lg"
+      title="Subject areas"
+      description={`${areas.length} areas · ${totalSubjects} subjects`}
+      bodyClassName="flex min-h-0 flex-col gap-3 p-4 sm:p-5"
+    >
+          <div className="relative shrink-0">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -1021,8 +1055,8 @@ function AreaBrowserDialog({
             />
           </div>
 
-          <div className="max-h-[55vh] overflow-y-auto pr-1">
-            <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {!needle && (
                 <button
                   type="button"
@@ -1034,10 +1068,7 @@ function AreaBrowserDialog({
                       : "border-border bg-card hover:border-primary/40 hover:bg-muted/40",
                   )}
                 >
-                  <div>
-                    <p className="text-sm font-semibold">All academic areas</p>
-                    <p className="text-xs text-muted-foreground">Show subjects from every area in this term</p>
-                  </div>
+                  <p className="min-w-0 truncate text-sm font-semibold">All areas</p>
                   <div className="flex items-center gap-2">
                     <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
                       {totalSubjects}
@@ -1079,9 +1110,7 @@ function AreaBrowserDialog({
               )}
             </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </AppDialog>
   )
 }
 
@@ -1090,34 +1119,37 @@ function RecommendationRow({
   added,
   disabled,
   onToggle,
+  onOpen,
 }: {
   r: Recommendation
   added: boolean
   disabled: boolean
   onToggle: () => void
+  onOpen: () => void
 }) {
   return (
-    <li className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/35 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="flex flex-wrap items-baseline gap-2">
-          <Link href={`/subjects/${r.subject_id}`} className="font-semibold text-foreground underline-offset-4 hover:underline">
-            {r.name}
-          </Link>
-          {r.catalog_code && <span className="font-mono text-xs text-muted-foreground">{r.catalog_code}</span>}
-          {r.credits !== null && (
-            <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[0.6875rem] text-muted-foreground">
-              {r.credits} cr
-            </span>
-          )}
+    <li className="flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-muted/35 sm:gap-3 sm:px-5 sm:py-3.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:gap-1.5">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-haspopup="dialog"
+          title={r.name}
+          className="min-w-0 truncate rounded-md text-left font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:whitespace-normal"
+        >
+          {r.name}
+        </button>
+        <span className="truncate font-mono text-xs text-muted-foreground">
+          {[r.catalog_code, r.credits !== null ? `${r.credits} cr` : null].filter(Boolean).join(" · ")}
         </span>
-        <ul className="flex flex-wrap gap-1.5">
+        <ul className="hidden flex-wrap gap-1.5 sm:flex">
           {r.reasons.map((reason) => (
             <li key={reason} className="rounded border border-border bg-muted px-1.5 py-0.5 text-[0.6875rem] text-muted-foreground">
               {reason}
             </li>
           ))}
         </ul>
-        <span className="text-xs text-muted-foreground">
+        <span className="truncate text-xs text-muted-foreground sm:whitespace-normal">
           {r.groups
             .map((g) => `${g.component ?? "Section"} ${g.code}: ${g.schedules.map(slot).join(", ") || "Time TBD"}`)
             .join(" · ")}
@@ -1128,10 +1160,12 @@ function RecommendationRow({
         variant={added ? "outline" : "default"}
         disabled={disabled}
         onClick={onToggle}
-        className={cn("shrink-0 self-start", added && "border-primary/40 text-primary")}
+        aria-label={added ? `Remove ${r.name} from my week` : `Add ${r.name} to my week`}
+        title={added ? "In my week (tap to remove)" : "Add to week"}
+        className={cn("size-9 shrink-0 self-center p-0 sm:size-auto sm:self-start sm:px-3", added && "border-primary/40 text-primary")}
       >
         {added ? <CalendarCheck className="size-4" aria-hidden="true" /> : <CalendarPlus className="size-4" aria-hidden="true" />}
-        {added ? "In my week" : "Add to week"}
+        <span className="hidden sm:inline">{added ? "In my week" : "Add to week"}</span>
       </Button>
     </li>
   )
