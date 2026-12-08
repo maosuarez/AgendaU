@@ -1,12 +1,14 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { AlertCircle, Check, Loader, Plus, Trash2, X } from "lucide-react"
+import { AlertCircle, Check, Loader, Plus, Search, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Notice } from "@/components/app/panel"
 import { CatalogSubjectSearch, type PickedSubject } from "@/components/catalog-subject-search"
 import { getErrorMessage } from "@/lib/api-client"
+import { foldText } from "@/lib/text"
 import { cn } from "@/lib/utils"
 import {
   clearMyCurriculum,
@@ -36,6 +38,7 @@ const extrasKey = (list: ExtraSubject[]) => JSON.stringify(list.map((e) => [e.ca
 export function StudyPlan() {
   const [plans, setPlans] = useState<CurriculumSummary[] | null>(null)
   const [selected, setSelected] = useState("") // planId of the chosen plan
+  const [planQuery, setPlanQuery] = useState("") // narrows the plan options
   const [saved, setSaved] = useState<{ id: string; passed: string[]; extras: string } | null>(null)
   const [extras, setExtras] = useState<ExtraSubject[]>([])
   const [pickingSlot, setPickingSlot] = useState<string | null>(null) // slot key whose subject is being chosen
@@ -94,6 +97,18 @@ export function StudyPlan() {
       })
     return () => controller.abort()
   }, [selected])
+
+  // Every word must appear in the plan's name, code or version (accents ignored); the chosen plan always stays listed
+  const planOptions = useMemo(() => {
+    const words = foldText(planQuery).split(/\s+/).filter(Boolean)
+    if (!plans || words.length === 0) return plans ?? []
+    return plans.filter((p) => {
+      if (planId(p) === selected) return true
+      const haystack = foldText(`${p.program_name} ${p.program_code} ${p.version}`)
+      return words.every((w) => haystack.includes(w))
+    })
+  }, [plans, planQuery, selected])
+  const planMatches = planOptions.filter((p) => planId(p) !== selected).length
 
   const items = useMemo(() => plan?.semesters.flatMap((s) => s.items) ?? [], [plan])
   const validKeys = useMemo(() => new Set(items.map((i) => i.key)), [items])
@@ -218,6 +233,21 @@ export function StudyPlan() {
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="sp-plan">Study plan</Label>
+        {plans && plans.length > 1 && (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              value={planQuery}
+              onChange={(e) => setPlanQuery(e.target.value)}
+              placeholder="Search by program, code or version…"
+              aria-label="Search study plans"
+              aria-controls="sp-plan"
+              disabled={saving}
+              className="pl-8"
+            />
+          </div>
+        )}
         <select
           id="sp-plan"
           className={SELECT_CLS}
@@ -225,8 +255,16 @@ export function StudyPlan() {
           disabled={plans === null || saving}
           onChange={(e) => choose(e.target.value)}
         >
-          <option value="">{plans && plans.length === 0 ? "No study plans loaded yet" : "Choose your plan…"}</option>
-          {plans?.map((p) => (
+          <option value="">
+            {plans && plans.length === 0
+              ? "No study plans loaded yet"
+              : planQuery.trim() && planMatches === 0
+                ? "No plans match your search"
+                : planQuery.trim()
+                  ? `Choose your plan… (${planMatches} match${planMatches === 1 ? "" : "es"})`
+                  : "Choose your plan…"}
+          </option>
+          {planOptions.map((p) => (
             <option key={planId(p)} value={planId(p)}>
               {p.program_name} · {p.version}
             </option>

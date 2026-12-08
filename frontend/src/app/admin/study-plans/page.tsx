@@ -11,6 +11,7 @@ import {
   Loader,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Upload,
   X,
@@ -240,6 +241,7 @@ function StudyPlansAdmin() {
   const router = useRouter()
   const [plans, setPlans] = useState<CurriculumSummary[] | null>(null)
   const [listError, setListError] = useState("")
+  const [query, setQuery] = useState("")
   const [draft, setDraft] = useState<Draft | null>(null)
   const [original, setOriginal] = useState<{ program_code: string; version: string } | null>(null) // plan being edited
   const [busy, setBusy] = useState<string | null>(null) // what is in progress
@@ -370,6 +372,16 @@ function StudyPlansAdmin() {
     URL.revokeObjectURL(a.href)
   }
 
+  // Every word of the query must appear in the plan's name, code, version or start date (accents ignored)
+  const visiblePlans = useMemo(() => {
+    const words = foldText(query).split(/\s+/).filter(Boolean)
+    if (!plans || words.length === 0) return plans
+    return plans.filter((p) => {
+      const haystack = foldText([p.program_name, p.program_code, p.version, p.effective_from ?? ""].join(" "))
+      return words.every((w) => haystack.includes(w))
+    })
+  }, [plans, query])
+
   if (!user || user.role !== "creator") return <PageLoader />
 
   return (
@@ -393,7 +405,25 @@ function StudyPlansAdmin() {
       />
 
       <div className="flex flex-col gap-5">
-        <Panel title="Stored plans" meta={plans ? `${plans.length}` : undefined}>
+        <Panel
+          title="Stored plans"
+          meta={plans && visiblePlans ? (visiblePlans.length === plans.length ? `${plans.length}` : `${visiblePlans.length} / ${plans.length}`) : undefined}
+        >
+          {plans && plans.length > 0 && (
+            <div className="border-b border-border px-4 py-3 sm:px-5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Filter by program, code or version…"
+                  aria-label="Filter study plans"
+                  className="pl-8"
+                />
+              </div>
+            </div>
+          )}
           {listError && (
             <div className="p-4 pb-0">
               <Notice>
@@ -406,9 +436,19 @@ function StudyPlansAdmin() {
             <PageLoader label="Loading plans…" />
           ) : plans.length === 0 ? (
             <EmptyState title="No study plans yet" description="Create one with “New plan” or import a JSON file." />
+          ) : visiblePlans && visiblePlans.length === 0 ? (
+            <EmptyState
+              title="No plans match"
+              description={`Nothing matches “${query.trim()}”.`}
+              action={
+                <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+                  <X className="size-4" aria-hidden="true" /> Clear filter
+                </Button>
+              }
+            />
           ) : (
             <ul className="divide-y divide-border">
-              {plans.map((p) => {
+              {(visiblePlans ?? plans).map((p) => {
                 const id = `${p.program_code}:${p.version}`
                 const editing = original?.program_code === p.program_code && original?.version === p.version && !!draft
                 return (
